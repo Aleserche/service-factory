@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 from factory_harness.digests import canonical_sha256
-from factory_harness.limits import LimitExceeded, LimitTracker, RunLimits
+from factory_harness.limits import LimitExceeded, LimitTracker, RunLimits, StageLimits
 from factory_harness.metrics.registry import HarnessMetrics
 from factory_harness.model import (
     ModelMessage,
@@ -16,8 +16,10 @@ from factory_harness.model import (
     ModelResponse,
     ModelUnavailableError,
     ScriptedAdapter,
+    ScriptedFixtureMissing,
 )
 from factory_harness.model.calls import StructuredCallResult, call_model_structured
+from factory_harness.redaction import Redactor
 from factory_harness.state.store import RunStore
 from factory_harness.trace import TRACE_FIELDS
 
@@ -90,6 +92,7 @@ def _call(
     request_builder: Callable[[int, int, str | None], ModelRequest] | None = None,
     validator: Callable[[Any], Any] = _validator,
     start_call_index: int | None = None,
+    redactor: Redactor | None = None,
 ) -> StructuredCallResult:
     return call_model_structured(
         store=store,
@@ -103,6 +106,7 @@ def _call(
         validator=validator,
         metrics=metrics,
         start_call_index=start_call_index,
+        redactor=redactor,
     )
 
 
@@ -165,7 +169,9 @@ def test_schema_retry_increments_call_index_and_retries(store: RunStore) -> None
     assert all(call["scenario"] == "default" for call in calls)
     for call in calls:
         assert call["request_digest"] == canonical_sha256(
-            adapter.requests[call["model_call_index"] - 1].model_dump(mode="json")
+            adapter.requests[call["model_call_index"] - 1].model_dump(
+                mode="json", exclude={"timeout_s"}
+            )
         )
 
     for index, request in enumerate(adapter.requests, start=1):
@@ -260,7 +266,7 @@ def test_provider_failure_retries_then_raises_model_unavailable(store: RunStore)
             metrics,
             "factory_harness_model_errors_total",
             stage="spec_gate",
-            code="model_unavailable",
+            status="model_unavailable",
         )
         == 3.0
     )
@@ -286,17 +292,71 @@ def test_provider_failure_retries_then_raises_model_unavailable(store: RunStore)
     assert all(isinstance(event["duration_ms"], int) for event in responses)
 
 
-def test_unexpected_adapter_error_is_treated_as_model_unavailable(store: RunStore) -> None:
-    limits = _tracker(max_schema_retries=0)
+def test_unexpected_adapter_error_is_adapter_error_without_retry(store: RunStore) -> None:
+    limits = _tracker(max_schema_retries=2)
+    metrics = HarnessMetrics()
+    metrics.record_stage_started("spec_gate")
     adapter = CountingAdapter([RuntimeError("unexpected transport failure")])
 
-    with pytest.raises(ModelUnavailableError):
-        _call(store, adapter, limits=limits)
+    with pytest.raises(RuntimeError, match="unexpected transport failure"):
+        _call(store, adapter, limits=limits, metrics=metrics)
 
+    assert adapter.calls == 1
     calls = store.list_model_calls(RUN_ID)
     assert len(calls) == 1
     assert calls[0]["status"] == "failed"
-    assert calls[0]["error_code"] == "model_unavailable"
+    assert calls[0]["error_code"] == "adapter_error"
+    assert (
+        _metric_value(
+            metrics,
+            "factory_harness_model_errors_total",
+            stage="spec_gate",
+            status="adapter_error",
+        )
+        == 1.0
+    )
+    assert (
+        _metric_value(
+            metrics,
+            "factory_harness_model_calls_total",
+            stage="spec_gate",
+            adapter="scripted",
+            outcome="error",
+        )
+        == 1.0
+    )
+
+
+def test_missing_scripted_fixture_is_adapter_error_without_retry(
+    store: RunStore, tmp_path: Path
+) -> None:
+    limits = _tracker(max_schema_retries=2)
+    metrics = HarnessMetrics()
+    metrics.record_stage_started("spec_gate")
+    adapter = ScriptedAdapter(tmp_path / "empty-fixtures")
+
+    with pytest.raises(ScriptedFixtureMissing):
+        _call(store, adapter, limits=limits, metrics=metrics)
+
+    assert limits.counters()["schema_retries"] == 0
+    calls = store.list_model_calls(RUN_ID)
+    assert len(calls) == 1
+    assert calls[0]["status"] == "failed"
+    assert calls[0]["error_code"] == "adapter_error"
+    assert (
+        _metric_value(
+            metrics,
+            "factory_harness_model_errors_total",
+            stage="spec_gate",
+            status="adapter_error",
+        )
+        == 1.0
+    )
+    trace = store.list_trace_events(RUN_ID)
+    responses = [event for event in trace if event["event"] == "model_response"]
+    assert len(responses) == 1
+    assert responses[0]["status"] == "error"
+    assert responses[0]["error_code"] == "adapter_error"
 
 
 def test_provider_failure_then_success_retries(store: RunStore) -> None:
@@ -362,8 +422,8 @@ def test_cache_reuse_with_start_call_index_uses_committed_response(store: RunSto
     )
 
 
-def test_invalid_cached_response_raises_model_output_invalid(store: RunStore) -> None:
-    request = _builder()(1, 1, None)
+def _seed_committed_invalid_response(store: RunStore) -> None:
+    request = _builder(timeout_s=120.0)(1, 1, None)
     request.metadata = {
         **request.metadata,
         "run_id": RUN_ID,
@@ -372,8 +432,8 @@ def test_invalid_cached_response_raises_model_output_invalid(store: RunStore) ->
         "model_call_index": 1,
         "scenario": "default",
     }
-    request.timeout_s = 30.0
-    digest = canonical_sha256(request.model_dump(mode="json"))
+    request.timeout_s = 120.0
+    digest = canonical_sha256(request.model_dump(mode="json", exclude={"timeout_s"}))
     call_id, index = store.start_model_call(
         RUN_ID, "spec_gate", "default", digest, "scripted", attempt=1
     )
@@ -387,13 +447,161 @@ def test_invalid_cached_response_raises_model_output_invalid(store: RunStore) ->
         5,
     )
 
+
+def test_invalid_cached_response_retries_as_schema_invalid(store: RunStore) -> None:
+    _seed_committed_invalid_response(store)
     limits = _tracker()
+    metrics = HarnessMetrics()
+    metrics.record_stage_started("spec_gate")
+    adapter = CountingAdapter(
+        [ModelResponse(structured={"findings": []}, tokens_in=4, tokens_out=1)]
+    )
+
+    result = _call(
+        store,
+        adapter,
+        limits=limits,
+        metrics=metrics,
+        start_call_index=1,
+        request_builder=_builder(timeout_s=120.0),
+    )
+
+    assert result.cached is False
+    assert result.attempts == 2
+    assert result.call_index == 2
+    assert result.structured == {"findings": []}
+    assert adapter.calls == 1
+    assert len(store.list_model_calls(RUN_ID)) == 2
+    assert limits.counters()["schema_retries"] == 1
+    assert (
+        _metric_value(metrics, "factory_harness_model_schema_retries_total", stage="spec_gate")
+        == 1.0
+    )
+
+
+def test_invalid_cached_response_exhausted_raises_model_output_invalid(store: RunStore) -> None:
+    _seed_committed_invalid_response(store)
+    limits = _tracker(max_schema_retries=0)
     adapter = CountingAdapter([ModelResponse(structured={"findings": []})])
+
     with pytest.raises(ModelOutputInvalid):
-        _call(store, adapter, limits=limits, start_call_index=1)
+        _call(
+            store,
+            adapter,
+            limits=limits,
+            start_call_index=1,
+            request_builder=_builder(timeout_s=120.0),
+        )
 
     assert adapter.calls == 0
     assert len(store.list_model_calls(RUN_ID)) == 1
+
+
+def test_cached_response_feedback_not_used_for_transport_retry(store: RunStore) -> None:
+    limits = _tracker(max_schema_retries=2)
+    adapter = CountingAdapter(
+        [
+            ModelUnavailableError("temporary outage"),
+            ModelResponse(structured={"findings": []}),
+        ]
+    )
+
+    result = _call(store, adapter, limits=limits)
+
+    assert result.attempts == 2
+    assert all(
+        "previous error" not in message.content
+        for request in adapter.requests
+        for message in request.messages
+    )
+
+
+def test_model_response_is_redacted_before_persisting(store: RunStore) -> None:
+    limits = _tracker()
+    redactor = Redactor(secret_values=["configured-secret-value"])
+    secret = "configured-secret-value"
+    private_ip = "10.20.30.40"
+    adapter = CountingAdapter(
+        [
+            ModelResponse(
+                content=f"contact {private_ip} with {secret}",
+                structured={
+                    "findings": [
+                        {
+                            "message": (
+                                f"Authorization: Bearer abcdef1234567890 at {private_ip} "
+                                f"using {secret}"
+                            )
+                        }
+                    ]
+                },
+                tokens_in=3,
+                tokens_out=1,
+            )
+        ]
+    )
+
+    result = _call(
+        store,
+        adapter,
+        limits=limits,
+        redactor=redactor,
+    )
+
+    assert secret in result.response.content
+    raw_db = store.path.read_bytes()
+    wal_path = store.path.with_name(store.path.name + "-wal")
+    combined = raw_db + (wal_path.read_bytes() if wal_path.exists() else b"")
+    for forbidden in (secret, private_ip, "abcdef1234567890"):
+        assert forbidden.encode() not in combined
+    calls = store.list_model_calls(RUN_ID)
+    stored = json.loads(calls[0]["response_json"])
+    stored_text = json.dumps(stored)
+    assert secret not in stored_text
+    assert private_ip not in stored_text
+    assert "abcdef1234567890" not in stored_text
+    assert "[REDACTED]" in stored_text
+    trace = store.list_trace_events(RUN_ID)
+    response_event = [event for event in trace if event["event"] == "model_response"][0]
+    assert response_event["payload_digest"] == canonical_sha256(
+        redactor.redact_value(result.response.model_dump(mode="json"))
+    )
+
+
+def test_slow_model_call_exceeding_wall_clock_raises_limit_exceeded(store: RunStore) -> None:
+    now = [0.0]
+    limits = LimitTracker(
+        RunLimits(max_wall_clock_s=100, stages={"spec_gate": StageLimits(max_wall_clock_s=100)}),
+        clock=lambda: now[0],
+    )
+    limits.begin_stage("spec_gate")
+    metrics = HarnessMetrics()
+    metrics.record_stage_started("spec_gate")
+
+    class SlowAdapter:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def complete(self, request: ModelRequest) -> ModelResponse:
+            self.calls += 1
+            now[0] = 150.0
+            return ModelResponse(structured={"findings": []}, tokens_in=2, tokens_out=1)
+
+    adapter = SlowAdapter()
+    with pytest.raises(LimitExceeded) as exc:
+        _call(
+            store,
+            adapter,
+            limits=limits,
+            metrics=metrics,
+            request_builder=_builder(timeout_s=100.0),
+        )
+
+    assert exc.value.limit_name == "wall_clock"
+    assert adapter.calls == 1
+    calls = store.list_model_calls(RUN_ID)
+    assert len(calls) == 1
+    assert calls[0]["status"] == "committed"
 
 
 def test_start_call_index_controls_call_indices(store: RunStore) -> None:

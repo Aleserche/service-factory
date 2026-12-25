@@ -9,8 +9,12 @@ from typing import Any
 
 import pytest
 from factory_harness.digests import sha256_bytes
+from factory_harness.model import ModelRequest, ModelResponse, ScriptedAdapter
 from factory_harness.trace import TRACE_FIELDS
 from service_factory.cli import main
+from service_factory.config import FactoryConfig
+from service_factory.pipeline import stages
+from service_factory.pipeline.stages import run_validate
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PINGPONG_DIR = REPO_ROOT / "specs" / "pingpong"
@@ -462,3 +466,163 @@ def test_cli_validate_model_unavailable_redacts_live_config(
     combined_output = captured.out + captured.err
     assert "dummy-secret" not in combined_output
     assert "error:" in captured.err
+
+
+class _RecordingAdapter:
+    def __init__(self, inner: ScriptedAdapter) -> None:
+        self.inner = inner
+        self.requests: list[ModelRequest] = []
+
+    def complete(self, request: ModelRequest) -> ModelResponse:
+        self.requests.append(request)
+        return self.inner.complete(request)
+
+
+def test_cli_validate_adapter_error_fails_without_retry(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fixtures = tmp_path / "empty-fixtures"
+    fixtures.mkdir()
+    runs_dir = _scripted_env(monkeypatch, tmp_path, fixtures)
+
+    exit_code = main(["validate", str(PINGPONG_DIR)])
+    captured = capsys.readouterr()
+
+    assert exit_code == 1
+    run_dir = _only_run_dir(runs_dir)
+    conn = _connect(run_dir)
+    try:
+        run = _rows(conn, "SELECT * FROM runs")[0]
+        assert run["status"] == "failed"
+        assert run["error_code"] == "adapter_error"
+        calls = _rows(conn, "SELECT * FROM model_calls")
+        assert len(calls) == 1
+        assert calls[0]["status"] == "failed"
+        assert calls[0]["error_code"] == "adapter_error"
+    finally:
+        conn.close()
+
+    trace_rows = [
+        json.loads(line)
+        for line in (run_dir / "trace.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert any(
+        row["event"] == "gate_result" and row["status"] == "adapter_error" for row in trace_rows
+    )
+    metrics_prom = (run_dir / "metrics.prom").read_text(encoding="utf-8")
+    assert 'status="adapter_error"' in metrics_prom
+    assert 'code="adapter_error"' not in metrics_prom
+    assert "adapter error" in captured.err
+
+
+def test_cli_validate_stage_config_failure_creates_no_run_dir_and_redacts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    secret = "configured-secret-value"
+    runs_dir = tmp_path / "runs"
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(runs_dir))
+    monkeypatch.setenv("FACTORY_MODEL_MODE", "live")
+    monkeypatch.setenv("FACTORY_LLM_MODEL", "dummy")
+    monkeypatch.setenv("FACTORY_LLM_BASE_URL", "http://localhost:8080/v1")
+    monkeypatch.setenv("FACTORY_LLM_API_KEY", secret)
+
+    def _fail(_limits: object) -> object:
+        raise RuntimeError(f"stage config broken for {secret}")
+
+    monkeypatch.setattr(stages, "load_stage_configs", _fail)
+    exit_code = main(["validate", str(PINGPONG_DIR)])
+    captured = capsys.readouterr()
+
+    assert exit_code == 2
+    assert not runs_dir.exists()
+    assert secret not in captured.out + captured.err
+    assert "[REDACTED]" in captured.err
+
+
+def test_cli_validate_finalization_failure_returns_nonzero_with_redacted_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    secret = "configured-secret-value"
+    runs_dir = tmp_path / "runs"
+
+    def _boom(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError(f"metrics write failed for {secret}")
+
+    monkeypatch.setattr(stages, "write_metrics_files", _boom)
+    config = FactoryConfig(
+        model_mode="scripted",
+        scenario="default",
+        api_key=secret,
+        runs_dir=runs_dir,
+        scripted_fixtures_dir=REPO_ROOT / "fixtures" / "scripted",
+    )
+
+    exit_code = run_validate(PINGPONG_DIR, config=config)
+    captured = capsys.readouterr()
+
+    assert exit_code == 1
+    assert secret not in captured.out + captured.err
+    assert "[REDACTED]" in captured.err
+    assert "run finalization failed" in captured.err
+    run_dir = _only_run_dir(runs_dir)
+    assert (run_dir / "trace.jsonl").is_file()
+
+
+def test_cli_validate_redacts_configured_secret_in_prompt_and_response(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    secret = "configured-secret-value"
+    private_ip = "10.20.30.40"
+    bearer_secret = "abcdef1234567890"
+    fixtures = tmp_path / "fixtures"
+    _write_fixture(fixtures, "default", 1, {"findings": []})
+    fixture_path = fixtures / "default" / "spec_gate" / "1.json"
+    payload = json.loads(fixture_path.read_text(encoding="utf-8"))
+    payload["content"] = f"Authorization: Bearer {bearer_secret} at {private_ip} using {secret}"
+    fixture_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    spec_dir = _copy_pingpong(tmp_path)
+    spec_path = spec_dir / "spec.yaml"
+    spec_path.write_text(
+        spec_path.read_text(encoding="utf-8") + f"# {secret} appears in the spec\n",
+        encoding="utf-8",
+    )
+
+    recording = _RecordingAdapter(ScriptedAdapter(fixtures))
+    monkeypatch.setattr(
+        stages,
+        "make_model_adapter",
+        lambda _config: (recording, "scripted"),
+    )
+    runs_dir = tmp_path / "runs"
+    config = FactoryConfig(
+        model_mode="scripted",
+        scenario="default",
+        api_key=secret,
+        runs_dir=runs_dir,
+        scripted_fixtures_dir=fixtures,
+    )
+
+    exit_code = run_validate(spec_dir, config=config)
+    captured = capsys.readouterr()
+
+    assert exit_code == 0
+    assert secret not in captured.out + captured.err
+    assert len(recording.requests) == 1
+    for message in recording.requests[0].messages:
+        assert secret not in message.content
+    assert "[REDACTED]" in recording.requests[0].messages[1].content
+    for path in sorted(runs_dir.rglob("*")):
+        if path.is_file():
+            data = path.read_bytes()
+            for forbidden in (secret, private_ip, bearer_secret):
+                assert forbidden.encode() not in data, f"leaked in {path}"

@@ -1,0 +1,38 @@
+events:
+  - name: pong
+    role: produced
+    topic: pingpong.pongs.v1
+    key: ping_id
+    schema_version: 1
+    schema:
+      type: banana
+      required: [event_id, event_type, schema_version, source, occurred_at, data]
+      additionalProperties: false
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        event_type:
+          const: pong
+        schema_version:
+          const: 1
+        source:
+          const: pingpong
+        occurred_at:
+          type: string
+          format: date-time
+        data:
+          type: object
+          required: [ping_id, message, ponged_at]
+          additionalProperties: false
+          properties:
+            ping_id:
+              type: string
+              format: uuid
+            message:
+              type: string
+              minLength: 1
+              maxLength: 256
+            ponged_at:
+              type: string
+              format: date-time

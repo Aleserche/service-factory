@@ -114,3 +114,41 @@ def test_redact_value_walks_nested_structures_and_sensitive_keys() -> None:
     assert redacted["nested"]["items"] == ["a", REDACTED]
     assert redacted["tokens_in"] == 10
     assert redacted["count"] == 2
+
+
+def test_redactor_masks_quoted_multiword_password_completely() -> None:
+    redactor = Redactor()
+    text = 'password: "correct horse battery staple"'
+    redacted = redactor.redact_text(text)
+    assert redacted == REDACTED
+    for word in ("correct", "horse", "battery", "staple", "password"):
+        assert word not in redacted
+    assert scan_sensitive_text(redacted) == []
+
+
+def test_redactor_masks_unquoted_multiword_secret() -> None:
+    redactor = Redactor()
+    text = "api_key=correct horse battery staple"
+    redacted = redactor.redact_text(text)
+    assert redacted == REDACTED
+    for word in ("correct", "horse", "battery", "staple", "api_key"):
+        assert word not in redacted
+    assert scan_sensitive_text(redacted) == []
+
+
+def test_schema_property_names_are_not_flagged_as_secrets() -> None:
+    text = "\n".join(
+        [
+            "properties:",
+            "  token:",
+            "    type: string",
+            "  password:",
+            "    type: string",
+            "  api_key:",
+            "    type: string",
+            "flow: { token: { type: string }, password: { type: string } }",
+        ]
+    )
+    assert scan_sensitive_text(text) == []
+    redactor = Redactor()
+    assert redactor.redact_text(text) == text

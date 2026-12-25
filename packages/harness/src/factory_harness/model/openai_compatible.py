@@ -85,10 +85,7 @@ class OpenAICompatibleAdapter:
         headers: dict[str, str],
         timeout_s: float,
     ) -> httpx.Response:
-        try:
-            return client.post(url, json=payload, headers=headers, timeout=timeout_s)
-        except TypeError:
-            return client.post(url, json=payload, headers=headers)
+        return client.post(url, json=payload, headers=headers, timeout=timeout_s)
 
     @staticmethod
     def _parse_body(body: Any, request: ModelRequest) -> ModelResponse:

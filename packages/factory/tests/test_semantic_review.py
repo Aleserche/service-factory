@@ -14,6 +14,7 @@ from factory_harness.model import (
     ModelUnavailableError,
     ScriptedAdapter,
 )
+from factory_harness.redaction import Redactor
 from factory_harness.state.store import RunStore
 from service_factory.pipeline.artifacts import SEMANTIC_RESPONSE_SCHEMA
 from service_factory.pipeline.configs import load_stage_configs
@@ -50,6 +51,17 @@ class RecordingAdapter:
 
     def complete(self, request: ModelRequest) -> ModelResponse:
         self.requests.append(request)
+        result: ModelResponse = self.inner.complete(request)
+        return result
+
+
+class CountingAdapter:
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+        self.calls = 0
+
+    def complete(self, request: ModelRequest) -> ModelResponse:
+        self.calls += 1
         result: ModelResponse = self.inner.complete(request)
         return result
 
@@ -364,7 +376,7 @@ def test_malformed_findings_after_retries_return_single_invalid_finding(
             metrics,
             "factory_harness_model_errors_total",
             stage="spec_gate",
-            code="semantic_review_invalid",
+            status="semantic_review_invalid",
         )
         == 1.0
     )
@@ -495,3 +507,164 @@ def test_model_unavailable_propagates(tmp_path: Path, store: RunStore) -> None:
     assert len(calls) == 3
     assert all(call["status"] == "failed" for call in calls)
     assert all(call["error_code"] == "model_unavailable" for call in calls)
+
+
+def test_configured_secret_value_is_masked_in_semantic_prompt(
+    tmp_path: Path, store: RunStore
+) -> None:
+    spec_dir = _spec_dir(tmp_path)
+    (spec_dir / "spec.yaml").write_text(
+        SPEC_YAML + "# configured-secret-value appears here\n", encoding="utf-8"
+    )
+    fixtures = tmp_path / "fixtures"
+    _write_fixture(fixtures, 1, {"findings": []})
+    recording = RecordingAdapter(ScriptedAdapter(fixtures))
+
+    run_semantic_review(
+        spec_dir,
+        _normalized_spec(),
+        store=store,
+        run_id=RUN_ID,
+        adapter=recording,
+        adapter_name="scripted",
+        scenario="default",
+        limits=_limits(),
+        metrics=HarnessMetrics(),
+        stage_config=load_stage_configs()["spec_gate"],
+        model_alias="scripted",
+        redactor=Redactor(secret_values=["configured-secret-value"]),
+    )
+
+    user_content = recording.requests[0].messages[1].content
+    assert "configured-secret-value" not in user_content
+    assert "[REDACTED]" in user_content
+
+
+def test_semantic_review_replay_reuses_committed_response_with_default_timeout(
+    tmp_path: Path, store: RunStore
+) -> None:
+    spec_dir = _spec_dir(tmp_path)
+    fixtures = tmp_path / "fixtures"
+    _write_fixture(fixtures, 1, {"findings": []})
+
+    now = [0.0]
+    first_limits = LimitTracker(RunLimits(), clock=lambda: now[0])
+    first_limits.begin_stage("spec_gate")
+    first_adapter = CountingAdapter(ScriptedAdapter(fixtures))
+    first = run_semantic_review(
+        spec_dir,
+        _normalized_spec(),
+        store=store,
+        run_id=RUN_ID,
+        adapter=first_adapter,
+        adapter_name="scripted",
+        scenario="default",
+        limits=first_limits,
+        metrics=HarnessMetrics(),
+        stage_config=load_stage_configs()["spec_gate"],
+        model_alias="scripted",
+    )
+    assert first == []
+    assert first_adapter.calls == 1
+    calls_before = store.list_model_calls(RUN_ID)
+    trace_before = store.list_trace_events(RUN_ID)
+    assert len(calls_before) == 1
+
+    now[0] = 10.0
+    second_limits = LimitTracker(RunLimits(), clock=lambda: now[0])
+    second_limits.begin_stage("spec_gate")
+    now[0] = 15.0
+    second_adapter = CountingAdapter(ScriptedAdapter(fixtures))
+    second = run_semantic_review(
+        spec_dir,
+        _normalized_spec(),
+        store=store,
+        run_id=RUN_ID,
+        adapter=second_adapter,
+        adapter_name="scripted",
+        scenario="default",
+        limits=second_limits,
+        metrics=HarnessMetrics(),
+        stage_config=load_stage_configs()["spec_gate"],
+        model_alias="scripted",
+    )
+
+    assert second == []
+    assert second_adapter.calls == 0
+    assert store.list_model_calls(RUN_ID) == calls_before
+    assert store.list_trace_events(RUN_ID) == trace_before
+
+
+def test_cached_invalid_semantic_response_retries_as_schema_attempt(
+    tmp_path: Path, store: RunStore
+) -> None:
+    spec_dir = _spec_dir(tmp_path)
+    fixtures = tmp_path / "fixtures"
+    _write_fixture(fixtures, 1, {"findings": "not-a-list"})
+    _write_fixture(fixtures, 2, {"findings": []})
+
+    first_limits = LimitTracker(RunLimits(max_schema_retries=0))
+    first_limits.begin_stage("spec_gate")
+    first_metrics = HarnessMetrics()
+    first_metrics.record_stage_started("spec_gate")
+    first = run_semantic_review(
+        spec_dir,
+        _normalized_spec(),
+        store=store,
+        run_id=RUN_ID,
+        adapter=ScriptedAdapter(fixtures),
+        adapter_name="scripted",
+        scenario="default",
+        limits=first_limits,
+        metrics=first_metrics,
+        stage_config=load_stage_configs()["spec_gate"],
+        model_alias="scripted",
+    )
+    assert [finding.code for finding in first] == ["semantic_review_invalid"]
+    assert len(store.list_model_calls(RUN_ID)) == 1
+
+    second_limits = LimitTracker(RunLimits(max_schema_retries=2))
+    second_limits.begin_stage("spec_gate")
+    second_metrics = HarnessMetrics()
+    second_metrics.record_stage_started("spec_gate")
+    second_adapter = CountingAdapter(ScriptedAdapter(fixtures))
+    second = run_semantic_review(
+        spec_dir,
+        _normalized_spec(),
+        store=store,
+        run_id=RUN_ID,
+        adapter=second_adapter,
+        adapter_name="scripted",
+        scenario="default",
+        limits=second_limits,
+        metrics=second_metrics,
+        stage_config=load_stage_configs()["spec_gate"],
+        model_alias="scripted",
+    )
+
+    assert second == []
+    assert second_adapter.calls == 1
+    calls = store.list_model_calls(RUN_ID)
+    assert [(call["model_call_index"], call["attempt"], call["status"]) for call in calls] == [
+        (1, 1, "committed"),
+        (2, 2, "committed"),
+    ]
+    assert second_limits.counters()["schema_retries"] == 1
+    assert (
+        _metric_value(
+            second_metrics,
+            "factory_harness_model_schema_retries_total",
+            stage="spec_gate",
+        )
+        == 1.0
+    )
+    assert (
+        _metric_value(
+            second_metrics,
+            "factory_harness_model_calls_total",
+            stage="spec_gate",
+            adapter="scripted",
+            outcome="cached",
+        )
+        == 1.0
+    )

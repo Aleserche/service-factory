@@ -58,7 +58,7 @@ MODEL_ERROR_CODES = (
     "semantic_review_invalid",
     "adapter_error",
 )
-MODEL_ERROR_CODE_LABEL_VALUES = (*MODEL_ERROR_CODES, "other")
+MODEL_ERROR_STATUS_LABEL_VALUES = (*MODEL_ERROR_CODES, "other")
 
 LIMIT_NAMES = (
     "iterations",
@@ -147,8 +147,8 @@ METRIC_FAMILIES: dict[str, MetricFamilySpec] = {
         _family(
             MODEL_ERRORS_TOTAL,
             "counter",
-            ("stage", "code"),
-            "Model errors by bounded error code.",
+            ("stage", "status"),
+            "Model errors by bounded status.",
         ),
         _family(CHECKPOINTS_TOTAL, "counter", ("stage",), "Committed checkpoints per stage."),
         _family(

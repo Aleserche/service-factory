@@ -495,3 +495,242 @@ def test_sensitive_data_scan_findings_do_not_echo_values(tmp_path: Path) -> None
     assert private_finding.location.startswith("spec.yaml:line")
     assert "kafka.lab.svc" not in private_finding.message
     assert "kafka.lab.svc" not in private_finding.location
+
+
+def test_schema_property_names_do_not_trigger_secret_scan(tmp_path: Path) -> None:
+    spec_dir = _copy_pingpong(tmp_path)
+    api_path = spec_dir / "contracts" / "openapi.yaml"
+    old = (
+        "                  status:\n"
+        "                    type: string\n"
+        "                    enum: [accepted]\n"
+    )
+    new = (
+        old + "                  token:\n"
+        "                    type: string\n"
+        "                  password:\n"
+        "                    type: string\n"
+        "                  api_key:\n"
+        "                    type: string\n"
+    )
+    _replace(api_path, old, new)
+
+    result = run_deterministic_validation(spec_dir)
+
+    assert result.errors == []
+    assert result.spec is not None
+    properties = result.spec.api[0].responses[0].body_schema["properties"]
+    assert {"token", "password", "api_key"} <= set(properties)
+
+
+def test_noncanonical_contract_paths_are_rejected(tmp_path: Path) -> None:
+    api_dir = _copy_pingpong(tmp_path / "api")
+    (api_dir / "api").mkdir(parents=True)
+    shutil.copyfile(
+        api_dir / "contracts" / "openapi.yaml",
+        api_dir / "api" / "openapi.yaml",
+    )
+    _replace(
+        api_dir / "spec.yaml",
+        "  api: contracts/openapi.yaml",
+        "  api: api/openapi.yaml",
+    )
+    api_result = run_deterministic_validation(api_dir)
+    api_finding = _find(
+        api_result,
+        code="spec_schema_error",
+        rule_id="spec_schema",
+        location_prefix="spec.yaml:contracts.api",
+    )
+    assert api_finding.location == "spec.yaml:contracts.api"
+    assert api_result.spec is None
+
+    events_dir = _copy_pingpong(tmp_path / "events")
+    (events_dir / "events").mkdir(parents=True)
+    shutil.copyfile(
+        events_dir / "contracts" / "events.yaml",
+        events_dir / "events" / "events.yaml",
+    )
+    _replace(
+        events_dir / "spec.yaml",
+        "  events: contracts/events.yaml",
+        "  events: events/events.yaml",
+    )
+    events_result = run_deterministic_validation(events_dir)
+    events_finding = _find(
+        events_result,
+        code="spec_schema_error",
+        rule_id="spec_schema",
+        location_prefix="spec.yaml:contracts.events",
+    )
+    assert events_finding.location == "spec.yaml:contracts.events"
+    assert events_result.spec is None
+
+
+def test_escaping_and_dangling_contract_symlinks_are_rejected(tmp_path: Path) -> None:
+    spec_dir = _copy_pingpong(tmp_path)
+    outside_api = tmp_path / "outside-openapi.yaml"
+    outside_api.write_text(
+        (spec_dir / "contracts" / "openapi.yaml").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    api_path = spec_dir / "contracts" / "openapi.yaml"
+    api_path.unlink()
+    api_path.symlink_to(outside_api)
+
+    events_path = spec_dir / "contracts" / "events.yaml"
+    events_path.unlink()
+    events_path.symlink_to(tmp_path / "missing-events.yaml")
+
+    result = run_deterministic_validation(spec_dir)
+
+    assert result.spec is None
+    api_finding = _find(
+        result,
+        code="contract_parse_error",
+        rule_id="contracts_api",
+        location_prefix="spec.yaml:contracts.api",
+    )
+    assert api_finding.location == "spec.yaml:contracts.api"
+    events_finding = _find(
+        result,
+        code="contract_parse_error",
+        rule_id="contracts_events",
+        location_prefix="spec.yaml:contracts.events",
+    )
+    assert events_finding.location == "spec.yaml:contracts.events"
+
+
+def test_openapi_version_must_match_3_1_or_3_1_x(tmp_path: Path) -> None:
+    for index, version in enumerate(("3.10.0", "3.1foo", "3.2.0")):
+        spec_dir = _copy_pingpong(tmp_path / f"version-{index}")
+        _replace(
+            spec_dir / "contracts" / "openapi.yaml",
+            "openapi: 3.1.0",
+            f"openapi: {version}",
+        )
+        result = run_deterministic_validation(spec_dir)
+        finding = _find(
+            result,
+            code="contract_parse_error",
+            rule_id="contracts_api",
+            location_prefix="contracts/openapi.yaml:openapi",
+        )
+        assert finding.location == "contracts/openapi.yaml:openapi"
+        assert result.spec is None
+
+
+def test_private_ipv4_in_spec_is_rejected(tmp_path: Path) -> None:
+    spec_dir = _copy_pingpong(tmp_path)
+    _replace(
+        spec_dir / "spec.yaml",
+        PINGPONG_PURPOSE,
+        'purpose: "Accepts a ping forwarded from 10.20.30.40 and publishes a pong event."',
+    )
+    result = run_deterministic_validation(spec_dir)
+    finding = _find(
+        result,
+        code="private_address_detected",
+        rule_id="sensitive_data_scan",
+        location_prefix="spec.yaml:line",
+    )
+    assert finding.location.startswith("spec.yaml:line")
+    assert "10.20.30.40" not in finding.message
+
+
+def test_invalid_event_json_schema_type_is_rejected(tmp_path: Path) -> None:
+    spec_dir = _copy_pingpong(tmp_path)
+    events_path = spec_dir / "contracts" / "events.yaml"
+    _replace(
+        events_path,
+        "      type: object\n      required: [event_id",
+        "      type: banana\n      required: [event_id",
+    )
+    result = run_deterministic_validation(spec_dir)
+    finding = _find(
+        result,
+        code="unsupported_feature",
+        rule_id="contracts_events",
+        location_prefix="contracts/events.yaml:events[0].schema.type",
+        feature="non_json_schema_payload",
+    )
+    assert finding.location == "contracts/events.yaml:events[0].schema.type"
+
+
+def test_get_operation_and_consumed_event_pass_deterministically(tmp_path: Path) -> None:
+    spec_dir = tmp_path / "statusconsumer"
+    (spec_dir / "contracts").mkdir(parents=True)
+    (spec_dir / "spec.yaml").write_text(
+        """\
+api_version: service-factory/v1
+service:
+  name: statusconsumer
+purpose: "Exposes status over HTTP GET and consumes lifecycle events from Kafka."
+requires: [http_api, kafka_consumer]
+contracts:
+  api: contracts/openapi.yaml
+  events: contracts/events.yaml
+dod:
+  - id: status-ok
+    type: http_smoke
+    method: GET
+    path: /status
+    expect_status: 200
+    expect_json_fields:
+      status: ok
+""",
+        encoding="utf-8",
+    )
+    (spec_dir / "contracts" / "openapi.yaml").write_text(
+        """\
+openapi: 3.1.0
+info:
+  title: Status
+  version: 0.1.0
+paths:
+  /status:
+    get:
+      operationId: getStatus
+      responses:
+        "200":
+          description: Status response
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                additionalProperties: false
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+""",
+        encoding="utf-8",
+    )
+    (spec_dir / "contracts" / "events.yaml").write_text(
+        """\
+events:
+  - name: lifecycle
+    role: consumed
+    topic: status.lifecycle.v1
+    key: id
+    schema_version: 1
+    schema:
+      type: object
+      required: [id]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+""",
+        encoding="utf-8",
+    )
+
+    result = run_deterministic_validation(spec_dir)
+
+    assert result.errors == []
+    assert result.spec is not None
+    assert result.spec.api[0].method == "GET"
+    assert result.spec.api[0].path == "/status"
+    assert len(result.spec.events) == 1
+    assert result.spec.events[0].role == "consumed"

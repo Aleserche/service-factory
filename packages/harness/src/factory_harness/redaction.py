@@ -81,7 +81,13 @@ _RULES: tuple[_Rule, ...] = (
         name="secret_assignment",
         kind="secret",
         regex=re.compile(
-            rf"(?i)['\"]?\b(?:{_SECRET_KEY})\b['\"]?\s*[:=]\s*['\"]?[^\s\"',;{{}}[\]]{{3,}}"
+            rf"(?i)['\"]?\b(?:{_SECRET_KEY})\b['\"]?[ \t]*[:=][ \t]*"
+            r"(?!['\"]?\[REDACTED\])"
+            r"(?:"
+            r"'(?:[^'\\\r\n]|\\.)+'"
+            r'|"(?:[^"\\\r\n]|\\.)+"'
+            r"|[^\s\"'{}[\],;\r\n][^\r\n]*"
+            r")"
         ),
     ),
     _Rule(

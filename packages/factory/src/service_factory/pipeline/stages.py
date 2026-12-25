@@ -15,7 +15,7 @@ import yaml
 from factory_harness.limits import LimitExceeded, LimitTracker
 from factory_harness.metrics.export import write_metrics_files
 from factory_harness.metrics.registry import HarnessMetrics
-from factory_harness.model import ModelAdapter, ModelUnavailableError
+from factory_harness.model import ModelAdapter, ModelAdapterError, ModelUnavailableError
 from factory_harness.redaction import Redactor
 from factory_harness.runner import BaselineRunner
 from factory_harness.stage_config import StageConfig
@@ -163,6 +163,7 @@ def run_spec_gate_body(
         metrics=metrics,
         stage_config=stage_config,
         model_alias=model_alias,
+        redactor=redactor,
     )
     verdict = verdict_from_deterministic(result, findings)
     latest_index = runner.latest_model_call_index(stage)
@@ -246,6 +247,14 @@ def run_validate(
         print(redactor.redact_text(f"error: {exc}"), file=err_stream)
         return 2
 
+    try:
+        stage_configs = load_stage_configs(config.limits)
+        spec_cfg = stage_configs[_STAGE]
+        stage = spec_cfg.limits.stage
+    except Exception as exc:
+        print(redactor.redact_text(f"error: {exc}"), file=err_stream)
+        return 2
+
     service_name = derive_service_name(folder)
     runs_dir = Path(config.runs_dir)
     runs_dir.mkdir(parents=True, exist_ok=True)
@@ -254,6 +263,7 @@ def run_validate(
     run_dir.mkdir(parents=True, exist_ok=False)
 
     store = RunStore(run_dir / "state.sqlite3")
+    finalization_errors: list[str] = []
     try:
         store.create_run(
             run_id,
@@ -264,114 +274,84 @@ def run_validate(
             next_stage=_STAGE,
             config=redactor.redact_value(_safe_run_config(config)),
         )
-    except Exception:
-        store.close()
-        raise
 
-    metrics = HarnessMetrics()
-    limits = LimitTracker(config.limits)
-    artifacts = ArtifactStore(run_dir, run_id, redactor)
-    runner = BaselineRunner(
-        store=store,
-        run_dir=run_dir,
-        artifacts=artifacts,
-        metrics=metrics,
-        limits=limits,
-        redactor=redactor,
-        run_id=run_id,
-    )
-    stage_configs = load_stage_configs(config.limits)
-    spec_cfg = stage_configs[_STAGE]
-    stage = spec_cfg.limits.stage
-
-    stage_started = False
-    stage_started_at = 0.0
-    stage_outcome: str | None = None
-    outcome: StageOutcome | None = None
-    verdict: ValidationVerdict | None = None
-    run_status = "failed"
-    exit_code = 1
-    error_message: str | None = None
-    gate_results: list[dict[str, Any]] = []
-
-    try:
-        manifest = load_template_manifest()
-        stage_started_at = time.monotonic()
-        runner.start_stage(spec_cfg)
-        stage_started = True
-        selected = estimate_context_tokens(folder)
-        available = (
-            spec_cfg.limits.max_tokens
-            if spec_cfg.limits.max_tokens is not None
-            else config.limits.max_tokens
-        )
-        metrics.set_context_tokens(stage, selected=selected, available=available)
-
-        outcome = run_spec_gate_body(
-            spec_folder=folder,
+        metrics = HarnessMetrics()
+        limits = LimitTracker(config.limits)
+        artifacts = ArtifactStore(run_dir, run_id, redactor)
+        runner = BaselineRunner(
             store=store,
-            run_id=run_id,
-            runner=runner,
-            adapter=adapter,
-            adapter_name=adapter_name,
-            scenario=config.scenario,
-            model_alias=config.model_alias,
-            limits=limits,
+            run_dir=run_dir,
+            artifacts=artifacts,
             metrics=metrics,
-            stage_config=spec_cfg,
-            manifest=manifest,
+            limits=limits,
             redactor=redactor,
+            run_id=run_id,
         )
-        verdict = outcome.verdict
-        stage_outcome = outcome.stage_outcome
-        run_status = outcome.run_status
-        exit_code = outcome.exit_code
-        gate_results.append({"stage": stage, "status": stage_outcome})
-    except LimitExceeded as exc:
-        metrics.record_limit_hit(exc.limit_name)
-        record_trace_event(
-            store,
-            run_id,
-            {
-                "stage": stage,
-                "attempt": 1,
-                "event": "limit",
-                "status": "limit_exceeded",
-                "error_code": "limit_exceeded",
-            },
-            redactor=redactor,
-        )
-        store.update_run(run_id, status="limit_exceeded", error_code="limit_exceeded")
-        stage_outcome = "limit_exceeded" if stage_started else None
-        run_status = "limit_exceeded"
-        exit_code = 1
-        gate_results.append({"stage": stage, "status": "limit_exceeded"})
-        error_message = f"limit exceeded: {exc.limit_name}"
-    except ModelUnavailableError as exc:
-        record_trace_event(
-            store,
-            run_id,
-            {
-                "stage": stage,
-                "attempt": 1,
-                "event": "gate_result",
-                "status": "model_unavailable",
-                "error_code": "model_unavailable",
-            },
-            redactor=redactor,
-        )
-        store.update_run(run_id, status="failed", error_code="model_unavailable")
-        stage_outcome = "error" if stage_started else None
+
+        stage_started = False
+        stage_started_at = 0.0
+        stage_outcome: str | None = None
+        outcome: StageOutcome | None = None
+        verdict: ValidationVerdict | None = None
         run_status = "failed"
         exit_code = 1
-        gate_results.append({"stage": stage, "status": "model_unavailable"})
-        error_message = f"model unavailable: {exc}"
-    except Exception as exc:
+        error_message: str | None = None
+        gate_results: list[dict[str, Any]] = []
+
         try:
-            store.update_run(run_id, status="failed", error_code="internal_error")
-        except Exception:
-            pass
-        try:
+            manifest = load_template_manifest()
+            stage_started_at = time.monotonic()
+            runner.start_stage(spec_cfg)
+            stage_started = True
+            selected = estimate_context_tokens(folder)
+            available = (
+                spec_cfg.limits.max_tokens
+                if spec_cfg.limits.max_tokens is not None
+                else config.limits.max_tokens
+            )
+            metrics.set_context_tokens(stage, selected=selected, available=available)
+
+            outcome = run_spec_gate_body(
+                spec_folder=folder,
+                store=store,
+                run_id=run_id,
+                runner=runner,
+                adapter=adapter,
+                adapter_name=adapter_name,
+                scenario=config.scenario,
+                model_alias=config.model_alias,
+                limits=limits,
+                metrics=metrics,
+                stage_config=spec_cfg,
+                manifest=manifest,
+                redactor=redactor,
+            )
+            verdict = outcome.verdict
+            stage_outcome = outcome.stage_outcome
+            run_status = outcome.run_status
+            exit_code = outcome.exit_code
+            gate_results.append({"stage": stage, "status": stage_outcome})
+        except LimitExceeded as exc:
+            metrics.record_limit_hit(exc.limit_name)
+            record_trace_event(
+                store,
+                run_id,
+                {
+                    "stage": stage,
+                    "attempt": 1,
+                    "event": "limit",
+                    "status": "limit_exceeded",
+                    "error_code": "limit_exceeded",
+                },
+                redactor=redactor,
+            )
+            store.update_run(run_id, status="limit_exceeded", error_code="limit_exceeded")
+            stage_outcome = "limit_exceeded" if stage_started else None
+            run_status = "limit_exceeded"
+            exit_code = 1
+            gate_results.append({"stage": stage, "status": "limit_exceeded"})
+            error_message = f"limit exceeded: {exc.limit_name}"
+        except ModelUnavailableError as exc:
             record_trace_event(
                 store,
                 run_id,
@@ -379,51 +359,103 @@ def run_validate(
                     "stage": stage,
                     "attempt": 1,
                     "event": "gate_result",
-                    "status": "error",
-                    "error_code": "internal_error",
+                    "status": "model_unavailable",
+                    "error_code": "model_unavailable",
                 },
                 redactor=redactor,
             )
-        except Exception:
-            pass
-        stage_outcome = "error" if stage_started else None
-        run_status = "failed"
-        exit_code = 1
-        gate_results.append({"stage": stage, "status": "error"})
-        error_message = f"internal error: {exc}"
-    finally:
-        if stage_started and stage_outcome is not None:
+            store.update_run(run_id, status="failed", error_code="model_unavailable")
+            stage_outcome = "error" if stage_started else None
+            run_status = "failed"
+            exit_code = 1
+            gate_results.append({"stage": stage, "status": "model_unavailable"})
+            error_message = f"model unavailable: {exc}"
+        except ModelAdapterError as exc:
+            record_trace_event(
+                store,
+                run_id,
+                {
+                    "stage": stage,
+                    "attempt": 1,
+                    "event": "gate_result",
+                    "status": "adapter_error",
+                    "error_code": "adapter_error",
+                },
+                redactor=redactor,
+            )
+            store.update_run(run_id, status="failed", error_code="adapter_error")
+            stage_outcome = "error" if stage_started else None
+            run_status = "failed"
+            exit_code = 1
+            gate_results.append({"stage": stage, "status": "adapter_error"})
+            error_message = f"model adapter error: {exc}"
+        except Exception as exc:
             try:
-                runner.finish_stage(
-                    stage,
-                    stage_outcome,
-                    time.monotonic() - stage_started_at,
+                store.update_run(run_id, status="failed", error_code="internal_error")
+            except Exception:
+                pass
+            try:
+                record_trace_event(
+                    store,
+                    run_id,
+                    {
+                        "stage": stage,
+                        "attempt": 1,
+                        "event": "gate_result",
+                        "status": "error",
+                        "error_code": "internal_error",
+                    },
+                    redactor=redactor,
                 )
             except Exception:
                 pass
-        try:
-            metrics.record_run(config.model_mode, run_status, limits.active_wall_clock())
-        except Exception:
-            pass
-        try:
-            write_trace_jsonl(run_dir, store, run_id, redactor=redactor)
-        except Exception:
-            pass
-        try:
-            write_metrics_files(
-                run_dir,
-                run_id=run_id,
-                mode=config.model_mode,
-                factory_version=FACTORY_VERSION,
-                status=run_status,
-                metrics=metrics,
-                wall_clock_s=limits.active_wall_clock(),
-                gate_results=gate_results,
-                redactor=redactor,
-            )
-        except Exception:
-            pass
+            stage_outcome = "error" if stage_started else None
+            run_status = "failed"
+            exit_code = 1
+            gate_results.append({"stage": stage, "status": "error"})
+            error_message = f"internal error: {exc}"
+        finally:
+            if stage_started and stage_outcome is not None:
+                try:
+                    runner.finish_stage(
+                        stage,
+                        stage_outcome,
+                        time.monotonic() - stage_started_at,
+                    )
+                except Exception as exc:
+                    finalization_errors.append(f"finish_stage failed: {exc}")
+            try:
+                metrics.record_run(config.model_mode, run_status, limits.active_wall_clock())
+            except Exception as exc:
+                finalization_errors.append(f"record_run failed: {exc}")
+            try:
+                write_trace_jsonl(run_dir, store, run_id, redactor=redactor)
+            except Exception as exc:
+                finalization_errors.append(f"write_trace_jsonl failed: {exc}")
+            try:
+                write_metrics_files(
+                    run_dir,
+                    run_id=run_id,
+                    mode=config.model_mode,
+                    factory_version=FACTORY_VERSION,
+                    status=run_status,
+                    metrics=metrics,
+                    wall_clock_s=limits.active_wall_clock(),
+                    gate_results=gate_results,
+                    redactor=redactor,
+                )
+            except Exception as exc:
+                finalization_errors.append(f"write_metrics_files failed: {exc}")
+    finally:
         store.close()
+
+    if finalization_errors:
+        exit_code = 1
+        message = "; ".join(finalization_errors)
+        if error_message is None:
+            error_message = f"run finalization failed: {message}"
+        else:
+            error_message = f"{error_message}; run finalization failed: {message}"
 
     errors_count = len(verdict.errors) if verdict is not None else 0
     summary = [

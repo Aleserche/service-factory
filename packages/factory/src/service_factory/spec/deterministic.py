@@ -44,6 +44,11 @@ _JSON_SCHEMA_TYPES = frozenset(
 )
 _ALLOWED_CONTENT_TYPES = frozenset({"application/json", "application/problem+json"})
 _SPEC_FILE = "spec.yaml"
+_OPENAPI_VERSION_RE = re.compile(r"^3\.1(\.\d+)?$")
+_CANONICAL_CONTRACT_PATHS: dict[str, str] = {
+    "api": "contracts/openapi.yaml",
+    "events": "contracts/events.yaml",
+}
 
 
 def _json_path(parts: tuple[str | int, ...]) -> str:
@@ -115,7 +120,7 @@ def _resolve_contract_path(spec_dir: Path, rel: str) -> Path | None:
     try:
         root = spec_dir.resolve()
         resolved = candidate.resolve()
-    except OSError:
+    except OSError, RuntimeError:
         return None
     if resolved != root and root not in resolved.parents:
         return None
@@ -141,10 +146,21 @@ class _RawContracts(BaseModel):
     api: str
     events: str
 
-    @field_validator("api", "events")
+    @field_validator("api")
     @classmethod
-    def _validate_path(cls, value: str) -> str:
-        return _validate_relative_path(value)
+    def _validate_api_path(cls, value: str) -> str:
+        validated = _validate_relative_path(value)
+        if validated != _CANONICAL_CONTRACT_PATHS["api"]:
+            raise ValueError(f"contracts.api must be '{_CANONICAL_CONTRACT_PATHS['api']}'")
+        return validated
+
+    @field_validator("events")
+    @classmethod
+    def _validate_events_path(cls, value: str) -> str:
+        validated = _validate_relative_path(value)
+        if validated != _CANONICAL_CONTRACT_PATHS["events"]:
+            raise ValueError(f"contracts.events must be '{_CANONICAL_CONTRACT_PATHS['events']}'")
+        return validated
 
 
 class _RawSpecFile(BaseModel):
@@ -672,7 +688,7 @@ def _validate_openapi(
         return findings, []
 
     version = data.get("openapi")
-    if not isinstance(version, str) or not version.startswith("3.1"):
+    if not isinstance(version, str) or not _OPENAPI_VERSION_RE.fullmatch(version):
         findings.append(
             _finding(
                 "contract_parse_error",
@@ -1608,21 +1624,43 @@ def run_deterministic_validation(
     events_rel: str | None = None
     api_path: Path | None = None
     events_path: Path | None = None
+    api_resolution_failed = False
+    events_resolution_failed = False
     if spec_data is not None:
         contracts_raw = spec_data.get("contracts")
         if isinstance(contracts_raw, dict):
             raw_api = contracts_raw.get("api")
             raw_events = contracts_raw.get("events")
-            if isinstance(raw_api, str):
+            if isinstance(raw_api, str) and raw_api == _CANONICAL_CONTRACT_PATHS["api"]:
                 resolved = _resolve_contract_path(spec_dir, raw_api)
                 if resolved is not None:
                     api_rel = raw_api
                     api_path = resolved
-            if isinstance(raw_events, str):
+                else:
+                    api_resolution_failed = True
+                    findings.append(
+                        _finding(
+                            "contract_parse_error",
+                            "contracts_api",
+                            _location(_SPEC_FILE, ("contracts", "api")),
+                            "API contract path cannot be resolved inside the spec folder",
+                        )
+                    )
+            if isinstance(raw_events, str) and raw_events == _CANONICAL_CONTRACT_PATHS["events"]:
                 resolved = _resolve_contract_path(spec_dir, raw_events)
                 if resolved is not None:
                     events_rel = raw_events
                     events_path = resolved
+                else:
+                    events_resolution_failed = True
+                    findings.append(
+                        _finding(
+                            "contract_parse_error",
+                            "contracts_events",
+                            _location(_SPEC_FILE, ("contracts", "events")),
+                            "Events contract path cannot be resolved inside the spec folder",
+                        )
+                    )
 
     allowed_methods = {method.lower() for method in golden.golden_path_profile.api_methods}
     api_findings: list[ValidationFinding] = []
@@ -1637,26 +1675,31 @@ def run_deterministic_validation(
         events_findings, events = _validate_events(events_path, events_rel, texts)
         findings.extend(events_findings)
 
-    api_ok = not api_findings
-    events_ok = not events_findings
-    profile_findings = _validate_profile(
-        spec_data,
-        golden,
-        api_rel if api_ok else None,
-        operations if api_ok else [],
-        events_rel if events_ok else None,
-        events if events_ok else [],
-    )
-    findings.extend(profile_findings)
+    if api_resolution_failed or events_resolution_failed:
+        profile_findings: list[ValidationFinding] = []
+        dod_findings: list[ValidationFinding] = []
+        normalized_dod: list[HttpSmokeCheck | KafkaEventCheck] = []
+    else:
+        api_ok = not api_findings
+        events_ok = not events_findings
+        profile_findings = _validate_profile(
+            spec_data,
+            golden,
+            api_rel if api_ok else None,
+            operations if api_ok else [],
+            events_rel if events_ok else None,
+            events if events_ok else [],
+        )
+        findings.extend(profile_findings)
 
-    events_available = events_path is not None and events_ok
-    dod_findings, normalized_dod = _validate_dod(
-        spec_data,
-        golden,
-        events_available,
-        events if events_available else [],
-    )
-    findings.extend(dod_findings)
+        events_available = events_path is not None and events_ok
+        dod_findings, normalized_dod = _validate_dod(
+            spec_data,
+            golden,
+            events_available,
+            events if events_available else [],
+        )
+        findings.extend(dod_findings)
 
     findings.extend(_scan_sensitive_files(texts))
 

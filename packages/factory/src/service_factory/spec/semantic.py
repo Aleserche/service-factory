@@ -108,17 +108,19 @@ def _validate_semantic_response(structured: Any) -> list[ValidationFinding]:
     return findings
 
 
-def _bounded_spec_texts(spec_dir: Path) -> dict[str, str]:
+def _bounded_spec_texts(
+    spec_dir: Path,
+    redactor: Redactor | None = None,
+) -> dict[str, str]:
     spec_dir = Path(spec_dir)
-    source_paths: list[Path] = []
-    spec_file = spec_dir / "spec.yaml"
-    if spec_file.is_file():
-        source_paths.append(spec_file)
-    contracts_dir = spec_dir / "contracts"
-    if contracts_dir.is_dir():
-        source_paths.extend(sorted(path for path in contracts_dir.rglob("*") if path.is_file()))
+    candidates = [
+        spec_dir / "spec.yaml",
+        spec_dir / "contracts" / "openapi.yaml",
+        spec_dir / "contracts" / "events.yaml",
+    ]
+    source_paths = [path for path in candidates if path.is_file()]
 
-    redactor = Redactor()
+    redact = redactor or Redactor()
     texts: dict[str, str] = {}
     total = 0
     for path in source_paths:
@@ -127,7 +129,7 @@ def _bounded_spec_texts(spec_dir: Path) -> dict[str, str]:
             raw = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        redacted = redactor.redact_text(raw)
+        redacted = redact.redact_text(raw)
         remaining = MAX_TOTAL_CHARS - total
         if remaining <= 0:
             break
@@ -144,6 +146,7 @@ def _build_messages(
     spec_dir: Path,
     spec: NormalizedSpec,
     stage_config: StageConfig,
+    redactor: Redactor | None = None,
 ) -> list[ModelMessage]:
     system_parts = [stage_config.prompt.strip()]
     if stage_config.guardrails:
@@ -156,7 +159,7 @@ def _build_messages(
     )
     system_prompt = "\n\n".join(system_parts)
 
-    texts = _bounded_spec_texts(spec_dir)
+    texts = _bounded_spec_texts(spec_dir, redactor)
     blocks: list[str] = [
         f"service: {spec.service_name}",
         f"spec_digest: {spec.spec_digest or 'unknown'}",
@@ -191,9 +194,10 @@ def run_semantic_review(
     metrics: HarnessMetrics | None,
     stage_config: StageConfig,
     model_alias: str,
+    redactor: Redactor | None = None,
 ) -> list[ValidationFinding]:
     """Reviews a deterministically valid spec and merges semantic findings."""
-    base_messages = _build_messages(Path(spec_dir), spec, stage_config)
+    base_messages = _build_messages(Path(spec_dir), spec, stage_config, redactor)
     timeout_s = limits.limits.model_call_timeout_s or 120.0
 
     def request_builder(
@@ -234,6 +238,8 @@ def run_semantic_review(
             request_builder=request_builder,
             validator=_validate_semantic_response,
             metrics=metrics,
+            start_call_index=1,
+            redactor=redactor,
         )
     except ModelOutputInvalid:
         if metrics is not None:

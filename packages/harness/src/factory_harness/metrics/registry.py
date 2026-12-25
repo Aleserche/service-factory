@@ -74,7 +74,7 @@ class HarnessMetrics:
         self.model_errors_total = Counter(
             f"{catalog.PREFIX}{catalog.MODEL_ERRORS_TOTAL}",
             catalog.METRIC_FAMILIES[f"{catalog.PREFIX}{catalog.MODEL_ERRORS_TOTAL}"].description,
-            ("stage", "code"),
+            ("stage", "status"),
             registry=self.registry,
         )
         self.checkpoints_total = Counter(
@@ -126,8 +126,8 @@ class HarnessMetrics:
         self.checkpoints_total.labels(stage=stage_label).inc(0)
         if model_stage:
             self.model_schema_retries_total.labels(stage=stage_label).inc(0)
-            for code in catalog.MODEL_ERROR_CODE_LABEL_VALUES:
-                self.model_errors_total.labels(stage=stage_label, code=code).inc(0)
+            for code in catalog.MODEL_ERROR_STATUS_LABEL_VALUES:
+                self.model_errors_total.labels(stage=stage_label, status=code).inc(0)
             for kind in catalog.CONTEXT_KIND_LABEL_VALUES:
                 self.context_tokens.labels(stage=stage_label, kind=kind).set(0)
             self.context_compactions_total.labels(stage=stage_label).inc(0)
@@ -171,8 +171,8 @@ class HarnessMetrics:
 
     def record_model_error(self, stage: str, code: str) -> None:
         stage_label = _normalize(stage, catalog.STAGE_LABEL_VALUES)
-        code_label = _normalize(code, catalog.MODEL_ERROR_CODE_LABEL_VALUES)
-        self.model_errors_total.labels(stage=stage_label, code=code_label).inc()
+        status_label = _normalize(code, catalog.MODEL_ERROR_STATUS_LABEL_VALUES)
+        self.model_errors_total.labels(stage=stage_label, status=status_label).inc()
 
     def record_checkpoint(self, stage: str) -> None:
         stage_label = _normalize(stage, catalog.STAGE_LABEL_VALUES)

@@ -286,3 +286,30 @@ def test_openai_compatible_passes_request_timeout_to_client() -> None:
     assert captured["url"] == "http://stub.invalid/v1/chat/completions"
     assert captured["timeout"] == 4.25
     assert response.structured == {"findings": []}
+
+
+def test_openai_compatible_type_error_is_not_retried_without_timeout() -> None:
+    seen_timeouts: list[float | None] = []
+
+    class _RejectingClient:
+        def post(
+            self,
+            url: str,
+            *,
+            json: dict[str, Any] | None = None,
+            headers: dict[str, str] | None = None,
+            timeout: float | None = None,
+        ) -> httpx.Response:
+            seen_timeouts.append(timeout)
+            raise TypeError("unexpected keyword argument 'timeout'")
+
+    adapter = OpenAICompatibleAdapter(
+        base_url="http://stub.invalid/v1/",
+        model="configured-alias",
+        api_key="dummy-key",
+        client=_RejectingClient(),  # type: ignore[arg-type]
+    )
+    with pytest.raises(TypeError, match="timeout"):
+        adapter.complete(_request(timeout_s=4.25))
+
+    assert seen_timeouts == [4.25]

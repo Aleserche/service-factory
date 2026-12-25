@@ -42,6 +42,8 @@ def test_rejection_corpus_cases_reject_with_expected_codes_and_locations() -> No
         "dod-invalid-capture",
         "secret-in-spec",
         "private-address-in-spec",
+        "private-ipv4-in-spec",
+        "events-invalid-schema-type",
     } <= case_names
     for case in report.cases:
         assert case.actual_status == "rejected"

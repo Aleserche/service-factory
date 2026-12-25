@@ -129,13 +129,13 @@ def test_required_spec_gate_families_present_after_scripted_run() -> None:
         _sample_value(families, "factory_harness_context_compactions_total", stage="spec_gate")
         == 0.0
     )
-    for code in catalog.MODEL_ERROR_CODE_LABEL_VALUES:
+    for code in catalog.MODEL_ERROR_STATUS_LABEL_VALUES:
         assert (
             _sample_value(
                 families,
                 "factory_harness_model_errors_total",
                 stage="spec_gate",
-                code=code,
+                status=code,
             )
             == 0.0
         )
@@ -173,7 +173,7 @@ def test_metrics_prom_labels_are_bounded() -> None:
         "direction",
         "kind",
         "limit",
-        "code",
+        "status",
         "mode",
         "le",
     }
@@ -186,7 +186,7 @@ def test_metrics_prom_labels_are_bounded() -> None:
         "direction": set(catalog.TOKEN_DIRECTION_LABEL_VALUES),
         "kind": set(catalog.CONTEXT_KIND_LABEL_VALUES),
         "limit": set(catalog.LIMIT_LABEL_VALUES),
-        "code": set(catalog.MODEL_ERROR_CODE_LABEL_VALUES),
+        "status": set(catalog.MODEL_ERROR_STATUS_LABEL_VALUES),
         "mode": set(catalog.MODE_LABEL_VALUES),
     }
     for family in families.values():
