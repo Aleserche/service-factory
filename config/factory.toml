@@ -1,0 +1,32 @@
+# Service factory default configuration. No model IDs or secrets live here;
+# live mode values are resolved from FACTORY_LLM_MODEL, FACTORY_LLM_BASE_URL
+# and FACTORY_LLM_API_KEY in the environment.
+
+[model]
+mode = "scripted"
+scenario = "default"
+
+[limits]
+max_iterations = 48
+max_tool_calls = 140
+max_tokens = 200000
+max_wall_clock_s = 2400
+model_call_timeout_s = 120
+tool_timeout_s = 120
+max_repair_attempts = 3
+max_schema_retries = 2
+smoke_timeout_s = 60
+max_cost_usd = 0
+
+[limits.stages.spec_gate]
+max_calls = 3
+max_tokens = 20000
+max_wall_clock_s = 120
+
+[limits.stages.planner]
+max_calls = 4
+max_tokens = 30000
+max_wall_clock_s = 180
+
+[limits.stages.human_gate]
+wait_exempt = true

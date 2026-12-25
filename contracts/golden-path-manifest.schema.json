@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://service-factory.local/contracts/golden-path-manifest.schema.json",
+  "title": "Golden-path template manifest",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "template_version",
+    "golden_path_profile",
+    "path_rules",
+    "template_files"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "template_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "golden_path_profile": {
+      "type": "object",
+      "required": ["api_version", "capabilities", "api_methods"],
+      "additionalProperties": false,
+      "properties": {
+        "api_version": {
+          "const": "service-factory/v1"
+        },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "http_api",
+              "kafka_producer",
+              "kafka_consumer",
+              "prometheus_metrics"
+            ]
+          }
+        },
+        "api_methods": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["get", "post"]
+          }
+        }
+      }
+    },
+    "path_rules": {
+      "type": "object",
+      "required": ["protected", "writable"],
+      "additionalProperties": false,
+      "properties": {
+        "protected": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "writable": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "template_files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "sha256"],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        }
+      }
+    }
+  }
+}

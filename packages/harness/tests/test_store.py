@@ -1,0 +1,493 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+import pytest
+from factory_harness.digests import canonical_json
+from factory_harness.state.artifacts import ArtifactMeta
+from factory_harness.state.store import (
+    SCHEMA_VERSION,
+    TABLES,
+    RunStore,
+    UnsupportedSchemaVersion,
+)
+
+RUN_ID = "20261225T120000Z-example-a1b2c3"
+SHA_A = "sha256:" + "a" * 64
+SHA_B = "sha256:" + "b" * 64
+TRACE_FIELDS = {
+    "ts",
+    "run_id",
+    "stage",
+    "attempt",
+    "event",
+    "status",
+    "duration_ms",
+    "tokens_in",
+    "tokens_out",
+    "tool",
+    "idempotency_key",
+    "error_code",
+    "payload_digest",
+}
+
+
+def _new_store(tmp_path: Path) -> RunStore:
+    store = RunStore(tmp_path / "runs" / RUN_ID / "state.sqlite3")
+    store.create_run(
+        RUN_ID,
+        service_name="example-service",
+        mode="scripted",
+        factory_version="0.1.0",
+        config={"model": {"mode": "scripted"}},
+    )
+    return store
+
+
+def _rows(db_path: Path, sql: str) -> list[dict[str, object]]:
+    conn = sqlite3.connect(str(db_path))
+    conn.row_factory = sqlite3.Row
+    try:
+        return [dict(row) for row in conn.execute(sql).fetchall()]
+    finally:
+        conn.close()
+
+
+def _meta(artifact_type: str, *, path: str | None = None, sha: str = SHA_A) -> ArtifactMeta:
+    return ArtifactMeta(
+        run_id=RUN_ID,
+        stage="spec_gate",
+        artifact_type=artifact_type,
+        path=path or f"artifacts/spec_gate/{artifact_type}.json",
+        sha256=sha,
+    )
+
+
+def test_schema_has_eight_tables_wal_and_user_version(tmp_path: Path) -> None:
+    db_path = tmp_path / "runs" / RUN_ID / "state.sqlite3"
+    store = _new_store(tmp_path)
+    try:
+        assert store.list_tables() == sorted(TABLES)
+        assert len(store.list_tables()) == 8
+        assert set(store.list_tables()) == {
+            "runs",
+            "checkpoints",
+            "model_calls",
+            "tool_calls",
+            "artifacts",
+            "approvals",
+            "gate_evidence",
+            "trace_events",
+        }
+    finally:
+        store.close()
+
+    conn = sqlite3.connect(str(db_path))
+    try:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 1
+        assert conn.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
+    finally:
+        conn.close()
+
+
+def test_schema_columns_match_v1_contract(tmp_path: Path) -> None:
+    store = _new_store(tmp_path)
+    store.close()
+    db_path = tmp_path / "runs" / RUN_ID / "state.sqlite3"
+    expected_columns = {
+        "runs": {
+            "run_id",
+            "service_name",
+            "mode",
+            "status",
+            "next_stage",
+            "factory_version",
+            "spec_digest",
+            "error_code",
+            "created_at",
+            "updated_at",
+            "config_json",
+        },
+        "checkpoints": {
+            "id",
+            "run_id",
+            "stage",
+            "step",
+            "artifact_type",
+            "artifact_path",
+            "artifact_sha256",
+            "counters_json",
+            "model_call_index",
+            "created_at",
+        },
+        "model_calls": {
+            "id",
+            "run_id",
+            "stage",
+            "attempt",
+            "model_call_index",
+            "scenario",
+            "request_digest",
+            "adapter",
+            "status",
+            "response_json",
+            "tokens_in",
+            "tokens_out",
+            "finish_reason",
+            "error_code",
+            "duration_ms",
+            "created_at",
+        },
+        "tool_calls": {
+            "id",
+            "run_id",
+            "stage",
+            "tool_name",
+            "action_key",
+            "idempotency_key",
+            "status",
+            "input_digest",
+            "result_json",
+            "error_code",
+            "created_at",
+            "updated_at",
+        },
+        "artifacts": {"id", "run_id", "stage", "artifact_type", "path", "sha256", "created_at"},
+        "approvals": {
+            "id",
+            "run_id",
+            "decision",
+            "spec_digest",
+            "plan_digest",
+            "dod_digest",
+            "template_manifest_digest",
+            "factory_version",
+            "approver",
+            "decided_at",
+            "note",
+            "source_artifact_digest",
+            "created_at",
+        },
+        "gate_evidence": {
+            "id",
+            "run_id",
+            "gate_id",
+            "name",
+            "status",
+            "required",
+            "started_at",
+            "finished_at",
+            "command",
+            "exit_code",
+            "facts_json",
+            "artifacts_json",
+            "created_at",
+        },
+        "trace_events": {
+            "id",
+            "run_id",
+            "ts",
+            "stage",
+            "attempt",
+            "event",
+            "status",
+            "duration_ms",
+            "tokens_in",
+            "tokens_out",
+            "tool",
+            "idempotency_key",
+            "error_code",
+            "payload_digest",
+        },
+    }
+    conn = sqlite3.connect(str(db_path))
+    try:
+        for table, expected in expected_columns.items():
+            columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+            assert columns == expected
+    finally:
+        conn.close()
+
+
+def test_refuses_newer_schema_version(tmp_path: Path) -> None:
+    store = _new_store(tmp_path)
+    store.close()
+    db_path = tmp_path / "runs" / RUN_ID / "state.sqlite3"
+    conn = sqlite3.connect(str(db_path))
+    try:
+        conn.execute("PRAGMA user_version = 2")
+        conn.commit()
+    finally:
+        conn.close()
+    with pytest.raises(UnsupportedSchemaVersion) as exc:
+        RunStore(db_path)
+    assert exc.value.found_version == 2
+
+
+def test_run_create_get_update(tmp_path: Path) -> None:
+    store = _new_store(tmp_path)
+    try:
+        run = store.get_run(RUN_ID)
+        assert run["run_id"] == RUN_ID
+        assert run["service_name"] == "example-service"
+        assert run["mode"] == "scripted"
+        assert run["status"] == "running"
+        assert run["next_stage"] is None
+        assert run["factory_version"] == "0.1.0"
+        assert run["config_json"] == canonical_json({"model": {"mode": "scripted"}})
+        assert run["created_at"].endswith("Z")
+        assert run["updated_at"].endswith("Z")
+
+        store.update_run(
+            RUN_ID,
+            status="rejected_spec",
+            error_code="unsupported_feature",
+            next_stage=None,
+            config={"model": {"mode": "scripted"}, "scenario": "default"},
+        )
+        updated = store.get_run(RUN_ID)
+        assert updated["status"] == "rejected_spec"
+        assert updated["error_code"] == "unsupported_feature"
+        assert json.loads(updated["config_json"]) == {
+            "model": {"mode": "scripted"},
+            "scenario": "default",
+        }
+
+        with pytest.raises(ValueError):
+            store.update_run(RUN_ID, unknown_field=1)
+        with pytest.raises(KeyError):
+            store.get_run("missing-run")
+        with pytest.raises(KeyError):
+            store.update_run("missing-run", status="failed")
+    finally:
+        store.close()
+
+
+def test_artifact_metadata_row_and_checkpoint_commit(tmp_path: Path) -> None:
+    db_path = tmp_path / "runs" / RUN_ID / "state.sqlite3"
+    store = _new_store(tmp_path)
+    try:
+        artifact_id = store.record_artifact(
+            RUN_ID,
+            "spec_gate",
+            "validation_verdict",
+            "artifacts/spec_gate/validation_verdict.json",
+            SHA_A,
+        )
+        assert isinstance(artifact_id, int)
+        rows = _rows(db_path, "SELECT * FROM artifacts")
+        assert len(rows) == 1
+        assert rows[0]["run_id"] == RUN_ID
+        assert rows[0]["stage"] == "spec_gate"
+        assert rows[0]["artifact_type"] == "validation_verdict"
+        assert rows[0]["path"] == "artifacts/spec_gate/validation_verdict.json"
+        assert rows[0]["sha256"] == SHA_A
+        assert str(rows[0]["created_at"]).endswith("Z")
+
+        # Upsert same (run_id, stage, artifact_type) updates metadata in place.
+        store.record_artifact(
+            RUN_ID,
+            "spec_gate",
+            "validation_verdict",
+            "artifacts/spec_gate/validation_verdict.json",
+            SHA_B,
+        )
+        rows = _rows(db_path, "SELECT * FROM artifacts")
+        assert len(rows) == 1
+        assert rows[0]["sha256"] == SHA_B
+
+        counters = {"iterations": 1, "tokens": 12, "tokens_in": 10, "tokens_out": 2}
+        checkpoint_id = store.commit_step(
+            RUN_ID,
+            stage="spec_gate",
+            step="validation",
+            counters=counters,
+            model_call_index=1,
+            artifacts=[
+                _meta("validation_verdict", sha=SHA_A),
+                _meta("normalized_spec", sha=SHA_B),
+            ],
+        )
+        assert isinstance(checkpoint_id, int)
+        latest = store.latest_checkpoint(RUN_ID)
+        assert latest is not None
+        assert latest["id"] == checkpoint_id
+        assert latest["stage"] == "spec_gate"
+        assert latest["step"] == "validation"
+        assert latest["artifact_type"] == "validation_verdict"
+        assert latest["artifact_path"] == "artifacts/spec_gate/validation_verdict.json"
+        assert latest["artifact_sha256"] == SHA_A
+        assert json.loads(latest["counters_json"]) == counters
+        assert latest["model_call_index"] == 1
+        artifact_rows = _rows(
+            db_path, "SELECT artifact_type, sha256 FROM artifacts ORDER BY artifact_type"
+        )
+        assert artifact_rows == [
+            {"artifact_type": "normalized_spec", "sha256": SHA_B},
+            {"artifact_type": "validation_verdict", "sha256": SHA_A},
+        ]
+        # AUTOINCREMENT creates sqlite_sequence, but list_tables still returns only the 8 v1 tables.
+        assert store.list_tables() == sorted(TABLES)
+    finally:
+        store.close()
+
+
+def test_commit_step_is_atomic(tmp_path: Path) -> None:
+    db_path = tmp_path / "runs" / RUN_ID / "state.sqlite3"
+    store = _new_store(tmp_path)
+    try:
+        bad_meta = ArtifactMeta.model_construct(
+            run_id=RUN_ID,
+            stage=None,
+            artifact_type="broken",
+            path="artifacts/spec_gate/broken.json",
+            sha256=SHA_A,
+            created_at="2026-01-01T00:00:00Z",
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            store.commit_step(
+                RUN_ID,
+                stage="spec_gate",
+                step="validation",
+                counters={"iterations": 1},
+                model_call_index=0,
+                artifacts=[bad_meta],
+            )
+        assert _rows(db_path, "SELECT * FROM checkpoints") == []
+        assert _rows(db_path, "SELECT * FROM artifacts") == []
+        assert store.latest_checkpoint(RUN_ID) is None
+
+        checkpoint_id = store.commit_step(
+            RUN_ID,
+            stage="spec_gate",
+            step="validation",
+            counters={"iterations": 1},
+            model_call_index=1,
+            artifacts=[_meta("validation_verdict")],
+        )
+        assert checkpoint_id > 0
+        assert len(_rows(db_path, "SELECT * FROM checkpoints")) == 1
+        assert len(_rows(db_path, "SELECT * FROM artifacts")) == 1
+    finally:
+        store.close()
+
+
+def test_model_call_index_cache_reuse_and_failure(tmp_path: Path) -> None:
+    db_path = tmp_path / "runs" / RUN_ID / "state.sqlite3"
+    store = _new_store(tmp_path)
+    try:
+        first_id, first_index = store.start_model_call(
+            RUN_ID, "spec_gate", "default", "digest-1", "scripted", attempt=0
+        )
+        assert first_index == 1
+        assert first_id == 1
+        # Pending row is committed before the adapter call.
+        assert (
+            _rows(db_path, "SELECT status FROM model_calls WHERE id = 1")[0]["status"] == "pending"
+        )
+        pending_row = store.get_model_call(first_id)
+        assert pending_row is not None
+        assert pending_row["model_call_index"] == 1
+        assert pending_row["scenario"] == "default"
+        assert pending_row["adapter"] == "scripted"
+        assert pending_row["attempt"] == 0
+        assert store.get_committed_model_response(RUN_ID, "spec_gate", 1, "digest-1") is None
+
+        response = {"structured": {"findings": []}, "content": None, "tool_calls": []}
+        store.complete_model_call(first_id, response, 10, 2, "stop", 55)
+        committed = store.get_committed_model_response(RUN_ID, "spec_gate", 1, "digest-1")
+        assert committed == response
+        assert store.get_committed_model_response(RUN_ID, "spec_gate", 1, "other-digest") is None
+        assert store.get_committed_model_response(RUN_ID, "spec_gate", 2, "digest-1") is None
+        assert store.get_committed_model_response(RUN_ID, "planner", 1, "digest-1") is None
+        completed_row = store.get_model_call(first_id)
+        assert completed_row is not None
+        assert completed_row["status"] == "committed"
+        assert completed_row["tokens_in"] == 10
+        assert completed_row["tokens_out"] == 2
+        assert completed_row["finish_reason"] == "stop"
+        assert completed_row["duration_ms"] == 55
+
+        second_id, second_index = store.start_model_call(
+            RUN_ID, "spec_gate", "default", "digest-2", "scripted", attempt=1
+        )
+        assert second_index == 2
+        assert second_id != first_id
+        store.fail_model_call(second_id, "model_unavailable", 12)
+        failed_row = store.get_model_call(second_id)
+        assert failed_row is not None
+        assert failed_row["status"] == "failed"
+        assert failed_row["error_code"] == "model_unavailable"
+        assert failed_row["duration_ms"] == 12
+        assert store.get_committed_model_response(RUN_ID, "spec_gate", 2, "digest-2") is None
+
+        other_stage_id, other_stage_index = store.start_model_call(
+            RUN_ID, "planner", "default", "digest-1", "scripted"
+        )
+        assert other_stage_index == 1
+        assert other_stage_id == 3
+        calls = store.list_model_calls(RUN_ID)
+        assert [(call["stage"], call["model_call_index"]) for call in calls] == [
+            ("spec_gate", 1),
+            ("spec_gate", 2),
+            ("planner", 1),
+        ]
+
+        with pytest.raises(KeyError):
+            store.complete_model_call(999, response, 1, 1, "stop", 1)
+        with pytest.raises(KeyError):
+            store.fail_model_call(999, "model_unavailable", 1)
+    finally:
+        store.close()
+
+
+def test_trace_events_append_and_list_exact_fields(tmp_path: Path) -> None:
+    store = _new_store(tmp_path)
+    try:
+        event_id = store.append_trace_event(
+            RUN_ID,
+            {
+                "stage": "spec_gate",
+                "attempt": 0,
+                "event": "stage_started",
+                "status": "running",
+                "duration_ms": 1,
+                "tokens_in": 0,
+                "tokens_out": 0,
+                "tool": None,
+                "idempotency_key": None,
+                "error_code": None,
+                "payload_digest": "sha256:" + "c" * 64,
+                "prompt": "RAW PROMPT MUST NOT BE STORED",
+                "response": "RAW RESPONSE MUST NOT BE STORED",
+            },
+        )
+        assert isinstance(event_id, int)
+        store.append_trace_event(
+            RUN_ID,
+            {
+                "ts": "2026-12-25T12:00:00Z",
+                "stage": "spec_gate",
+                "attempt": 0,
+                "event": "gate_result",
+                "status": "pass",
+            },
+        )
+        rows = store.list_trace_events(RUN_ID)
+        assert len(rows) == 2
+        assert set(rows[0]) == TRACE_FIELDS
+        assert rows[0]["run_id"] == RUN_ID
+        assert rows[0]["event"] == "stage_started"
+        assert str(rows[0]["ts"]).endswith("Z")
+        assert "prompt" not in rows[0]
+        assert "response" not in rows[0]
+        assert rows[1]["ts"] == "2026-12-25T12:00:00Z"
+        assert rows[1]["event"] == "gate_result"
+        assert rows[1]["status"] == "pass"
+
+        with pytest.raises(ValueError):
+            store.append_trace_event(RUN_ID, {"stage": "spec_gate"})
+    finally:
+        store.close()
