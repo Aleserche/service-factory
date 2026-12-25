@@ -1,0 +1,218 @@
+"""Structured model-call helper: caching, retries, limits, trace and metrics."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from factory_harness.digests import canonical_sha256
+from factory_harness.limits import LimitTracker
+from factory_harness.metrics.registry import HarnessMetrics
+from factory_harness.model.protocol import (
+    ModelAdapter,
+    ModelOutputInvalid,
+    ModelRequest,
+    ModelResponse,
+    ModelUnavailableError,
+)
+from factory_harness.state.store import RunStore
+from factory_harness.trace import record_trace_event
+
+
+@dataclass
+class StructuredCallResult:
+    """Result of a schema-validated structured model call."""
+
+    structured: Any
+    response: ModelResponse
+    call_index: int
+    attempts: int
+    cached: bool
+
+
+def _error_text(exc: Exception) -> str:
+    text = str(exc).strip()
+    return text or type(exc).__name__
+
+
+def call_model_structured[T](
+    *,
+    store: RunStore,
+    run_id: str,
+    stage: str,
+    adapter: ModelAdapter,
+    adapter_name: str,
+    scenario: str,
+    limits: LimitTracker,
+    request_builder: Callable[[int, int, str | None], ModelRequest],
+    validator: Callable[[Any], T],
+    metrics: HarnessMetrics | None = None,
+    start_call_index: int | None = None,
+) -> StructuredCallResult:
+    """Calls a model with committed-response reuse and schema retries within limits."""
+    max_retries = limits.limits.max_schema_retries
+    max_attempts = max_retries + 1
+    previous_error: str | None = None
+
+    for attempt in range(1, max_attempts + 1):
+        if start_call_index is not None:
+            call_index = start_call_index + (attempt - 1)
+        else:
+            call_index = store.next_model_call_index(run_id, stage)
+
+        request = request_builder(call_index, attempt, previous_error)
+        request.metadata = {
+            **request.metadata,
+            "run_id": run_id,
+            "stage": stage,
+            "attempt": attempt,
+            "model_call_index": call_index,
+            "scenario": scenario,
+        }
+        request.timeout_s = limits.effective_timeout(request.timeout_s, stage=stage)
+        request_digest = canonical_sha256(request.model_dump(mode="json"))
+
+        cached = store.get_committed_model_response(run_id, stage, call_index, request_digest)
+        if cached is not None:
+            cached_response = ModelResponse.model_validate(cached)
+            try:
+                structured = validator(cached_response.structured)
+            except Exception as exc:
+                raise ModelOutputInvalid(last_error=_error_text(exc)) from exc
+            if metrics is not None:
+                metrics.record_model_call(
+                    stage,
+                    adapter_name,
+                    "cached",
+                    0.0,
+                    cached_response.tokens_in,
+                    cached_response.tokens_out,
+                )
+            return StructuredCallResult(
+                structured=structured,
+                response=cached_response,
+                call_index=call_index,
+                attempts=attempt,
+                cached=True,
+            )
+
+        limits.before_model_call(stage)
+        call_id, allocated_index = store.start_model_call(
+            run_id,
+            stage,
+            scenario,
+            request_digest,
+            adapter_name,
+            attempt,
+        )
+        if allocated_index != call_index:
+            raise AssertionError(
+                f"allocated model_call_index {allocated_index} != expected {call_index}"
+            )
+
+        record_trace_event(
+            store,
+            run_id,
+            {
+                "stage": stage,
+                "attempt": attempt,
+                "event": "model_request",
+                "status": "pending",
+                "payload_digest": request_digest,
+            },
+        )
+
+        started = time.monotonic()
+        try:
+            response = adapter.complete(request)
+        except Exception as exc:
+            duration_s = time.monotonic() - started
+            duration_ms = max(0, int(round(duration_s * 1000)))
+            message = _error_text(exc)
+            store.fail_model_call(call_id, "model_unavailable", duration_ms)
+            if metrics is not None:
+                metrics.record_model_call(stage, adapter_name, "error", duration_s, 0, 0)
+                metrics.record_model_error(stage, "model_unavailable")
+            record_trace_event(
+                store,
+                run_id,
+                {
+                    "stage": stage,
+                    "attempt": attempt,
+                    "event": "model_response",
+                    "status": "error",
+                    "duration_ms": duration_ms,
+                    "tokens_in": 0,
+                    "tokens_out": 0,
+                    "error_code": "model_unavailable",
+                    "payload_digest": None,
+                },
+            )
+            previous_error = message
+            if attempt < max_attempts:
+                continue
+            raise ModelUnavailableError(message) from exc
+
+        duration_s = time.monotonic() - started
+        duration_ms = max(0, int(round(duration_s * 1000)))
+        response_payload = response.model_dump(mode="json")
+        response_digest = canonical_sha256(response_payload)
+        store.complete_model_call(
+            call_id,
+            response_payload,
+            response.tokens_in,
+            response.tokens_out,
+            response.finish_reason,
+            duration_ms,
+        )
+        record_trace_event(
+            store,
+            run_id,
+            {
+                "stage": stage,
+                "attempt": attempt,
+                "event": "model_response",
+                "status": "ok",
+                "duration_ms": duration_ms,
+                "tokens_in": response.tokens_in,
+                "tokens_out": response.tokens_out,
+                "payload_digest": response_digest,
+            },
+        )
+        if metrics is not None:
+            metrics.record_model_call(
+                stage,
+                adapter_name,
+                "success",
+                duration_s,
+                response.tokens_in,
+                response.tokens_out,
+            )
+        limits.record_tokens(response.tokens_in, response.tokens_out, stage)
+
+        try:
+            structured = validator(response.structured)
+        except Exception as exc:
+            last_error = _error_text(exc)
+            if attempt < max_attempts:
+                if metrics is not None:
+                    metrics.record_model_schema_retry(stage)
+                limits.record_schema_retry(stage)
+                previous_error = last_error
+                continue
+            raise ModelOutputInvalid(last_error=last_error) from exc
+
+        return StructuredCallResult(
+            structured=structured,
+            response=response,
+            call_index=call_index,
+            attempts=attempt,
+            cached=False,
+        )
+
+    raise ModelOutputInvalid(last_error=previous_error)
+
+
+__all__ = ["StructuredCallResult", "call_model_structured"]

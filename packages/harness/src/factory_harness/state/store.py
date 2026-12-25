@@ -426,6 +426,22 @@ class RunStore:
             call_id = int(cursor.lastrowid)
         return call_id, next_index
 
+    def next_model_call_index(self, run_id: str, stage: str) -> int:
+        """Returns MAX(model_call_index)+1 for run+stage without inserting a row."""
+        with self._lock:
+            row = (
+                self._connection()
+                .execute(
+                    """
+                    SELECT COALESCE(MAX(model_call_index), 0) AS max_index
+                    FROM model_calls WHERE run_id = ? AND stage = ?
+                    """,
+                    (run_id, stage),
+                )
+                .fetchone()
+            )
+        return int(row["max_index"]) + 1
+
     def complete_model_call(
         self,
         call_id: int,

@@ -1,0 +1,151 @@
+"""OpenAI-compatible chat-completions adapter over httpx."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import httpx
+
+from factory_harness.model.protocol import (
+    ModelRequest,
+    ModelResponse,
+    ModelUnavailableError,
+)
+
+
+class OpenAICompatibleAdapter:
+    """Calls an OpenAI-compatible chat-completions endpoint configured from config/env."""
+
+    def __init__(
+        self,
+        base_url: str,
+        model: str,
+        api_key: str,
+        client: httpx.Client | None = None,
+    ) -> None:
+        self.base_url = base_url
+        self.model = model
+        self.api_key = api_key
+        self._client = client
+
+    def _headers(self) -> dict[str, str]:
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        return headers
+
+    def _payload(self, request: ModelRequest) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "model": request.model or self.model,
+            "messages": [
+                {"role": message.role, "content": message.content} for message in request.messages
+            ],
+        }
+        if request.max_output_tokens is not None:
+            payload["max_tokens"] = request.max_output_tokens
+        if request.tool_schemas:
+            payload["tools"] = request.tool_schemas
+        if request.response_schema is not None:
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "response", "schema": request.response_schema},
+            }
+        return payload
+
+    def complete(self, request: ModelRequest) -> ModelResponse:
+        url = f"{self.base_url.rstrip('/')}/chat/completions"
+        payload = self._payload(request)
+        headers = self._headers()
+
+        try:
+            if self._client is not None:
+                response = self._post(self._client, url, payload, headers, request.timeout_s)
+            else:
+                with httpx.Client() as client:
+                    response = self._post(client, url, payload, headers, request.timeout_s)
+        except httpx.HTTPError as exc:
+            raise ModelUnavailableError(f"model transport error: {type(exc).__name__}") from exc
+
+        if response.status_code >= 400:
+            raise ModelUnavailableError(f"model endpoint returned HTTP {response.status_code}")
+
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise ModelUnavailableError("model endpoint returned invalid JSON") from exc
+
+        return self._parse_body(body, request)
+
+    @staticmethod
+    def _post(
+        client: httpx.Client,
+        url: str,
+        payload: dict[str, Any],
+        headers: dict[str, str],
+        timeout_s: float,
+    ) -> httpx.Response:
+        try:
+            return client.post(url, json=payload, headers=headers, timeout=timeout_s)
+        except TypeError:
+            return client.post(url, json=payload, headers=headers)
+
+    @staticmethod
+    def _parse_body(body: Any, request: ModelRequest) -> ModelResponse:
+        if not isinstance(body, dict):
+            raise ModelUnavailableError("model response body is invalid")
+        choices = body.get("choices")
+        if not isinstance(choices, list) or not choices:
+            raise ModelUnavailableError("model response has no choices")
+        choice = choices[0]
+        if not isinstance(choice, dict):
+            raise ModelUnavailableError("model response choice is invalid")
+        message = choice.get("message")
+        if not isinstance(message, dict):
+            raise ModelUnavailableError("model response message is invalid")
+
+        content = message.get("content")
+        if content is not None and not isinstance(content, str):
+            raise ModelUnavailableError("model response content is invalid")
+        raw_tool_calls = message.get("tool_calls") or []
+        if not isinstance(raw_tool_calls, list) or any(
+            not isinstance(tool_call, dict) for tool_call in raw_tool_calls
+        ):
+            raise ModelUnavailableError("model response tool_calls is invalid")
+        tool_calls: list[dict[str, Any]] = list(raw_tool_calls)
+
+        usage = body.get("usage") or {}
+        if not isinstance(usage, dict):
+            raise ModelUnavailableError("model response usage is invalid")
+        try:
+            tokens_in = int(usage.get("prompt_tokens") or 0)
+            tokens_out = int(usage.get("completion_tokens") or 0)
+        except (TypeError, ValueError) as exc:
+            raise ModelUnavailableError("model response usage is invalid") from exc
+
+        finish_reason = choice.get("finish_reason")
+        if finish_reason is None:
+            finish_reason = "stop"
+        if not isinstance(finish_reason, str):
+            raise ModelUnavailableError("model response finish_reason is invalid")
+
+        structured: Any | None = None
+        if request.response_schema is not None and isinstance(content, str):
+            try:
+                parsed = json.loads(content)
+            except json.JSONDecodeError, ValueError:
+                parsed = None
+            if isinstance(parsed, dict):
+                structured = parsed
+
+        return ModelResponse(
+            content=content,
+            structured=structured,
+            tool_calls=tool_calls,
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
+            finish_reason=finish_reason,
+        )
+
+
+__all__ = ["OpenAICompatibleAdapter"]
