@@ -1,0 +1,54 @@
+"""Stage artifact type identifiers and response schemas."""
+
+from __future__ import annotations
+
+from typing import Any
+
+ARTIFACT_VALIDATION_VERDICT = "validation_verdict"
+ARTIFACT_NORMALIZED_SPEC = "normalized_spec"
+
+SEMANTIC_FINDING_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["code", "rule_id", "location", "message"],
+    "additionalProperties": False,
+    "properties": {
+        "code": {
+            "type": "string",
+            "enum": [
+                "semantic_contradiction",
+                "semantic_incomplete",
+                "semantic_unsupported_feature",
+            ],
+        },
+        "rule_id": {"type": "string", "minLength": 1},
+        "location": {"type": "string", "minLength": 1},
+        "message": {"type": "string", "minLength": 1},
+        "severity": {"type": "string", "enum": ["error", "warning"], "default": "error"},
+        "feature": {"type": "string", "minLength": 1},
+    },
+}
+
+SEMANTIC_RESPONSE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["findings"],
+    "additionalProperties": False,
+    "properties": {
+        "findings": {
+            "type": "array",
+            "items": SEMANTIC_FINDING_SCHEMA,
+        }
+    },
+}
+
+ARTIFACT_TYPES: tuple[str, ...] = (
+    ARTIFACT_VALIDATION_VERDICT,
+    ARTIFACT_NORMALIZED_SPEC,
+)
+
+__all__ = [
+    "ARTIFACT_NORMALIZED_SPEC",
+    "ARTIFACT_TYPES",
+    "ARTIFACT_VALIDATION_VERDICT",
+    "SEMANTIC_FINDING_SCHEMA",
+    "SEMANTIC_RESPONSE_SCHEMA",
+]
