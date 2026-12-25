@@ -1,0 +1,5 @@
+expect:
+  status: rejected
+  errors_include:
+    - {code: unsupported_feature, location_prefix: "spec.yaml:requires[3]"}
+    - {code: unsupported_feature, location_prefix: "spec.yaml:requires[4]"}

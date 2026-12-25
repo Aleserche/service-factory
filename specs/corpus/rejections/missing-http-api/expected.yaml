@@ -1,0 +1,4 @@
+expect:
+  status: rejected
+  errors_include:
+    - {code: contract_inconsistency, location_prefix: "spec.yaml:requires"}

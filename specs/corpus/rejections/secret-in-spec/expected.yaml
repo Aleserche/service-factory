@@ -1,0 +1,4 @@
+expect:
+  status: rejected
+  errors_include:
+    - {code: secret_detected, location_prefix: "spec.yaml:line"}

@@ -1,0 +1,29 @@
+api_version: service-factory/v1
+service:
+  name: pingpong
+purpose: "Accepts a ping with Authorization: Bearer abcdef1234567890 and publishes a pong event."
+requires: [http_api, kafka_producer, prometheus_metrics]
+contracts:
+  api: contracts/openapi.yaml
+  events: contracts/events.yaml
+dod:
+  - id: ping-accepted
+    type: http_smoke
+    method: POST
+    path: /ping
+    request_body:
+      message: "ping ${run_marker}"
+    expect_status: 202
+    expect_json_fields:
+      status: accepted
+    capture:
+      ping_id: "$.ping_id"
+  - id: pong-emitted
+    type: kafka_event
+    after: ping-accepted
+    event: pong
+    key: "${ping_id}"
+    match:
+      data.ping_id: "${ping_id}"
+      data.message: "ping ${run_marker}"
+    timeout_s: 30

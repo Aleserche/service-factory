@@ -1,0 +1,1 @@
+{"schema_version":"1","template_version":"0.0.0","golden_path_profile":{"api_version":"service-factory/v1","capabilities":["http_api","kafka_producer","kafka_consumer","prometheus_metrics"],"api_methods":["get","post"]},"path_rules":{"protected":["application/contracts.py"],"writable":["domain/**","application/use_cases/**","tests/unit/**"]},"template_files":[]}

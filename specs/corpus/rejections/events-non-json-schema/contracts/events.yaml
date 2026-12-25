@@ -1,0 +1,7 @@
+events:
+  - name: pong
+    role: produced
+    topic: pingpong.pongs.v1
+    key: ping_id
+    schema_version: 1
+    schema: not-a-json-schema

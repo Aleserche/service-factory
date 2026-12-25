@@ -1,0 +1,4 @@
+expect:
+  status: rejected
+  errors_include:
+    - {code: unsupported_feature, location_prefix: "contracts/events.yaml:events[0].schema"}

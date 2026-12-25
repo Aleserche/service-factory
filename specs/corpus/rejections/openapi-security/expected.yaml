@@ -1,0 +1,6 @@
+expect:
+  status: rejected
+  errors_include:
+    - {code: unsupported_feature, location_prefix: "contracts/openapi.yaml:security"}
+    - {code: unsupported_feature, location_prefix: "contracts/openapi.yaml:components.securitySchemes"}
+    - {code: unsupported_feature, location_prefix: "contracts/openapi.yaml:paths./ping.post.security"}

@@ -1,0 +1,4 @@
+expect:
+  status: rejected
+  errors_include:
+    - {code: dod_invalid, location_prefix: "spec.yaml:dod[0].capture.ping_id"}

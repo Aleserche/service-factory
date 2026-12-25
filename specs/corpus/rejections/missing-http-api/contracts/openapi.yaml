@@ -1,0 +1,72 @@
+openapi: 3.1.0
+info:
+  title: PingPong
+  version: 0.1.0
+paths:
+  /ping:
+    post:
+      operationId: ping
+      summary: Accept a ping and publish a pong event
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              additionalProperties: false
+              properties:
+                message:
+                  type: string
+                  minLength: 1
+                  maxLength: 256
+      responses:
+        "202":
+          description: Ping accepted after the pong event was acknowledged
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ping_id, status]
+                additionalProperties: false
+                properties:
+                  ping_id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                    enum: [accepted]
+        "422":
+          description: Invalid request
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                required: [type, title, status, detail]
+                additionalProperties: true
+                properties:
+                  type:
+                    type: string
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                  detail:
+                    type: string
+        "503":
+          description: Pong event publish failed
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                required: [type, title, status, detail]
+                additionalProperties: true
+                properties:
+                  type:
+                    type: string
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                  detail:
+                    type: string

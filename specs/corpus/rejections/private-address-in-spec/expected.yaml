@@ -1,0 +1,4 @@
+expect:
+  status: rejected
+  errors_include:
+    - {code: private_address_detected, location_prefix: "spec.yaml:line"}

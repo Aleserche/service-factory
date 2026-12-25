@@ -1,0 +1,4 @@
+expect:
+  status: rejected
+  errors_include:
+    - {code: spec_schema_error, location_prefix: "spec.yaml"}

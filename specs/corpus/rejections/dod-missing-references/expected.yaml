@@ -1,0 +1,7 @@
+expect:
+  status: rejected
+  errors_include:
+    - {code: dod_reference_error, location_prefix: "spec.yaml:dod[1].after"}
+    - {code: dod_reference_error, location_prefix: "spec.yaml:dod[1].event"}
+    - {code: dod_reference_error, location_prefix: "spec.yaml:dod[1].key"}
+    - {code: dod_reference_error, location_prefix: "spec.yaml:dod[1].match"}

@@ -1,0 +1,4 @@
+expect:
+  status: rejected
+  errors_include:
+    - {code: contract_parse_error, location_prefix: "contracts/events.yaml:events[0].topic"}
