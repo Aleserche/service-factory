@@ -718,6 +718,7 @@ def test_manual_edits_measure_attributed_unexplained_unaccounted_missing_and_vol
         store.close()
 
 
+@pytest.mark.docker
 def test_fake_local_target_passes_complete_pipeline_report_metrics_and_artifacts(
     kafka_bootstrap: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -937,6 +938,7 @@ def test_fake_local_target_passes_complete_pipeline_report_metrics_and_artifacts
         )
 
 
+@pytest.mark.docker
 def test_failed_release_still_writes_schema_valid_failed_report_and_metrics(
     kafka_bootstrap: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -1007,6 +1009,7 @@ def test_failed_release_still_writes_schema_valid_failed_report_and_metrics(
         assert stored["status"] == gate["status"]
 
 
+@pytest.mark.docker
 def test_redaction_boundary_applies_to_release_evidence_report_logs_traces_and_metrics(
     kafka_bootstrap: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -1074,6 +1077,7 @@ def test_redaction_boundary_applies_to_release_evidence_report_logs_traces_and_m
         assert "localhost" not in text, relative
 
 
+@pytest.mark.docker
 def test_release_evidence_recorded_even_when_gates_fail_and_report_overall_fail_closed(
     kafka_bootstrap: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -1173,6 +1177,7 @@ def test_config_target_defaults_local_and_rejects_unknown(
         load_config()
 
 
+@pytest.mark.docker
 def test_resume_with_relative_runs_dir_normalizes_workspace_and_run_paths(
     kafka_bootstrap: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -1208,6 +1213,7 @@ def test_resume_with_relative_runs_dir_normalizes_workspace_and_run_paths(
 
 
 @pytest.mark.parametrize("fault", ["write_report_files", "commit_step"])
+@pytest.mark.docker
 def test_report_finalization_failure_emits_single_failed_outcome_and_no_checkpoint(
     fault: str,
     kafka_bootstrap: str,

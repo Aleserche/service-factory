@@ -1,0 +1,27 @@
+{
+  "kind": "fault_suite",
+  "overall": "pass",
+  "passed": 3,
+  "scenarios": [
+    {
+      "metrics": "fault-crash-resume/metrics.json",
+      "report": "fault-crash-resume/report.json",
+      "scenario": "fault-crash-resume",
+      "status": "pass"
+    },
+    {
+      "metrics": "fault-duplicate-output/metrics.json",
+      "report": "fault-duplicate-output/report.json",
+      "scenario": "fault-duplicate-output",
+      "status": "pass"
+    },
+    {
+      "metrics": "fault-flaky-tool/metrics.json",
+      "report": "fault-flaky-tool/report.json",
+      "scenario": "fault-flaky-tool",
+      "status": "pass"
+    }
+  ],
+  "schema_version": "1",
+  "total": 3
+}

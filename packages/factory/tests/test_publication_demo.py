@@ -57,13 +57,16 @@ def _report_document(**overrides: Any) -> dict[str, Any]:
 
 def _write_fake_run(run_dir: Path, *, report: dict[str, Any] | None = None) -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
+    report_document = report if report is not None else _report_document()
     (run_dir / "report.json").write_text(
-        json.dumps(report if report is not None else _report_document()),
+        json.dumps(report_document),
         encoding="utf-8",
     )
     (run_dir / "report.md").write_text("# Report\n", encoding="utf-8")
     (run_dir / "trace.jsonl").write_text("{}\n", encoding="utf-8")
-    (run_dir / "metrics.json").write_text("{}\n", encoding="utf-8")
+    metrics_document = json.loads((PUBLISHED_PINGPONG / "metrics.json").read_text(encoding="utf-8"))
+    metrics_document["run_id"] = report_document.get("run_id", metrics_document["run_id"])
+    (run_dir / "metrics.json").write_text(json.dumps(metrics_document), encoding="utf-8")
     (run_dir / "metrics.prom").write_text("# empty\n", encoding="utf-8")
 
 
@@ -231,6 +234,35 @@ def test_publication_rejects_missing_failed_or_invalid_gate_evidence(tmp_path: P
         _write_fake_run(run_dir, report=report)
         with pytest.raises(PublicationError):
             publish_run_snapshot(run_dir, tmp_path / f"published-{index}")
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "failed_status",
+        "missing_harness_metrics",
+        "limit_hit",
+        "run_id_mismatch",
+        "manual_edits",
+    ],
+)
+def test_publication_rejects_invalid_metrics_metadata(tmp_path: Path, mutation: str) -> None:
+    run_dir = tmp_path / "runs" / "bad-metrics"
+    _write_fake_run(run_dir)
+    metrics = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    if mutation == "failed_status":
+        metrics["status"] = "failed"
+    elif mutation == "missing_harness_metrics":
+        metrics.pop("harness_metrics")
+    elif mutation == "limit_hit":
+        metrics["harness_metrics"]["factory_harness_limit_hits_total"]["samples"][0]["value"] = 1.0
+    elif mutation == "run_id_mismatch":
+        metrics["run_id"] = "different-run-id"
+    elif mutation == "manual_edits":
+        metrics["manual_edits"] = 1
+    (run_dir / "metrics.json").write_text(json.dumps(metrics), encoding="utf-8")
+    with pytest.raises(PublicationError):
+        publish_run_snapshot(run_dir, tmp_path / "published")
 
 
 def test_publication_rejects_missing_artifacts_without_touching_existing_destination(
@@ -429,9 +461,9 @@ def test_demo_script_publish_is_opt_in_and_happy_path_publishes(
     monkeypatch.setattr(demo, "_kafka_broker", fake_kafka)
     monkeypatch.setattr(demo, "_invoke_cli", fake_cli)
     assert demo.main(["--repo-root", str(repo)]) == 0
-    capsys.readouterr()
+    captured = capsys.readouterr()
     assert not (repo / "docs" / "runs" / "pingpong").exists()
-    assert "published:" not in capsys.readouterr().out
+    assert "published:" not in captured.out
 
     assert demo.main(["--repo-root", str(repo), "--publish"]) == 0
     captured = capsys.readouterr()
@@ -448,10 +480,9 @@ def test_eval_script_orders_required_steps_and_fails_on_first_error(
     steps = eval_script.eval_steps()
     assert [step.name for step in steps] == [
         "offline PingPong demo",
-        "scripted echo-chain LocalTarget end-to-end",
-        "fault suite 3/3",
-        "harness metrics coverage",
-        "five consecutive LocalTarget runs",
+        "Docker-backed evaluation suite (echo-chain end-to-end, fault suite 3/3, "
+        "metrics coverage, five consecutive runs, release/report and target tests)",
+        "published evidence scan",
     ]
     commands: list[tuple[str, ...]] = []
 
@@ -469,15 +500,7 @@ def test_eval_script_orders_required_steps_and_fails_on_first_error(
     assert eval_script.run_eval(tmp_path) == 2
     assert len(commands) == 2
     assert commands[0] == ("make", "demo")
-    assert commands[1][:4] == (
-        "uv",
-        "run",
-        "pytest",
-        "-q",
-    )
-    assert any(
-        "test_scripted_resume_green_for_pingpong_and_echo_chain" in part for part in commands[1]
-    )
+    assert commands[1] == ("uv", "run", "pytest", "-q", "-m", "docker")
 
     commands.clear()
 
@@ -487,7 +510,14 @@ def test_eval_script_orders_required_steps_and_fails_on_first_error(
 
     monkeypatch.setattr(eval_script.subprocess, "run", successful_run)
     assert eval_script.run_eval(tmp_path) == 0
-    assert [command for command in commands] == [step.command for step in steps]
+    assert commands == [step.command for step in steps]
+    assert commands[2] == (
+        "uv",
+        "run",
+        "python",
+        "scripts/scan_published.py",
+        "docs/runs",
+    )
 
 
 def test_publication_module_has_no_machine_path_dependency(tmp_path: Path) -> None:

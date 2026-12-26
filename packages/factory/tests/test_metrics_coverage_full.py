@@ -56,6 +56,9 @@ _ALL_STAGES = (
 )
 
 
+pytestmark = pytest.mark.docker
+
+
 @pytest.fixture(autouse=True)
 def _environment(monkeypatch: pytest.MonkeyPatch) -> None:
     clean_factory_env(monkeypatch)

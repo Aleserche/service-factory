@@ -315,6 +315,7 @@ class _ScriptedSpyAdapter:
         return self.inner.complete(request)
 
 
+@pytest.mark.docker
 def test_scripted_resume_green_for_pingpong_and_echo_chain(
     kafka_bootstrap: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -680,6 +681,7 @@ def test_scripted_resume_green_for_pingpong_and_echo_chain(
         _bounded_metrics_document(metrics_doc, run_id, forbidden)
 
 
+@pytest.mark.docker
 def test_repair_loop_uses_failing_evidence_and_cited_files_and_fixes_gates(
     kafka_bootstrap: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -961,6 +963,7 @@ def test_repair_messages_normalize_volatile_gate_output_for_stable_resume_digest
     assert "60111" not in first
 
 
+@pytest.mark.docker
 def test_repair_exhaustion_writes_failed_report_preserves_evidence_and_fails_run(
     kafka_bootstrap: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -1328,6 +1331,7 @@ def test_builder_limits_stop_with_limit_exceeded_and_preserve_workspace(
             conn.close()
 
 
+@pytest.mark.docker
 def test_verifier_repair_limit_exceeded_preserves_manifest_and_gate_evidence(
     kafka_bootstrap: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -1464,6 +1468,7 @@ def _live_stub() -> Generator[tuple[str, list[dict[str, Any]]]]:
         thread.join(timeout=5)
 
 
+@pytest.mark.docker
 def test_live_openai_compatible_resume_runs_builder_and_verifier_without_code_changes(
     kafka_bootstrap: str,
     monkeypatch: pytest.MonkeyPatch,

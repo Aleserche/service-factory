@@ -19,6 +19,8 @@ from factory_harness.state.store import RunStore
 from service_factory.approvals import ApprovalArtifact, compute_run_digests
 from service_factory.cli import main
 
+pytestmark = pytest.mark.docker
+
 
 @pytest.fixture(autouse=True)
 def _environment(monkeypatch: pytest.MonkeyPatch) -> None:

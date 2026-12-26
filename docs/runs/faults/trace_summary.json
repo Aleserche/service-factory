@@ -1,0 +1,46 @@
+{
+  "by_error_code": {
+    "injected_tool_failure": 2
+  },
+  "by_event": {
+    "approval": 3,
+    "fault": 3,
+    "gate_result": 33,
+    "model_request": 14,
+    "model_response": 14,
+    "resume": 4,
+    "stage_started": 22,
+    "tool_call": 32,
+    "tool_result": 32,
+    "transition": 15
+  },
+  "by_stage": {
+    "builder": 100,
+    "dod_report": 9,
+    "human_gate": 12,
+    "planner": 15,
+    "release_verify": 9,
+    "spec_gate": 15,
+    "verifier_repair": 12
+  },
+  "by_status": {
+    "completed": 3,
+    "crash_after_side_effect": 1,
+    "duplicate": 14,
+    "duplicate_response": 1,
+    "error": 1,
+    "ok": 37,
+    "other": 10,
+    "pass": 33,
+    "pending": 39,
+    "reconciled": 1,
+    "running": 31,
+    "transient_failure": 1
+  },
+  "by_tool": {
+    "finish_stage": 6,
+    "other": 106,
+    "write_file": 60
+  },
+  "total_events": 172
+}

@@ -145,9 +145,9 @@ factory_harness_model_call_duration_seconds_count{adapter="scripted",stage="buil
 factory_harness_model_call_duration_seconds_count{adapter="scripted",stage="planner"} 1.0
 factory_harness_model_call_duration_seconds_count{adapter="scripted",stage="spec_gate"} 1.0
 factory_harness_model_call_duration_seconds_count{adapter="scripted",stage="verifier_repair"} 0.0
-factory_harness_model_call_duration_seconds_sum{adapter="scripted",stage="builder"} 0.000274038000497967
-factory_harness_model_call_duration_seconds_sum{adapter="scripted",stage="planner"} 0.00015010597417131066
-factory_harness_model_call_duration_seconds_sum{adapter="scripted",stage="spec_gate"} 9.283097460865974e-05
+factory_harness_model_call_duration_seconds_sum{adapter="scripted",stage="builder"} 0.0003045430057682097
+factory_harness_model_call_duration_seconds_sum{adapter="scripted",stage="planner"} 0.00011782499495893717
+factory_harness_model_call_duration_seconds_sum{adapter="scripted",stage="spec_gate"} 0.0001888470142148435
 factory_harness_model_call_duration_seconds_sum{adapter="scripted",stage="verifier_repair"} 0.0
 # TYPE factory_harness_model_calls_total counter
 factory_harness_model_calls_total{adapter="scripted",outcome="cached",stage="builder"} 0.0
@@ -239,7 +239,7 @@ factory_harness_run_duration_seconds_bucket{le="2.5",mode="scripted"} 0.0
 factory_harness_run_duration_seconds_bucket{le="5.0",mode="scripted"} 0.0
 factory_harness_run_duration_seconds_bucket{le="7.5",mode="scripted"} 0.0
 factory_harness_run_duration_seconds_count{mode="scripted"} 1.0
-factory_harness_run_duration_seconds_sum{mode="scripted"} 28.05081505601993
+factory_harness_run_duration_seconds_sum{mode="scripted"} 27.127771978033707
 # TYPE factory_harness_runs_total counter
 factory_harness_runs_total{mode="scripted",outcome="completed"} 1.0
 # TYPE factory_harness_stage_duration_seconds histogram
@@ -355,13 +355,13 @@ factory_harness_stage_duration_seconds_count{stage="planner"} 1.0
 factory_harness_stage_duration_seconds_count{stage="release_verify"} 1.0
 factory_harness_stage_duration_seconds_count{stage="spec_gate"} 1.0
 factory_harness_stage_duration_seconds_count{stage="verifier_repair"} 1.0
-factory_harness_stage_duration_seconds_sum{stage="builder"} 0.26151910197222605
-factory_harness_stage_duration_seconds_sum{stage="dod_report"} 0.04410723299952224
-factory_harness_stage_duration_seconds_sum{stage="human_gate"} 0.02270669798599556
-factory_harness_stage_duration_seconds_sum{stage="planner"} 0.041355690045747906
-factory_harness_stage_duration_seconds_sum{stage="release_verify"} 22.760102215979714
-factory_harness_stage_duration_seconds_sum{stage="spec_gate"} 0.054245187959168106
-factory_harness_stage_duration_seconds_sum{stage="verifier_repair"} 4.875523146009073
+factory_harness_stage_duration_seconds_sum{stage="builder"} 0.264492076006718
+factory_harness_stage_duration_seconds_sum{stage="dod_report"} 0.04420872998889536
+factory_harness_stage_duration_seconds_sum{stage="human_gate"} 0.02407424000557512
+factory_harness_stage_duration_seconds_sum{stage="planner"} 0.04175074503291398
+factory_harness_stage_duration_seconds_sum{stage="release_verify"} 21.806888716993853
+factory_harness_stage_duration_seconds_sum{stage="spec_gate"} 0.05620332498801872
+factory_harness_stage_duration_seconds_sum{stage="verifier_repair"} 4.88629068195587
 # TYPE factory_harness_stage_runs_total counter
 factory_harness_stage_runs_total{outcome="pass",stage="builder"} 1.0
 factory_harness_stage_runs_total{outcome="pass",stage="dod_report"} 1.0
@@ -531,11 +531,11 @@ factory_harness_tool_call_duration_seconds_count{stage="verifier_repair",tool="l
 factory_harness_tool_call_duration_seconds_count{stage="verifier_repair",tool="other"} 0.0
 factory_harness_tool_call_duration_seconds_count{stage="verifier_repair",tool="read_file"} 0.0
 factory_harness_tool_call_duration_seconds_count{stage="verifier_repair",tool="write_file"} 0.0
-factory_harness_tool_call_duration_seconds_sum{stage="builder",tool="finish_stage"} 0.0174626269727014
+factory_harness_tool_call_duration_seconds_sum{stage="builder",tool="finish_stage"} 0.017933561990503222
 factory_harness_tool_call_duration_seconds_sum{stage="builder",tool="list_files"} 0.0
 factory_harness_tool_call_duration_seconds_sum{stage="builder",tool="other"} 0.0
 factory_harness_tool_call_duration_seconds_sum{stage="builder",tool="read_file"} 0.0
-factory_harness_tool_call_duration_seconds_sum{stage="builder",tool="write_file"} 0.12351361993933097
+factory_harness_tool_call_duration_seconds_sum{stage="builder",tool="write_file"} 0.12576964893378317
 factory_harness_tool_call_duration_seconds_sum{stage="verifier_repair",tool="finish_stage"} 0.0
 factory_harness_tool_call_duration_seconds_sum{stage="verifier_repair",tool="list_files"} 0.0
 factory_harness_tool_call_duration_seconds_sum{stage="verifier_repair",tool="other"} 0.0
