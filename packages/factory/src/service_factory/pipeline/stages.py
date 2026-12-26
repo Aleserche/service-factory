@@ -643,6 +643,10 @@ def run_pipeline(
 
                 current_stage = "planner"
                 stage_started_at = time.monotonic()
+                # Clear the previous stage outcome before planner begins so an
+                # unexpected exception (including BaseException) in planner cannot
+                # finalize it with spec_gate's stale "pass" outcome.
+                stage_outcome = None
                 runner.start_stage(planner_cfg)
                 stage_started = True
                 selected_tokens = len(normalized_spec.model_dump_json()) // 4
@@ -704,6 +708,8 @@ def run_pipeline(
                 next_stage_value = planner_transition.next_stage
                 gate_results.append({"stage": current_stage, "status": "pass"})
                 finish_current_stage("pass")
+                # Intentionally omit record_run here: boundary success leaves the run
+                # non-terminal (status "running") until story 1.3 adds the pause state.
                 exit_code = 0
         except LimitExceeded as exc:
             metrics.record_limit_hit(exc.limit_name)

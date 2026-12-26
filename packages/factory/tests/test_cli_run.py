@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 from factory_harness.digests import sha256_bytes
+from factory_harness.model import ModelRequest, ModelResponse, ModelUnavailableError
 from factory_harness.trace import TRACE_FIELDS
 from prometheus_client.parser import text_string_to_metric_families
 from service_factory.cli import main
@@ -276,6 +277,17 @@ def test_cli_run_scripted_boundary_succeeds(
         {"stage": "spec_gate", "status": "pass"},
         {"stage": "planner", "status": "pass"},
     ]
+    # Boundary success is intentionally non-terminal: no run-level outcome yet.
+    assert (
+        metrics_doc["harness_metrics"].get("factory_harness_runs_total", {"samples": []})["samples"]
+        == []
+    )
+    assert (
+        metrics_doc["harness_metrics"].get("factory_harness_run_duration_seconds", {"samples": []})[
+            "samples"
+        ]
+        == []
+    )
 
     metrics_prom = (run_dir / "metrics.prom").read_text(encoding="utf-8")
     for family_name in (
@@ -600,6 +612,302 @@ def test_cli_run_planner_limit_exceeded_stops_cleanly(
     _assert_bounded_prom_labels(metrics_prom)
     _assert_no_run_content_in_prom(metrics_prom, run_id)
     assert "limit exceeded" in captured.err
+
+
+def test_cli_run_spec_gate_rejection_stops_before_planner(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    runs_dir = _scripted_env(monkeypatch, tmp_path, REPO_ROOT / "fixtures" / "scripted")
+    rejection_case = REPO_ROOT / "specs" / "corpus" / "rejections" / "unsupported-capability"
+
+    exit_code = main(["run", str(rejection_case)])
+    captured = capsys.readouterr()
+
+    assert exit_code == 1
+    run_dir = _only_run_dir(runs_dir)
+    run_id = run_dir.name
+    assert (run_dir / "state.sqlite3").is_file()
+    assert (run_dir / "trace.jsonl").is_file()
+    assert (run_dir / "metrics.json").is_file()
+    assert (run_dir / "metrics.prom").is_file()
+
+    conn = _connect(run_dir)
+    try:
+        run = _rows(conn, "SELECT * FROM runs")[0]
+        assert run["status"] == "rejected_spec"
+        assert run["next_stage"] is None
+        assert run["error_code"] is None
+        artifacts = _rows(conn, "SELECT * FROM artifacts ORDER BY id")
+        assert [(row["stage"], row["artifact_type"]) for row in artifacts] == [
+            ("spec_gate", "validation_verdict")
+        ]
+        assert not (run_dir / "artifacts" / "spec_gate" / "normalized_spec.json").exists()
+        assert not (run_dir / "artifacts" / "planner" / "plan.json").exists()
+        assert not (run_dir / "artifacts" / "planner" / "dod_preview.json").exists()
+        assert _rows(conn, "SELECT * FROM model_calls") == []
+    finally:
+        conn.close()
+
+    trace_rows = [
+        json.loads(line)
+        for line in (run_dir / "trace.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert any(
+        row["stage"] == "spec_gate" and row["event"] == "gate_result" and row["status"] == "fail"
+        for row in trace_rows
+    )
+    metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics_doc["status"] == "rejected_spec"
+    assert (
+        _metric_value(
+            metrics_doc,
+            "factory_harness_runs_total",
+            mode="scripted",
+            outcome="rejected_spec",
+        )
+        == 1.0
+    )
+    metrics_prom = (run_dir / "metrics.prom").read_text(encoding="utf-8")
+    assert 'outcome="rejected_spec"' in metrics_prom
+    assert "unsupported_feature" in captured.err
+    assert run_id in captured.out
+    assert "status: rejected_spec" in captured.out
+
+
+def test_cli_run_planner_model_unavailable_fails_run(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    runs_dir = tmp_path / "runs"
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(runs_dir))
+
+    class _PlannerUnavailableAdapter:
+        def __init__(self) -> None:
+            self.stages: list[str] = []
+
+        def complete(self, request: ModelRequest) -> ModelResponse:
+            stage = str(request.metadata.get("stage"))
+            self.stages.append(stage)
+            if stage == "spec_gate":
+                return ModelResponse(
+                    structured={"findings": []},
+                    tokens_in=10,
+                    tokens_out=2,
+                    finish_reason="stop",
+                )
+            raise ModelUnavailableError("planner endpoint down")
+
+    adapter = _PlannerUnavailableAdapter()
+
+    def _make_adapter(_config: object) -> tuple[object, str]:
+        return adapter, "scripted"
+
+    monkeypatch.setattr(stages, "make_model_adapter", _make_adapter)
+
+    exit_code = main(["run", str(PINGPONG_DIR)])
+    captured = capsys.readouterr()
+
+    assert exit_code == 1
+    assert adapter.stages == ["spec_gate", "planner", "planner", "planner"]
+    run_dir = _only_run_dir(runs_dir)
+    assert (run_dir / "trace.jsonl").is_file()
+    assert (run_dir / "metrics.json").is_file()
+    assert (run_dir / "metrics.prom").is_file()
+
+    conn = _connect(run_dir)
+    try:
+        run = _rows(conn, "SELECT * FROM runs")[0]
+        assert run["status"] == "failed"
+        assert run["error_code"] == "model_unavailable"
+        assert run["next_stage"] is None
+        calls = _rows(conn, "SELECT * FROM model_calls ORDER BY id")
+        assert [(row["stage"], row["status"]) for row in calls] == [
+            ("spec_gate", "committed"),
+            ("planner", "failed"),
+            ("planner", "failed"),
+            ("planner", "failed"),
+        ]
+        planner_calls = [row for row in calls if row["stage"] == "planner"]
+        assert all(row["error_code"] == "model_unavailable" for row in planner_calls)
+        artifacts = _rows(conn, "SELECT * FROM artifacts ORDER BY id")
+        assert [(row["stage"], row["artifact_type"]) for row in artifacts] == [
+            ("spec_gate", "validation_verdict"),
+            ("spec_gate", "normalized_spec"),
+        ]
+    finally:
+        conn.close()
+
+    trace_rows = [
+        json.loads(line)
+        for line in (run_dir / "trace.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert any(
+        row["stage"] == "planner"
+        and row["event"] == "gate_result"
+        and row["status"] == "model_unavailable"
+        and row["error_code"] == "model_unavailable"
+        for row in trace_rows
+    )
+    metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics_doc["status"] == "failed"
+    assert (
+        _metric_value(
+            metrics_doc,
+            "factory_harness_runs_total",
+            mode="scripted",
+            outcome="failed",
+        )
+        == 1.0
+    )
+    assert "model unavailable" in captured.err
+    assert "status: failed" in captured.out
+
+
+def test_cli_run_planner_adapter_error_fails_without_retry(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fixtures = tmp_path / "fixtures"
+    scenario = "missing-planner"
+    _write_passing_gate(fixtures, scenario)
+    runs_dir = _scripted_env(monkeypatch, tmp_path, fixtures)
+    monkeypatch.setenv("FACTORY_SCENARIO", scenario)
+
+    exit_code = main(["run", str(PINGPONG_DIR)])
+    captured = capsys.readouterr()
+
+    assert exit_code == 1
+    run_dir = _only_run_dir(runs_dir)
+    assert (run_dir / "trace.jsonl").is_file()
+    assert (run_dir / "metrics.json").is_file()
+    assert (run_dir / "metrics.prom").is_file()
+
+    conn = _connect(run_dir)
+    try:
+        run = _rows(conn, "SELECT * FROM runs")[0]
+        assert run["status"] == "failed"
+        assert run["error_code"] == "adapter_error"
+        assert run["next_stage"] is None
+        calls = _rows(conn, "SELECT * FROM model_calls ORDER BY id")
+        planner_calls = [row for row in calls if row["stage"] == "planner"]
+        assert len(planner_calls) == 1
+        assert planner_calls[0]["model_call_index"] == 1
+        assert planner_calls[0]["status"] == "failed"
+        assert planner_calls[0]["error_code"] == "adapter_error"
+    finally:
+        conn.close()
+
+    trace_rows = [
+        json.loads(line)
+        for line in (run_dir / "trace.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert any(
+        row["stage"] == "planner"
+        and row["event"] == "gate_result"
+        and row["status"] == "adapter_error"
+        and row["error_code"] == "adapter_error"
+        for row in trace_rows
+    )
+    metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics_doc["status"] == "failed"
+    assert (
+        _metric_value(
+            metrics_doc,
+            "factory_harness_runs_total",
+            mode="scripted",
+            outcome="failed",
+        )
+        == 1.0
+    )
+    assert "model adapter error" in captured.err
+    assert "status: failed" in captured.out
+
+
+def test_cli_run_planner_token_limit_exceeded_stops_cleanly(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config_text = (REPO_ROOT / "config" / "factory.toml").read_text(encoding="utf-8")
+    old_block = "[limits.stages.planner]\nmax_calls = 4\nmax_tokens = 30000\nmax_wall_clock_s = 180"
+    new_block = "[limits.stages.planner]\nmax_calls = 4\nmax_tokens = 1\nmax_wall_clock_s = 180"
+    assert old_block in config_text
+    config_path = tmp_path / "factory.toml"
+    config_path.write_text(config_text.replace(old_block, new_block, 1), encoding="utf-8")
+    runs_dir = _scripted_env(monkeypatch, tmp_path, REPO_ROOT / "fixtures" / "scripted")
+    monkeypatch.setenv("FACTORY_CONFIG", str(config_path))
+
+    exit_code = main(["run", str(PINGPONG_DIR)])
+    captured = capsys.readouterr()
+
+    assert exit_code == 1
+    run_dir = _only_run_dir(runs_dir)
+    run_id = run_dir.name
+    assert (run_dir / "trace.jsonl").is_file()
+    assert (run_dir / "metrics.json").is_file()
+    assert (run_dir / "metrics.prom").is_file()
+
+    conn = _connect(run_dir)
+    try:
+        run = _rows(conn, "SELECT * FROM runs")[0]
+        assert run["status"] == "limit_exceeded"
+        assert run["error_code"] == "limit_exceeded"
+        assert run["next_stage"] is None
+        artifacts = _rows(conn, "SELECT * FROM artifacts ORDER BY id")
+        assert [(row["stage"], row["artifact_type"]) for row in artifacts] == [
+            ("spec_gate", "validation_verdict"),
+            ("spec_gate", "normalized_spec"),
+        ]
+        assert all(row["stage"] == "spec_gate" for row in artifacts)
+        assert not (run_dir / "artifacts" / "planner" / "plan.json").exists()
+        assert not (run_dir / "artifacts" / "planner" / "dod_preview.json").exists()
+    finally:
+        conn.close()
+
+    trace_rows = [
+        json.loads(line)
+        for line in (run_dir / "trace.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert any(
+        row["stage"] == "planner"
+        and row["event"] == "limit"
+        and row["status"] == "limit_exceeded"
+        and row["error_code"] == "limit_exceeded"
+        for row in trace_rows
+    )
+    metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics_doc["status"] == "limit_exceeded"
+    assert (
+        _metric_value(
+            metrics_doc,
+            "factory_harness_runs_total",
+            mode="scripted",
+            outcome="limit_exceeded",
+        )
+        == 1.0
+    )
+    assert (
+        _metric_value(
+            metrics_doc,
+            "factory_harness_limit_hits_total",
+            limit="tokens",
+        )
+        >= 1.0
+    )
+    metrics_prom = (run_dir / "metrics.prom").read_text(encoding="utf-8")
+    assert 'outcome="limit_exceeded"' in metrics_prom
+    _assert_bounded_prom_labels(metrics_prom)
+    _assert_no_run_content_in_prom(metrics_prom, run_id)
+    assert "limit exceeded" in captured.err
+    assert "status: limit_exceeded" in captured.out
 
 
 def test_cli_run_missing_spec_folder_returns_2(
