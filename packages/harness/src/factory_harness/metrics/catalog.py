@@ -55,6 +55,7 @@ ADAPTER_LABEL_VALUES = (*ADAPTERS, "other")
 MODEL_ERROR_CODES = (
     "model_unavailable",
     "model_output_invalid",
+    "plan_coverage_invalid",
     "semantic_review_invalid",
     "adapter_error",
 )

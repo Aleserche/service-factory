@@ -81,6 +81,14 @@ def _validator(structured: Any) -> dict[str, Any]:
     return structured
 
 
+class _CoverageInvalid(ValueError):
+    error_code = "plan_coverage_invalid"
+
+
+def _coverage_validator(structured: Any) -> dict[str, Any]:
+    raise _CoverageInvalid("missing event pong")
+
+
 def _call(
     store: RunStore,
     adapter: Any,
@@ -216,6 +224,7 @@ def test_schema_retry_exhaustion_raises_model_output_invalid(store: RunStore) ->
         _call(store, adapter, limits=limits, metrics=metrics)
 
     assert "findings" in (exc.value.last_error or "")
+    assert exc.value.error_code == "model_output_invalid"
     assert adapter.calls == 3
     calls = store.list_model_calls(RUN_ID)
     assert [call["model_call_index"] for call in calls] == [1, 2, 3]
@@ -224,6 +233,60 @@ def test_schema_retry_exhaustion_raises_model_output_invalid(store: RunStore) ->
     assert (
         _metric_value(metrics, "factory_harness_model_schema_retries_total", stage="spec_gate")
         == 2.0
+    )
+    assert (
+        _metric_value(
+            metrics,
+            "factory_harness_model_errors_total",
+            stage="spec_gate",
+            status="model_output_invalid",
+        )
+        == 1.0
+    )
+
+
+def test_validator_error_code_propagates_and_records_metric(store: RunStore) -> None:
+    limits = _tracker(max_schema_retries=2)
+    metrics = HarnessMetrics()
+    metrics.record_stage_started("spec_gate")
+    adapter = CountingAdapter([ModelResponse(structured={"findings": "bad"})])
+
+    with pytest.raises(ModelOutputInvalid) as exc:
+        _call(
+            store,
+            adapter,
+            limits=limits,
+            metrics=metrics,
+            validator=_coverage_validator,
+        )
+
+    assert exc.value.error_code == "plan_coverage_invalid"
+    assert "missing event pong" in (exc.value.last_error or "")
+    assert adapter.calls == 3
+    calls = store.list_model_calls(RUN_ID)
+    assert [call["model_call_index"] for call in calls] == [1, 2, 3]
+    assert limits.counters()["schema_retries"] == 2
+    assert (
+        _metric_value(metrics, "factory_harness_model_schema_retries_total", stage="spec_gate")
+        == 2.0
+    )
+    assert (
+        _metric_value(
+            metrics,
+            "factory_harness_model_errors_total",
+            stage="spec_gate",
+            status="plan_coverage_invalid",
+        )
+        == 1.0
+    )
+    assert (
+        _metric_value(
+            metrics,
+            "factory_harness_model_errors_total",
+            stage="spec_gate",
+            status="model_output_invalid",
+        )
+        == 0.0
     )
 
 
@@ -482,19 +545,74 @@ def test_invalid_cached_response_retries_as_schema_invalid(store: RunStore) -> N
 def test_invalid_cached_response_exhausted_raises_model_output_invalid(store: RunStore) -> None:
     _seed_committed_invalid_response(store)
     limits = _tracker(max_schema_retries=0)
+    metrics = HarnessMetrics()
+    metrics.record_stage_started("spec_gate")
     adapter = CountingAdapter([ModelResponse(structured={"findings": []})])
 
-    with pytest.raises(ModelOutputInvalid):
+    with pytest.raises(ModelOutputInvalid) as exc:
         _call(
             store,
             adapter,
             limits=limits,
+            metrics=metrics,
             start_call_index=1,
             request_builder=_builder(timeout_s=120.0),
         )
 
+    assert exc.value.error_code == "model_output_invalid"
     assert adapter.calls == 0
     assert len(store.list_model_calls(RUN_ID)) == 1
+    assert (
+        _metric_value(
+            metrics,
+            "factory_harness_model_errors_total",
+            stage="spec_gate",
+            status="model_output_invalid",
+        )
+        == 1.0
+    )
+
+
+def test_invalid_cached_response_exhausted_preserves_custom_error_code(store: RunStore) -> None:
+    _seed_committed_invalid_response(store)
+    limits = _tracker(max_schema_retries=0)
+    metrics = HarnessMetrics()
+    metrics.record_stage_started("spec_gate")
+    adapter = CountingAdapter([ModelResponse(structured={"findings": []})])
+
+    with pytest.raises(ModelOutputInvalid) as exc:
+        _call(
+            store,
+            adapter,
+            limits=limits,
+            metrics=metrics,
+            validator=_coverage_validator,
+            start_call_index=1,
+            request_builder=_builder(timeout_s=120.0),
+        )
+
+    assert exc.value.error_code == "plan_coverage_invalid"
+    assert "missing event pong" in (exc.value.last_error or "")
+    assert adapter.calls == 0
+    assert len(store.list_model_calls(RUN_ID)) == 1
+    assert (
+        _metric_value(
+            metrics,
+            "factory_harness_model_errors_total",
+            stage="spec_gate",
+            status="plan_coverage_invalid",
+        )
+        == 1.0
+    )
+    assert (
+        _metric_value(
+            metrics,
+            "factory_harness_model_errors_total",
+            stage="spec_gate",
+            status="model_output_invalid",
+        )
+        == 0.0
+    )
 
 
 def test_cached_response_feedback_not_used_for_transport_retry(store: RunStore) -> None:

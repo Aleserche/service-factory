@@ -39,6 +39,12 @@ _ALLOWED_FINDING_KEYS: frozenset[str] = frozenset(
 )
 
 
+class _SemanticReviewInvalid(ValueError):
+    """Validator failure mapped to the semantic review error code."""
+
+    error_code = "semantic_review_invalid"
+
+
 def _non_empty_string(value: Any, field: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{field} must be a non-empty string")
@@ -226,6 +232,12 @@ def run_semantic_review(
             metadata={"stage": STAGE},
         )
 
+    def validator(structured: Any) -> list[ValidationFinding]:
+        try:
+            return _validate_semantic_response(structured)
+        except Exception as exc:
+            raise _SemanticReviewInvalid(str(exc)) from exc
+
     try:
         result = call_model_structured(
             store=store,
@@ -236,14 +248,12 @@ def run_semantic_review(
             scenario=scenario,
             limits=limits,
             request_builder=request_builder,
-            validator=_validate_semantic_response,
+            validator=validator,
             metrics=metrics,
             start_call_index=1,
             redactor=redactor,
         )
     except ModelOutputInvalid:
-        if metrics is not None:
-            metrics.record_model_error(STAGE, "semantic_review_invalid")
         return [
             ValidationFinding(
                 code="semantic_review_invalid",

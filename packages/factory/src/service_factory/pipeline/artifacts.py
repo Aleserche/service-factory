@@ -6,6 +6,8 @@ from typing import Any
 
 ARTIFACT_VALIDATION_VERDICT = "validation_verdict"
 ARTIFACT_NORMALIZED_SPEC = "normalized_spec"
+ARTIFACT_PLAN = "plan"
+ARTIFACT_DOD_PREVIEW = "dod_preview"
 
 SEMANTIC_FINDING_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -43,10 +45,14 @@ SEMANTIC_RESPONSE_SCHEMA: dict[str, Any] = {
 ARTIFACT_TYPES: tuple[str, ...] = (
     ARTIFACT_VALIDATION_VERDICT,
     ARTIFACT_NORMALIZED_SPEC,
+    ARTIFACT_PLAN,
+    ARTIFACT_DOD_PREVIEW,
 )
 
 __all__ = [
+    "ARTIFACT_DOD_PREVIEW",
     "ARTIFACT_NORMALIZED_SPEC",
+    "ARTIFACT_PLAN",
     "ARTIFACT_TYPES",
     "ARTIFACT_VALIDATION_VERDICT",
     "SEMANTIC_FINDING_SCHEMA",

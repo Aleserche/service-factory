@@ -93,13 +93,16 @@ def call_model_structured[T](
                 structured = validator(cached_response.structured)
             except Exception as exc:
                 last_error = redact.redact_text(_error_text(exc))
+                error_code = getattr(exc, "error_code", None) or "model_output_invalid"
                 if attempt < max_attempts:
                     if metrics is not None:
                         metrics.record_model_schema_retry(stage)
                     limits.record_schema_retry(stage)
                     previous_error = last_error
                     continue
-                raise ModelOutputInvalid(last_error=last_error) from exc
+                if metrics is not None:
+                    metrics.record_model_error(stage, error_code)
+                raise ModelOutputInvalid(last_error=last_error, error_code=error_code) from exc
             return StructuredCallResult(
                 structured=structured,
                 response=cached_response,
@@ -233,13 +236,16 @@ def call_model_structured[T](
             structured = validator(response.structured)
         except Exception as exc:
             last_error = redact.redact_text(_error_text(exc))
+            error_code = getattr(exc, "error_code", None) or "model_output_invalid"
             if attempt < max_attempts:
                 if metrics is not None:
                     metrics.record_model_schema_retry(stage)
                 limits.record_schema_retry(stage)
                 previous_error = last_error
                 continue
-            raise ModelOutputInvalid(last_error=last_error) from exc
+            if metrics is not None:
+                metrics.record_model_error(stage, error_code)
+            raise ModelOutputInvalid(last_error=last_error, error_code=error_code) from exc
 
         return StructuredCallResult(
             structured=structured,

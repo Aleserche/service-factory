@@ -105,8 +105,17 @@ def test_model_error_hierarchy_and_last_error() -> None:
 
     invalid = ModelOutputInvalid(last_error="findings missing")
     assert invalid.last_error == "findings missing"
+    assert invalid.error_code == "model_output_invalid"
     assert "findings missing" in str(invalid)
+
+    coverage_invalid = ModelOutputInvalid(
+        last_error="missing operation POST /ping",
+        error_code="plan_coverage_invalid",
+    )
+    assert coverage_invalid.last_error == "missing operation POST /ping"
+    assert coverage_invalid.error_code == "plan_coverage_invalid"
 
     plain = ModelOutputInvalid()
     assert plain.last_error is None
+    assert plain.error_code == "model_output_invalid"
     assert str(plain) == "model output invalid"

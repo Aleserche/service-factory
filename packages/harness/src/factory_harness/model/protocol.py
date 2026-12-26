@@ -22,12 +22,19 @@ class ScriptedFixtureMissing(ModelAdapterError):
 class ModelOutputInvalid(RuntimeError):
     """Raised when model output fails schema validation after retries are exhausted."""
 
-    def __init__(self, message: str | None = None, *, last_error: str | None = None) -> None:
+    def __init__(
+        self,
+        message: str | None = None,
+        *,
+        last_error: str | None = None,
+        error_code: str = "model_output_invalid",
+    ) -> None:
         if message is None:
             message = (
                 f"model output invalid: {last_error}" if last_error else "model output invalid"
             )
         self.last_error = last_error
+        self.error_code = error_code
         super().__init__(message)
 
 
