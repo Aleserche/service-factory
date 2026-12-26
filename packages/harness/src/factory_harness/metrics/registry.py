@@ -209,6 +209,7 @@ class HarnessMetrics:
         """Creates zero-valued samples for bounded stage families; returns label value."""
         stage_label = _normalize(stage, catalog.STAGE_LABEL_VALUES)
         self.checkpoints_total.labels(stage=stage_label).inc(0)
+        self.checkpoint_resumes_total.labels(stage=stage_label).inc(0)
         if stage == "human_gate":
             self.human_gate_pause_duration_seconds.set(0)
         if model_stage:

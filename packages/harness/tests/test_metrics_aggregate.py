@@ -118,7 +118,7 @@ def test_aggregate_sums_counters_merges_gauges_and_redacts(tmp_path: Path) -> No
     assert utilization["value"] == 0.5
     trace = aggregate["trace_summary"]
     assert trace["total_events"] == 2
-    assert trace["by_tool"] == {"[REDACTED]": 1, "write_file": 1}
+    assert trace["by_tool"] == {"other": 1, "write_file": 1}
     text = json.dumps(aggregate, sort_keys=True)
     assert "run-one-id" not in text
     assert "run-two-id" not in text
@@ -157,3 +157,57 @@ def test_aggregate_rejects_missing_unknown_unbounded_and_empty_inputs(tmp_path: 
     (run / "metrics.json").write_text(json.dumps(doc), encoding="utf-8")
     with pytest.raises(ValueError, match="unknown metric family"):
         aggregate_run_metrics([run], kind="x")
+
+
+def test_aggregate_trace_summary_normalizes_free_text_and_requires_trace(
+    tmp_path: Path,
+) -> None:
+    run = tmp_path / "run"
+    _write_run(run, run_id="run-free-text", tool_calls=1)
+    trace_path = run / "trace.jsonl"
+    record = json.loads(trace_path.read_text(encoding="utf-8").splitlines()[0])
+    record.update(
+        {
+            "event": "pingpong.free.text",
+            "stage": "pingpong-stage",
+            "status": "some free text",
+            "tool": "service-specific-tool",
+            "error_code": "free text topic",
+        }
+    )
+    trace_path.write_text(json.dumps(record) + "\n", encoding="utf-8")
+    aggregate = aggregate_run_metrics([run], kind="fault_suite")
+    trace = aggregate["trace_summary"]
+    assert trace["by_event"] == {"other": 1}
+    assert trace["by_stage"] == {"other": 1}
+    assert trace["by_status"] == {"other": 1}
+    assert trace["by_tool"] == {"other": 1}
+    assert trace["by_error_code"] == {"other": 1}
+    assert "pingpong" not in json.dumps(aggregate).lower()
+
+    (run / "trace.jsonl").unlink()
+    with pytest.raises(ValueError, match="missing trace.jsonl"):
+        aggregate_run_metrics([run], kind="fault_suite")
+
+
+def test_aggregate_takes_max_gauge_and_rejects_unbounded_sample_names(tmp_path: Path) -> None:
+    run1 = tmp_path / "run1"
+    run2 = tmp_path / "run2"
+    _write_run(run1, run_id="r1", tool_calls=1)
+    _write_run(run2, run_id="r2", tool_calls=1)
+    doc1 = json.loads((run1 / "metrics.json").read_text(encoding="utf-8"))
+    doc1["harness_metrics"]["factory_harness_context_budget_utilization"]["samples"][0]["value"] = (
+        0.25
+    )
+    (run1 / "metrics.json").write_text(json.dumps(doc1), encoding="utf-8")
+    aggregate = aggregate_run_metrics([run1, run2], kind="x")
+    gauge = aggregate["harness_metrics"]["factory_harness_context_budget_utilization"]["samples"][0]
+    assert gauge["value"] == 0.5
+
+    bad = json.loads((run2 / "metrics.json").read_text(encoding="utf-8"))
+    bad["harness_metrics"]["factory_harness_tool_calls_total"]["samples"][0]["name"] = (
+        "free-text-run-id"
+    )
+    (run2 / "metrics.json").write_text(json.dumps(bad), encoding="utf-8")
+    with pytest.raises(ValueError, match="unbounded sample name"):
+        aggregate_run_metrics([run2], kind="x")

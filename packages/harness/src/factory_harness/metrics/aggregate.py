@@ -51,6 +51,79 @@ def _validate_sample_labels(family_name: str, labels: dict[str, Any]) -> None:
             raise ValueError(f"unbounded label value {key}={value!r} on {family_name}")
 
 
+_TRACE_EVENT_VALUES = frozenset(
+    {
+        "stage_started",
+        "model_request",
+        "model_response",
+        "tool_call",
+        "tool_result",
+        "gate_result",
+        "approval",
+        "transition",
+        "limit",
+        "resume",
+        "fault",
+    }
+)
+_TRACE_STATUS_VALUES = frozenset(
+    {
+        "pending",
+        "running",
+        "ok",
+        "pass",
+        "fail",
+        "error",
+        "rejected",
+        "limit_exceeded",
+        "duplicate",
+        "reconciled",
+        "completed",
+        "failed",
+        "approved_pending_builder",
+        "rejected_by_human",
+        "rejected_spec",
+        "plan_failed",
+        *catalog.FAULTS,
+    }
+)
+_TRACE_ERROR_CODE_VALUES = frozenset(
+    {
+        "model_unavailable",
+        "model_output_invalid",
+        "plan_coverage_invalid",
+        "semantic_review_invalid",
+        "adapter_error",
+        "tool_not_allowed",
+        "tool_input_invalid",
+        "tool_execution_error",
+        "path_confinement",
+        "protected_file_violation",
+        "injected_tool_failure",
+        "limit_exceeded",
+        "gate_failed",
+        "target_unavailable",
+        "approval_digest_mismatch",
+        "resume_state_invalid",
+        "model_response_cache_mismatch",
+    }
+)
+
+
+def _bounded_trace_value(value: Any, allowed: frozenset[str]) -> str:
+    return value if isinstance(value, str) and value in allowed else "other"
+
+
+def _allowed_sample_names(family_name: str, kind: str) -> set[str]:
+    if kind == "histogram":
+        return {
+            f"{family_name}_bucket",
+            f"{family_name}_sum",
+            f"{family_name}_count",
+        }
+    return {family_name}
+
+
 def _aggregate_families(
     run_documents: list[dict[str, Any]],
 ) -> dict[str, dict[str, Any]]:
@@ -76,6 +149,8 @@ def _aggregate_families(
                 labels = sample.get("labels") or {}
                 if not name or not isinstance(labels, dict):
                     raise ValueError(f"invalid metric sample in {family_name}")
+                if name not in _allowed_sample_names(family_name, kind):
+                    raise ValueError(f"unbounded sample name {name!r} on {family_name}")
                 _validate_sample_labels(family_name, labels)
                 key = json.dumps(
                     {"name": name, "labels": {k: str(v) for k, v in sorted(labels.items())}},
@@ -90,7 +165,7 @@ def _aggregate_families(
                         "value": value,
                     }
                 elif kind == "gauge":
-                    bucket[key]["value"] = value
+                    bucket[key]["value"] = max(bucket[key]["value"], value)
                 else:
                     bucket[key]["value"] += value
     result: dict[str, dict[str, Any]] = {}
@@ -114,7 +189,7 @@ def _aggregate_traces(run_dirs: list[Path]) -> dict[str, Any]:
     for run_dir in run_dirs:
         trace_path = run_dir / "trace.jsonl"
         if not trace_path.is_file():
-            continue
+            raise ValueError(f"missing trace.jsonl for aggregation: {run_dir.name}")
         for line in trace_path.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
@@ -125,16 +200,18 @@ def _aggregate_traces(run_dirs: list[Path]) -> dict[str, Any]:
             if not isinstance(record, dict):
                 raise ValueError(f"invalid trace record in {run_dir.name}")
             total += 1
-            if isinstance(record.get("event"), str):
-                by_event[record["event"]] += 1
-            if isinstance(record.get("stage"), str):
-                by_stage[record["stage"]] += 1
-            if isinstance(record.get("status"), str):
-                by_status[record["status"]] += 1
-            if isinstance(record.get("tool"), str):
-                by_tool[record["tool"]] += 1
-            if isinstance(record.get("error_code"), str):
-                errors[record["error_code"]] += 1
+            by_event[_bounded_trace_value(record.get("event"), _TRACE_EVENT_VALUES)] += 1
+            by_stage[
+                _bounded_trace_value(record.get("stage"), frozenset(catalog.STAGE_LABEL_VALUES))
+            ] += 1
+            by_status[_bounded_trace_value(record.get("status"), _TRACE_STATUS_VALUES)] += 1
+            by_tool[
+                _bounded_trace_value(record.get("tool"), frozenset(catalog.TOOL_LABEL_VALUES))
+            ] += 1
+            if record.get("error_code") is not None:
+                errors[
+                    _bounded_trace_value(record.get("error_code"), _TRACE_ERROR_CODE_VALUES)
+                ] += 1
     return {
         "total_events": total,
         "by_event": dict(sorted(by_event.items())),

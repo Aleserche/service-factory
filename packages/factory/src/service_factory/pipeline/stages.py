@@ -336,6 +336,7 @@ def run_validate(
             manifest = load_template_manifest()
             stage_started_at = time.monotonic()
             runner.start_stage(spec_cfg)
+            metrics.ensure_model_families(_STAGE, adapter_name)
             stage_started = True
             selected = estimate_context_tokens(folder)
             available = (
@@ -615,6 +616,7 @@ def run_pipeline(
 
             stage_started_at = time.monotonic()
             runner.start_stage(spec_cfg)
+            metrics.ensure_model_families(_STAGE, adapter_name)
             stage_started = True
             selected = estimate_context_tokens(folder)
             available = (
@@ -673,6 +675,7 @@ def run_pipeline(
                 # finalize it with spec_gate's stale "pass" outcome.
                 stage_outcome = None
                 runner.start_stage(planner_cfg)
+                metrics.ensure_model_families("planner", adapter_name)
                 stage_started = True
                 selected_tokens = len(normalized_spec.model_dump_json()) // 4
                 available_tokens = (
