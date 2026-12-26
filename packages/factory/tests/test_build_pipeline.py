@@ -430,7 +430,9 @@ def test_resume_verifier_charges_builder_against_run_iteration_limit(
     assert _builder_resume_snapshot(run_dir) == before
 
 
+@pytest.mark.parametrize("crash_point", ["before_metrics", "before_transition", "verifier"])
 def test_resume_verifier_preserves_builder_metrics_after_process_exit(
+    crash_point: str,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -442,30 +444,85 @@ import sys
 from service_factory.cli import main
 from service_factory.pipeline import resume
 
-resume.run_verifier_repair_stage = lambda **_: os._exit(42)
+def exit_before_transition(self, run_id, **kwargs):
+    if kwargs.get("next_stage") == "verifier_repair":
+        os._exit(42)
+    return update_run(self, run_id, **kwargs)
+
+if sys.argv[2] == "before_metrics":
+    resume.merge_metrics_files = lambda *args, **kwargs: os._exit(42)
+elif sys.argv[2] == "before_transition":
+    update_run = resume.RunStore.update_run
+    resume.RunStore.update_run = exit_before_transition
+else:
+    resume.run_verifier_repair_stage = lambda **_: os._exit(42)
+
 sys.exit(main(["run", "--resume", sys.argv[1]]))
 """
     crashed = subprocess.run(
-        [sys.executable, "-c", crash_script, run_id],
+        [sys.executable, "-c", crash_script, run_id, crash_point],
         capture_output=True,
         text=True,
         timeout=30,
         check=False,
     )
     assert crashed.returncode == 42, crashed.stderr
-    assert run_row(run_dir, run_id)["next_stage"] == "verifier_repair"
+    assert run_row(run_dir, run_id)["next_stage"] == (
+        "verifier_repair" if crash_point == "verifier" else "builder"
+    )
     before = _builder_resume_snapshot(run_dir)
+    assert before["gate_results"] == (
+        [] if crash_point == "before_metrics" else [{"stage": "builder", "status": "pass"}]
+    )
 
-    # Allow the normal report machinery to run without invoking Docker.
-    monkeypatch.setattr(build_module, "run_verifier_gates", lambda **_: [])
+    # Supply passing verifier evidence without running build tools or Kafka.
+    pytest_facts = {
+        "tests": 1,
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0,
+        "parse_ok": True,
+        "junit": "junit.xml",
+    }
+    verifier_gates = [
+        GateEvidence(
+            gate_id=gate_id,
+            name=name,
+            status="pass",
+            started_at="2026-12-26T00:00:00Z",
+            finished_at="2026-12-26T00:00:01Z",
+            exit_code=0,
+            facts=facts,
+        )
+        for gate_id, name, facts in (
+            ("G3", "static_quality", {"commands": [{"exit_code": 0, "timed_out": False}]}),
+            ("G4", "unit_tests", pytest_facts),
+            (
+                "G5",
+                "integration_tests",
+                {**pytest_facts, "http_tests": 1, "kafka_tests": 1, "contract_schema_tests": 1},
+            ),
+        )
+    ]
+    monkeypatch.setattr(build_module, "run_verifier_gates", lambda **_: verifier_gates)
     monkeypatch.setattr(
         resume_module, "make_release_target", lambda **kwargs: StaticReleaseTarget(kwargs["spec"])
     )
     code, out, err = resume(run_id, capsys)
-    assert "report: report.json" in out, (code, err)
+    assert code == 0, (out, err)
+    assert run_row(run_dir, run_id)["status"] == "completed"
     after = _builder_resume_snapshot(run_dir)
     assert after["gate_results"] == [{"stage": "builder", "status": "pass"}]
-    assert after == before
+    if crash_point != "before_metrics":
+        assert after == before
+    metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert (
+        metric_value(
+            metrics_doc, "factory_harness_stage_runs_total", stage="builder", outcome="pass"
+        )
+        == 1.0
+    )
     report = json.loads((run_dir / "report.json").read_text(encoding="utf-8"))
     assert (
         metric_value(

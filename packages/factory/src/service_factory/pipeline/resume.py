@@ -203,14 +203,17 @@ def validate_resume_inputs(
 ) -> tuple[NormalizedSpec, Plan]:
     """Validates run state, required artifacts and approval without mutating state."""
 
-    return _validate_resume_inputs(
+    gate_results, _ = _read_metrics_context(run_dir)
+    spec, plan, _ = _validate_resume_inputs(
         store,
         run_dir,
         run_id,
         run_row=store.get_run(run_id),
+        gate_results=gate_results,
         manifest=manifest,
         configured_mode=configured_mode,
     )
+    return spec, plan
 
 
 def _validate_resume_inputs(
@@ -219,10 +222,11 @@ def _validate_resume_inputs(
     run_id: str,
     *,
     run_row: dict[str, Any],
+    gate_results: list[dict[str, Any]],
     manifest: GoldenPathManifest,
     configured_mode: str,
-) -> tuple[NormalizedSpec, Plan]:
-    resume_stage = run_row.get("next_stage")
+) -> tuple[NormalizedSpec, Plan, str]:
+    resume_stage = str(run_row.get("next_stage"))
     allowed_states = {
         ("approved_pending_builder", "builder"),
         ("running", "builder"),
@@ -269,6 +273,11 @@ def _validate_resume_inputs(
         plan = Plan.model_validate(plan_payload)
     except Exception as exc:
         raise ResumeStateError(f"committed spec or plan artifact is invalid: {exc}") from exc
+    # The builder pass is written atomically with its metrics, before the SQLite transition.
+    if (run_row.get("status"), resume_stage) == ("running", "builder") and any(
+        gate.get("stage") == "builder" and gate.get("status") == "pass" for gate in gate_results
+    ):
+        resume_stage = "verifier_repair"
     if resume_stage == "verifier_repair":
         try:
             _load_payload(
@@ -288,7 +297,7 @@ def _validate_resume_inputs(
             raise ResumeStateError(
                 f"missing workspace directory for verifier_repair resume: {workspace}"
             )
-    return spec, plan
+    return spec, plan, resume_stage
 
 
 def _configured_redactor(config: FactoryConfig) -> Redactor:
@@ -342,15 +351,16 @@ def resume_run(
 
         try:
             manifest = load_template_manifest()
-            spec, plan = _validate_resume_inputs(
+            existing_gate_results, base_wall = _read_metrics_context(run_dir)
+            spec, plan, resume_stage = _validate_resume_inputs(
                 store,
                 run_dir,
                 run_id,
                 run_row=resume_row,
+                gate_results=existing_gate_results,
                 manifest=manifest,
                 configured_mode=config.model_mode,
             )
-            resume_stage = str(resume_row["next_stage"])
             workspace = run_dir / "workspace" / spec.service_name
             policy = None
             if resume_stage == "verifier_repair":
@@ -497,7 +507,6 @@ def resume_run(
             redactor=redactor,
             run_id=run_id,
         )
-        existing_gate_results, base_wall = _read_metrics_context(run_dir)
         finalization_errors: list[str] = []
         current_stage = resume_stage
         stage_started = False
@@ -602,6 +611,7 @@ def resume_run(
                 )
                 # The final report merges the saved summary with this new delta.
                 metrics = HarnessMetrics()
+                metrics.set_human_gate_pause_duration(preserved_pause_s)
                 runner.metrics = metrics
                 bind_fault_controller(
                     adapter, store=store, run_id=run_id, redactor=redactor, metrics=metrics
