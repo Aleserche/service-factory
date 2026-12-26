@@ -465,6 +465,61 @@ class RunStore:
             )
         return dict(row) if row is not None else None
 
+    # -- gate evidence ------------------------------------------------------
+    def record_gate_evidence(
+        self,
+        run_id: str,
+        *,
+        gate_id: str,
+        name: str,
+        status: str,
+        required: bool,
+        started_at: str,
+        finished_at: str,
+        command: str,
+        exit_code: int | None,
+        facts: Any,
+        artifacts: Any,
+    ) -> int:
+        created_at = utc_now()
+        with self._lock, self._connection() as conn:
+            cursor = conn.execute(
+                """
+                INSERT INTO gate_evidence (
+                    run_id, gate_id, name, status, required, started_at, finished_at,
+                    command, exit_code, facts_json, artifacts_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    run_id,
+                    gate_id,
+                    name,
+                    status,
+                    int(required),
+                    started_at,
+                    finished_at,
+                    command,
+                    exit_code,
+                    canonical_json(facts),
+                    canonical_json(artifacts),
+                    created_at,
+                ),
+            )
+            assert cursor.lastrowid is not None
+            return int(cursor.lastrowid)
+
+    def list_gate_evidence(self, run_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = (
+                self._connection()
+                .execute(
+                    "SELECT * FROM gate_evidence WHERE run_id = ? ORDER BY id ASC",
+                    (run_id,),
+                )
+                .fetchall()
+            )
+        return [dict(row) for row in rows]
+
     # -- model calls --------------------------------------------------------
     def start_model_call(
         self,
@@ -601,6 +656,93 @@ class RunStore:
                 .fetchall()
             )
         return [dict(row) for row in rows]
+
+    # -- tool calls ---------------------------------------------------------
+    def start_tool_call(
+        self,
+        run_id: str,
+        stage: str,
+        tool_name: str,
+        action_key: str,
+        idempotency_key: str,
+        input_digest: str,
+    ) -> int:
+        now = utc_now()
+        with self._lock, self._connection() as conn:
+            cursor = conn.execute(
+                """
+                INSERT INTO tool_calls (
+                    run_id, stage, tool_name, action_key, idempotency_key,
+                    status, input_digest, result_json, error_code, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, 'pending', ?, NULL, NULL, ?, ?)
+                """,
+                (
+                    run_id,
+                    stage,
+                    tool_name,
+                    action_key,
+                    idempotency_key,
+                    input_digest,
+                    now,
+                    now,
+                ),
+            )
+            assert cursor.lastrowid is not None
+            return int(cursor.lastrowid)
+
+    def get_tool_call_by_idempotency_key(
+        self, run_id: str, idempotency_key: str
+    ) -> dict[str, Any] | None:
+        with self._lock:
+            row = (
+                self._connection()
+                .execute(
+                    "SELECT * FROM tool_calls WHERE run_id = ? AND idempotency_key = ?",
+                    (run_id, idempotency_key),
+                )
+                .fetchone()
+            )
+        return dict(row) if row is not None else None
+
+    def list_tool_calls(self, run_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = (
+                self._connection()
+                .execute(
+                    "SELECT * FROM tool_calls WHERE run_id = ? ORDER BY id ASC",
+                    (run_id,),
+                )
+                .fetchall()
+            )
+        return [dict(row) for row in rows]
+
+    def complete_tool_call(self, tool_call_id: int, result_json: Any) -> None:
+        stored = _json_text(result_json)
+        with self._lock, self._connection() as conn:
+            cursor = conn.execute(
+                """
+                UPDATE tool_calls
+                SET status = 'committed', result_json = ?, error_code = NULL, updated_at = ?
+                WHERE id = ?
+                """,
+                (stored, utc_now(), tool_call_id),
+            )
+            if cursor.rowcount == 0:
+                raise KeyError(tool_call_id)
+
+    def fail_tool_call(self, tool_call_id: int, error_code: str, result_json: Any = None) -> None:
+        stored = _json_text(result_json) if result_json is not None else None
+        with self._lock, self._connection() as conn:
+            cursor = conn.execute(
+                """
+                UPDATE tool_calls
+                SET status = 'failed', error_code = ?, result_json = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (error_code, stored, utc_now(), tool_call_id),
+            )
+            if cursor.rowcount == 0:
+                raise KeyError(tool_call_id)
 
     # -- trace --------------------------------------------------------------
     def append_trace_event(self, run_id: str, event: dict[str, Any]) -> int:

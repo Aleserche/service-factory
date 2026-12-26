@@ -21,6 +21,7 @@ from service_factory.approvals import (
     verify_recorded_approval,
 )
 from service_factory.config import FactoryConfig, load_config
+from service_factory.pipeline.resume import resume_run
 from service_factory.pipeline.stages import run_pipeline, run_validate
 
 
@@ -38,9 +39,15 @@ def build_parser() -> argparse.ArgumentParser:
     validate.add_argument("spec_folder", help="path to the spec folder")
     run = subparsers.add_parser(
         "run",
-        help="run the validate and planner stages for a spec folder",
+        help="run the validate and planner stages for a spec folder, or resume an approved run",
     )
-    run.add_argument("spec_folder", help="path to the spec folder")
+    run.add_argument("spec_folder", nargs="?", help="path to the spec folder")
+    run.add_argument(
+        "--resume",
+        dest="resume_run_id",
+        metavar="RUN_ID",
+        help="resume an approved_pending_builder run under the configured runs dir",
+    )
 
     approve = subparsers.add_parser(
         "approve",
@@ -194,10 +201,29 @@ def main(argv: list[str] | None = None) -> int:
             print(redactor.redact_text(f"error: {exc}"), file=sys.stderr)
             return 1
 
-    if args.command == "validate":
-        handler = run_validate
-    elif args.command == "run":
+    if args.command == "run":
+        redactor = _redactor_for(config)
+        if args.resume_run_id is not None:
+            if args.spec_folder:
+                print(
+                    redactor.redact_text("error: --resume cannot be combined with spec_folder"),
+                    file=sys.stderr,
+                )
+                return 2
+            try:
+                return resume_run(str(args.resume_run_id), config=config)
+            except Exception as exc:
+                print(redactor.redact_text(f"error: {exc}"), file=sys.stderr)
+                return 1
+        if not args.spec_folder:
+            print(
+                redactor.redact_text("error: spec_folder is required unless --resume is used"),
+                file=sys.stderr,
+            )
+            return 2
         handler = run_pipeline
+    elif args.command == "validate":
+        handler = run_validate
     else:
         return 2
 

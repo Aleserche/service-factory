@@ -141,6 +141,63 @@ def test_openai_compatible_request_path_headers_payload_and_parse() -> None:
     assert response.finish_reason == "tool_calls"
 
 
+def test_openai_compatible_forwards_tool_history_messages() -> None:
+    body = {
+        "choices": [
+            {
+                "message": {"role": "assistant", "content": "done"},
+                "finish_reason": "stop",
+            }
+        ]
+    }
+    assistant_tool_call = {
+        "id": "call-1",
+        "type": "function",
+        "function": {"name": "read_file", "arguments": '{"path":"README.md"}'},
+    }
+    request = _request(
+        response_schema=None,
+        tool_schemas=[{"type": "function", "function": {"name": "read_file"}}],
+        messages=[
+            ModelMessage(role="system", content="policy"),
+            ModelMessage(role="user", content="task"),
+            ModelMessage(
+                role="assistant",
+                content="",
+                tool_calls=[assistant_tool_call],
+            ),
+            ModelMessage(
+                role="tool",
+                content='{"content":"# Protected"}',
+                tool_call_id="call-1",
+                name="read_file",
+            ),
+        ],
+    )
+    with _stub_server(body) as (base_url, captured):
+        adapter = OpenAICompatibleAdapter(
+            base_url=base_url,
+            model="configured-alias",
+            api_key="",
+        )
+        adapter.complete(request)
+    sent_messages = captured[0]["body"]["messages"]
+    assert sent_messages[0] == {"role": "system", "content": "policy"}
+    assert sent_messages[2] == {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [assistant_tool_call],
+    }
+    assert sent_messages[3] == {
+        "role": "tool",
+        "content": '{"content":"# Protected"}',
+        "tool_call_id": "call-1",
+        "name": "read_file",
+    }
+    assert "tool_call_id" not in sent_messages[1]
+    assert "tool_calls" not in sent_messages[1]
+
+
 def test_openai_compatible_request_model_override_optional_fields_and_no_key() -> None:
     body = {
         "choices": [

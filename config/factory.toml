@@ -30,3 +30,21 @@ max_wall_clock_s = 180
 
 [limits.stages.human_gate]
 wait_exempt = true
+
+[limits.stages.builder]
+max_calls = 20
+max_tool_calls = 80
+max_tokens = 80000
+max_wall_clock_s = 600
+
+[limits.stages.verifier_repair]
+max_calls = 15
+max_tool_calls = 40
+max_tokens = 40000
+max_wall_clock_s = 600
+
+[limits.stages.release_verify]
+max_wall_clock_s = 600
+
+[limits.stages.dod_report]
+max_wall_clock_s = 30

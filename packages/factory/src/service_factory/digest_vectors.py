@@ -1,4 +1,4 @@
-"""Golden canonical digest vector verification for baseline fixtures."""
+"""Golden canonical digest vector verification for service fixtures."""
 
 from __future__ import annotations
 
@@ -21,19 +21,25 @@ def _default_project_root() -> Path:
     return Path(__file__).resolve().parents[4]
 
 
-def _vectors_file(vectors_root: Path | None, project_root: Path) -> Path:
+def _vectors_files(vectors_root: Path | None, project_root: Path) -> list[Path]:
+    """Discovers every JSON vector document without hardcoding fixture names."""
+
     if vectors_root is None:
-        return project_root / "contracts" / "digest-vectors" / "pingpong.json"
+        directory = project_root / "contracts" / "digest-vectors"
+        files = sorted(path for path in directory.glob("*.json") if path.is_file())
+        if not files:
+            raise ValueError(f"no digest vector documents found: {directory}")
+        return files
     root = Path(vectors_root)
     if root.is_file():
-        return root
-    candidate = root / "pingpong.json"
-    if candidate.is_file():
-        return candidate
-    nested = root / "contracts" / "digest-vectors" / "pingpong.json"
-    if nested.is_file():
-        return nested
-    return candidate
+        return [root]
+    candidates = [root, root / "contracts" / "digest-vectors"]
+    for candidate in candidates:
+        if candidate.is_dir():
+            files = sorted(path for path in candidate.glob("*.json") if path.is_file())
+            if files:
+                return files
+    raise ValueError(f"no digest vector documents found: {root}")
 
 
 def _load_json_fixture(project_root: Path, fixture: str) -> Any:
@@ -68,37 +74,55 @@ def _compute_vector(
     raise ValueError(f"unknown digest vector: {name}")
 
 
-def verify_golden_digest_vectors(
-    vectors_root: Path | None = None,
-    project_root: Path | None = None,
+def _verify_document(
+    vector_file: Path,
+    *,
+    project_root: Path,
 ) -> dict[str, str]:
-    """Verifies all golden digest vectors, raising ValueError on any drift."""
-    root = Path(project_root) if project_root is not None else _default_project_root()
-    vector_file = _vectors_file(vectors_root, root)
     document = json.loads(vector_file.read_text(encoding="utf-8"))
     if not isinstance(document, dict) or document.get("schema_version") != "1":
-        raise ValueError("digest vectors document must have schema_version '1'")
+        raise ValueError(
+            f"{vector_file.name}: digest vectors document must have schema_version '1'"
+        )
     vectors = document.get("vectors")
     if not isinstance(vectors, list) or not vectors:
-        raise ValueError("digest vectors document must contain a non-empty vectors list")
-
+        raise ValueError(f"{vector_file.name}: vectors must be a non-empty list")
     results: dict[str, str] = {}
     mismatches: list[str] = []
     for vector in vectors:
         if not isinstance(vector, dict):
-            raise ValueError("digest vector entries must be objects")
+            raise ValueError(f"{vector_file.name}: digest vector entries must be objects")
         name = vector.get("name")
         fixture = vector.get("fixture")
         expected = vector.get("digest")
         if not all(isinstance(item, str) and item for item in (name, fixture, expected)):
-            raise ValueError("digest vector entries require name, fixture and digest strings")
-        actual = _compute_vector(name, fixture, project_root=root)
+            raise ValueError(
+                f"{vector_file.name}: digest vector entries require name, fixture and digest"
+            )
+        if name in results:
+            raise ValueError(f"{vector_file.name}: duplicate vector name {name}")
+        actual = _compute_vector(name, fixture, project_root=project_root)
         results[name] = actual
         if actual != expected:
             mismatches.append(f"{name}: expected {expected}, actual {actual}")
     if mismatches:
-        raise ValueError("golden digest vector drift: " + "; ".join(mismatches))
+        raise ValueError(
+            f"{vector_file.name}: golden digest vector drift: " + "; ".join(mismatches)
+        )
     return results
+
+
+def verify_golden_digest_vectors(
+    vectors_root: Path | None = None,
+    project_root: Path | None = None,
+) -> dict[str, dict[str, str]]:
+    """Verifies golden digest vectors in every discovered document, raising on drift."""
+
+    root = Path(project_root) if project_root is not None else _default_project_root()
+    files = _vectors_files(vectors_root, root)
+    return {
+        vector_file.stem: _verify_document(vector_file, project_root=root) for vector_file in files
+    }
 
 
 __all__ = ["verify_golden_digest_vectors"]

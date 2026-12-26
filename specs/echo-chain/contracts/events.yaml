@@ -1,0 +1,78 @@
+events:
+  - name: echo.requested
+    role: consumed
+    topic: echo-chain.requests.v1
+    key: echo_id
+    schema_version: 1
+    schema:
+      type: object
+      required: [event_id, event_type, schema_version, source, occurred_at, data]
+      additionalProperties: false
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        event_type:
+          const: echo.requested
+        schema_version:
+          const: 1
+        source:
+          const: echo-chain
+        occurred_at:
+          type: string
+          format: date-time
+        data:
+          type: object
+          required: [echo_id, text, requested_at]
+          additionalProperties: false
+          properties:
+            echo_id:
+              type: string
+              format: uuid
+            text:
+              type: string
+              minLength: 1
+              maxLength: 512
+            requested_at:
+              type: string
+              format: date-time
+  - name: echo.completed
+    role: produced
+    topic: echo-chain.results.v1
+    key: echo_id
+    schema_version: 1
+    schema:
+      type: object
+      required: [event_id, event_type, schema_version, source, occurred_at, data]
+      additionalProperties: false
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        event_type:
+          const: echo.completed
+        schema_version:
+          const: 1
+        source:
+          const: echo-chain
+        occurred_at:
+          type: string
+          format: date-time
+        data:
+          type: object
+          required: [echo_id, text, length, completed_at]
+          additionalProperties: false
+          properties:
+            echo_id:
+              type: string
+              format: uuid
+            text:
+              type: string
+              minLength: 1
+              maxLength: 512
+            length:
+              type: integer
+              minimum: 0
+            completed_at:
+              type: string
+              format: date-time

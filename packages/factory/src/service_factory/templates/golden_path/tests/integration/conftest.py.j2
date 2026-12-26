@@ -1,0 +1,86 @@
+"""Shared fixtures for integration tests that need a real Kafka broker."""
+
+import os
+import socket
+import time
+from collections.abc import Callable, Iterator
+
+import pytest
+from confluent_kafka.admin import AdminClient
+from testcontainers.core.container import DockerContainer
+
+
+def _free_port() -> int:
+    """Return an available localhost TCP port."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def _wait_until(
+    predicate: Callable[[], bool],
+    *,
+    timeout_seconds: float,
+    interval_seconds: float = 1.0,
+) -> None:
+    """Poll ``predicate`` until it returns true or the timeout elapses."""
+    deadline = time.monotonic() + timeout_seconds
+    last_error: Exception | None = None
+    while time.monotonic() < deadline:
+        try:
+            if predicate():
+                return
+            last_error = None
+        except Exception as exc:
+            last_error = exc
+        time.sleep(interval_seconds)
+    if last_error is not None:
+        raise TimeoutError("condition was not satisfied before the timeout") from last_error
+    raise TimeoutError("condition was not satisfied before the timeout")
+
+
+def _broker_ready(bootstrap_servers: str) -> bool:
+    """Return true when Kafka metadata reports at least one broker."""
+    admin = AdminClient({"bootstrap.servers": bootstrap_servers})
+    metadata = admin.list_topics(timeout=1.0)
+    return len(metadata.brokers) > 0
+
+
+def _kafka_env(port: int) -> dict[str, str]:
+    """KRaft settings for a single-node broker reachable on 127.0.0.1 at ``port``."""
+    return {
+        "KAFKA_NODE_ID": "1",
+        "KAFKA_PROCESS_ROLES": "broker,controller",
+        "KAFKA_LISTENERS": "HOST://:9092,CONTROLLER://:9093",
+        "KAFKA_ADVERTISED_LISTENERS": f"HOST://127.0.0.1:{port}",
+        "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "HOST:PLAINTEXT,CONTROLLER:PLAINTEXT",
+        "KAFKA_INTER_BROKER_LISTENER_NAME": "HOST",
+        "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+        "KAFKA_CONTROLLER_QUORUM_VOTERS": "1@localhost:9093",
+        "KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR": "1",
+        "KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": "1",
+        "KAFKA_TRANSACTION_STATE_LOG_MIN_ISR": "1",
+        "KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS": "0",
+        "KAFKA_NUM_PARTITIONS": "1",
+        "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "true",
+        "KAFKA_LOG_DIRS": "/var/lib/kafka/data",
+    }
+
+
+@pytest.fixture(scope="session")
+def kafka_bootstrap() -> Iterator[str]:
+    """Yield a Kafka bootstrap address for integration tests."""
+    configured = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "").strip()
+    if configured:
+        yield configured
+        return
+
+    port = _free_port()
+    container = DockerContainer("apache/kafka:4.3.2").with_bind_ports(9092, port)
+    for key, value in _kafka_env(port).items():
+        container = container.with_env(key, value)
+
+    with container:
+        bootstrap = f"127.0.0.1:{port}"
+        _wait_until(lambda: _broker_ready(bootstrap), timeout_seconds=45.0)
+        yield bootstrap

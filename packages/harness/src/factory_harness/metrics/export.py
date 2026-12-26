@@ -185,6 +185,7 @@ def merge_metrics_files(
     run_id: str | None = None,
     mode: str | None = None,
     factory_version: str | None = None,
+    clear_run_outcomes: bool = False,
 ) -> tuple[Path, Path]:
     """Merges new metric samples into an existing run metrics.json and rewrites both files."""
     run_path = Path(run_dir)
@@ -228,6 +229,15 @@ def merge_metrics_files(
         else:
             replace = family_name in _RUN_LEVEL_REPLACE_FAMILIES and bool(incoming.get("samples"))
             merged_metrics[family_name] = _merge_family(existing, incoming, replace=replace)
+
+    if clear_run_outcomes:
+        for family_name in _RUN_LEVEL_REPLACE_FAMILIES:
+            existing_family = merged_metrics.get(family_name)
+            family_type = "counter" if family_name.endswith("_total") else "histogram"
+            if existing_family is None:
+                merged_metrics[family_name] = {"type": family_type, "samples": []}
+            else:
+                existing_family["samples"] = []
 
     document["harness_metrics"] = merged_metrics
     document["status"] = status

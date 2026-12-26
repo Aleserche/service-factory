@@ -39,10 +39,13 @@ class ModelOutputInvalid(RuntimeError):
 
 
 class ModelMessage(BaseModel):
-    """One chat message in a model request."""
+    """One chat message in a model request, including tool-call exchanges."""
 
     role: str
     content: str
+    tool_call_id: str | None = None
+    name: str | None = None
+    tool_calls: list[dict[str, Any]] | None = None
 
 
 class ModelRequest(BaseModel):

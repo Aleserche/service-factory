@@ -1,0 +1,41 @@
+# {{ service_name }}
+
+{{ purpose }}
+
+## Layout
+
+- `src/{{ package }}/domain/` — domain entities, values and invariants.
+- `src/{{ package }}/application/` — contracts, commands, results and use cases.
+- `src/{{ package }}/adapters/` — inbound HTTP and outbound Kafka adapters.
+- `src/{{ package }}/infrastructure/` — settings, logging, metrics and problem errors.
+- `src/{{ package }}/bootstrap/` — FastAPI application factory, health endpoints and `/metrics`.
+- `src/{{ package }}/entrypoints/` — API{% if consumed_events %} and consumer{% endif %} entrypoints.
+- `tests/` — unit and integration tests.
+- `deploy/k8s/` — Kubernetes Deployment, Service, ConfigMap and dashboard ConfigMap.
+- `dashboards/{{ service_name }}.json` — Grafana dashboard.
+- `docs/architecture.md` — architecture notes.
+
+## Configuration
+
+Variables are read from the environment or a local `.env` file (see `.env.example`):
+
+- `{{ service_env_prefix }}_API_HOST`
+- `{{ service_env_prefix }}_API_PORT`
+- `{{ service_env_prefix }}_LOG_LEVEL`
+- `KAFKA_BOOTSTRAP_SERVERS`
+- `{{ service_env_prefix }}_KAFKA_BOOTSTRAP_SERVERS`
+- `{{ service_env_prefix }}_KAFKA_SECURITY_PROTOCOL`
+- `{{ service_env_prefix }}_KAFKA_SASL_MECHANISM`
+- `{{ service_env_prefix }}_KAFKA_SASL_USERNAME`
+- `{{ service_env_prefix }}_KAFKA_SASL_PASSWORD`
+
+Kafka bootstrap servers are read from `KAFKA_BOOTSTRAP_SERVERS` first, falling back to `{{ service_env_prefix }}_KAFKA_BOOTSTRAP_SERVERS` (default `127.0.0.1:9092`). Docker Compose uses `kafka:19092` for the API{% if consumed_events %} and consumer{% endif %} services.
+
+## Commands
+
+```bash
+uv sync --all-groups
+make check
+make run-api
+{% if consumed_events %}make run-consumer
+{% endif %}```

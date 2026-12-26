@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -597,5 +598,163 @@ def test_list_artifacts_returns_rows_ordered_by_id(tmp_path: Path) -> None:
         updated = store.list_artifacts(RUN_ID)
         assert len(updated) == 3
         assert updated[2]["sha256"] == SHA_B
+    finally:
+        store.close()
+
+
+def test_tool_call_ledger_lifecycle_and_idempotency(tmp_path: Path) -> None:
+    store = _new_store(tmp_path)
+    try:
+        assert store.list_tool_calls(RUN_ID) == []
+        assert store.get_tool_call_by_idempotency_key(RUN_ID, "missing") is None
+
+        first_id = store.start_tool_call(
+            RUN_ID,
+            "builder",
+            "write_file",
+            "write:src/demo/domain/model.py",
+            "idem-1",
+            "sha256:" + "1" * 64,
+        )
+        assert isinstance(first_id, int)
+        pending = store.get_tool_call_by_idempotency_key(RUN_ID, "idem-1")
+        assert pending is not None
+        assert pending["id"] == first_id
+        assert pending["stage"] == "builder"
+        assert pending["tool_name"] == "write_file"
+        assert pending["action_key"] == "write:src/demo/domain/model.py"
+        assert pending["status"] == "pending"
+        assert pending["input_digest"] == "sha256:" + "1" * 64
+        assert pending["result_json"] is None
+        assert pending["error_code"] is None
+        created_at = datetime.fromisoformat(str(pending["created_at"]).replace("Z", "+00:00"))
+        updated_at = datetime.fromisoformat(str(pending["updated_at"]).replace("Z", "+00:00"))
+        assert created_at == updated_at
+
+        with pytest.raises(sqlite3.IntegrityError):
+            store.start_tool_call(
+                RUN_ID,
+                "builder",
+                "write_file",
+                "write:src/demo/domain/model.py",
+                "idem-1",
+                "sha256:" + "2" * 64,
+            )
+
+        second_id = store.start_tool_call(
+            RUN_ID,
+            "builder",
+            "read_file",
+            "read:src/demo/domain/model.py",
+            "idem-2",
+            "sha256:" + "2" * 64,
+        )
+        third_id = store.start_tool_call(
+            RUN_ID,
+            "builder",
+            "list_files",
+            "list:src",
+            "idem-3",
+            "sha256:" + "3" * 64,
+        )
+        assert first_id < second_id < third_id
+        assert [call["id"] for call in store.list_tool_calls(RUN_ID)] == [
+            first_id,
+            second_id,
+            third_id,
+        ]
+
+        store.complete_tool_call(first_id, {"b": 1, "a": {"z": 2, "y": 1}})
+        completed = store.get_tool_call_by_idempotency_key(RUN_ID, "idem-1")
+        assert completed is not None
+        assert completed["status"] == "committed"
+        assert completed["result_json"] == canonical_json({"a": {"y": 1, "z": 2}, "b": 1})
+        assert completed["error_code"] is None
+        completed_updated = datetime.fromisoformat(
+            str(completed["updated_at"]).replace("Z", "+00:00")
+        )
+        assert completed_updated >= created_at
+
+        store.fail_tool_call(second_id, "path_rejected", {"reason": "outside", "path": "../x"})
+        failed = store.get_tool_call_by_idempotency_key(RUN_ID, "idem-2")
+        assert failed is not None
+        assert failed["status"] == "failed"
+        assert failed["error_code"] == "path_rejected"
+        assert failed["result_json"] == canonical_json({"path": "../x", "reason": "outside"})
+
+        store.fail_tool_call(third_id, "tool_error")
+        failed_without_result = store.get_tool_call_by_idempotency_key(RUN_ID, "idem-3")
+        assert failed_without_result is not None
+        assert failed_without_result["status"] == "failed"
+        assert failed_without_result["error_code"] == "tool_error"
+        assert failed_without_result["result_json"] is None
+
+        assert store.get_tool_call_by_idempotency_key("missing-run", "idem-1") is None
+
+        with pytest.raises(KeyError):
+            store.complete_tool_call(999, {"ok": True})
+        with pytest.raises(KeyError):
+            store.fail_tool_call(999, "tool_error")
+    finally:
+        store.close()
+
+
+def test_gate_evidence_record_and_list_raw_rows(tmp_path: Path) -> None:
+    store = _new_store(tmp_path)
+    try:
+        assert store.list_gate_evidence(RUN_ID) == []
+        first_id = store.record_gate_evidence(
+            RUN_ID,
+            gate_id="G3",
+            name="static_quality",
+            status="pass",
+            required=True,
+            started_at="2026-12-26T00:00:00Z",
+            finished_at="2026-12-26T00:00:05Z",
+            command="ruff check .",
+            exit_code=0,
+            facts={"b": 2, "a": 1},
+            artifacts=[{"path": "artifacts/verifier_repair/junit.xml", "sha256": SHA_A}],
+        )
+        second_id = store.record_gate_evidence(
+            RUN_ID,
+            gate_id="G4",
+            name="unit_tests",
+            status="fail",
+            required=False,
+            started_at="2026-12-26T00:00:06Z",
+            finished_at="2026-12-26T00:00:10Z",
+            command="pytest tests/unit",
+            exit_code=1,
+            facts={"passed": 2, "failed": 1},
+            artifacts=[],
+        )
+        assert isinstance(first_id, int)
+        assert first_id < second_id
+
+        rows = store.list_gate_evidence(RUN_ID)
+        assert [row["id"] for row in rows] == [first_id, second_id]
+        assert rows[0]["run_id"] == RUN_ID
+        assert rows[0]["gate_id"] == "G3"
+        assert rows[0]["name"] == "static_quality"
+        assert rows[0]["status"] == "pass"
+        assert rows[0]["required"] == 1
+        assert rows[0]["started_at"] == "2026-12-26T00:00:00Z"
+        assert rows[0]["finished_at"] == "2026-12-26T00:00:05Z"
+        assert rows[0]["command"] == "ruff check ."
+        assert rows[0]["exit_code"] == 0
+        assert rows[0]["facts_json"] == canonical_json({"a": 1, "b": 2})
+        assert json.loads(rows[0]["artifacts_json"]) == [
+            {"path": "artifacts/verifier_repair/junit.xml", "sha256": SHA_A}
+        ]
+        created_at = datetime.fromisoformat(str(rows[0]["created_at"]).replace("Z", "+00:00"))
+        assert created_at.year == 2026
+
+        assert rows[1]["gate_id"] == "G4"
+        assert rows[1]["required"] == 0
+        assert rows[1]["exit_code"] == 1
+        assert json.loads(rows[1]["facts_json"]) == {"failed": 1, "passed": 2}
+        assert json.loads(rows[1]["artifacts_json"]) == []
+        assert store.list_gate_evidence("missing-run") == []
     finally:
         store.close()

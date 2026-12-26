@@ -1,0 +1,19 @@
+{
+  "uid": {{ (package ~ "-overview") | tojson }},
+  "title": {{ service_name | tojson }},
+  "schemaVersion": 39,
+  "version": 1,
+  "tags": [{{ service_name | tojson }}, "factory"],
+  "refresh": "30s",
+  "panels": [{% for panel in dashboard_panels %}
+    {
+      "id": {{ panel.id }},
+      "type": {{ panel.type | tojson }},
+      "title": {{ panel.title | tojson }},
+      "gridPos": {"h": 8, "w": 12, "x": {{ panel.x }}, "y": {{ panel.y }}},
+      "targets": [
+        {"refId": "A", "expr": {{ panel.expr | tojson }}}
+      ]
+    }{% if not loop.last %},{% endif %}{% endfor %}
+  ]
+}

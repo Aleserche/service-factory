@@ -118,6 +118,42 @@ class HarnessMetrics:
             ("decision",),
             registry=self.registry,
         )
+        self.tool_calls_total = Counter(
+            f"{catalog.PREFIX}{catalog.TOOL_CALLS_TOTAL}",
+            catalog.METRIC_FAMILIES[f"{catalog.PREFIX}{catalog.TOOL_CALLS_TOTAL}"].description,
+            ("stage", "tool", "outcome"),
+            registry=self.registry,
+        )
+        self.tool_call_duration_seconds = Histogram(
+            f"{catalog.PREFIX}{catalog.TOOL_CALL_DURATION_SECONDS}",
+            catalog.METRIC_FAMILIES[
+                f"{catalog.PREFIX}{catalog.TOOL_CALL_DURATION_SECONDS}"
+            ].description,
+            ("stage", "tool"),
+            registry=self.registry,
+        )
+        self.duplicate_suppressions_total = Counter(
+            f"{catalog.PREFIX}{catalog.DUPLICATE_SUPPRESSIONS_TOTAL}",
+            catalog.METRIC_FAMILIES[
+                f"{catalog.PREFIX}{catalog.DUPLICATE_SUPPRESSIONS_TOTAL}"
+            ].description,
+            ("stage", "tool"),
+            registry=self.registry,
+        )
+        self.pending_reconciliations_total = Counter(
+            f"{catalog.PREFIX}{catalog.PENDING_RECONCILIATIONS_TOTAL}",
+            catalog.METRIC_FAMILIES[
+                f"{catalog.PREFIX}{catalog.PENDING_RECONCILIATIONS_TOTAL}"
+            ].description,
+            ("stage", "tool"),
+            registry=self.registry,
+        )
+        self.repair_attempts_total = Counter(
+            f"{catalog.PREFIX}{catalog.REPAIR_ATTEMPTS_TOTAL}",
+            catalog.METRIC_FAMILIES[f"{catalog.PREFIX}{catalog.REPAIR_ATTEMPTS_TOTAL}"].description,
+            ("stage",),
+            registry=self.registry,
+        )
         self.run_duration_seconds = Histogram(
             f"{catalog.PREFIX}{catalog.RUN_DURATION_SECONDS}",
             catalog.METRIC_FAMILIES[f"{catalog.PREFIX}{catalog.RUN_DURATION_SECONDS}"].description,
@@ -137,7 +173,7 @@ class HarnessMetrics:
         for decision in catalog.DECISIONS:
             self.human_gate_decisions_total.labels(decision=decision).inc(0)
 
-    def ensure_stage(self, stage: str, *, model_stage: bool = True) -> str:
+    def ensure_stage(self, stage: str, model_stage: bool = True) -> str:
         """Creates zero-valued samples for bounded stage families; returns label value."""
         stage_label = _normalize(stage, catalog.STAGE_LABEL_VALUES)
         self.checkpoints_total.labels(stage=stage_label).inc(0)
@@ -150,7 +186,36 @@ class HarnessMetrics:
             for kind in catalog.CONTEXT_KIND_LABEL_VALUES:
                 self.context_tokens.labels(stage=stage_label, kind=kind).set(0)
             self.context_compactions_total.labels(stage=stage_label).inc(0)
+            if stage in {"builder", "verifier_repair"}:
+                for tool in catalog.TOOL_LABEL_VALUES:
+                    for outcome in catalog.TOOL_OUTCOME_LABEL_VALUES:
+                        self.tool_calls_total.labels(
+                            stage=stage_label, tool=tool, outcome=outcome
+                        ).inc(0)
+                    _ = self.tool_call_duration_seconds.labels(stage=stage_label, tool=tool)
+                    self.duplicate_suppressions_total.labels(stage=stage_label, tool=tool).inc(0)
+                    self.pending_reconciliations_total.labels(stage=stage_label, tool=tool).inc(0)
+                if stage == "verifier_repair":
+                    self.repair_attempts_total.labels(stage=stage_label).inc(0)
         return stage_label
+
+    def ensure_model_families(self, stage: str, adapter: str) -> None:
+        """Creates zero-valued samples for model families for a stage/adapter."""
+        stage_label = _normalize(stage, catalog.STAGE_LABEL_VALUES)
+        adapter_label = _normalize(adapter, catalog.ADAPTER_LABEL_VALUES)
+        for outcome in catalog.MODEL_CALL_OUTCOME_LABEL_VALUES:
+            self.model_calls_total.labels(
+                stage=stage_label, adapter=adapter_label, outcome=outcome
+            ).inc(0)
+        _ = self.model_call_duration_seconds.labels(stage=stage_label, adapter=adapter_label)
+        for direction in catalog.TOKEN_DIRECTIONS:
+            self.model_tokens_total.labels(stage=stage_label, direction=direction).inc(0)
+        self.model_schema_retries_total.labels(stage=stage_label).inc(0)
+        for code in catalog.MODEL_ERROR_STATUS_LABEL_VALUES:
+            self.model_errors_total.labels(stage=stage_label, status=code).inc(0)
+        for kind in catalog.CONTEXT_KINDS:
+            self.context_tokens.labels(stage=stage_label, kind=kind).set(0)
+        self.context_compactions_total.labels(stage=stage_label).inc(0)
 
     def record_stage_started(self, stage: str, *, model_stage: bool = True) -> None:
         self.ensure_stage(stage, model_stage=model_stage)
@@ -224,6 +289,31 @@ class HarnessMetrics:
     def record_human_gate_decision(self, decision: str) -> None:
         decision_label = _normalize(decision, catalog.DECISION_LABEL_VALUES)
         self.human_gate_decisions_total.labels(decision=decision_label).inc()
+
+    def record_tool_call(self, stage: str, tool: str, outcome: str, duration_s: float) -> None:
+        stage_label = _normalize(stage, catalog.STAGE_LABEL_VALUES)
+        tool_label = _normalize(tool, catalog.TOOL_LABEL_VALUES)
+        outcome_label = _normalize(outcome, catalog.TOOL_OUTCOME_LABEL_VALUES)
+        self.tool_calls_total.labels(
+            stage=stage_label, tool=tool_label, outcome=outcome_label
+        ).inc()
+        self.tool_call_duration_seconds.labels(stage=stage_label, tool=tool_label).observe(
+            max(0.0, duration_s)
+        )
+
+    def record_duplicate_suppression(self, stage: str, tool: str) -> None:
+        stage_label = _normalize(stage, catalog.STAGE_LABEL_VALUES)
+        tool_label = _normalize(tool, catalog.TOOL_LABEL_VALUES)
+        self.duplicate_suppressions_total.labels(stage=stage_label, tool=tool_label).inc()
+
+    def record_pending_reconciliation(self, stage: str, tool: str) -> None:
+        stage_label = _normalize(stage, catalog.STAGE_LABEL_VALUES)
+        tool_label = _normalize(tool, catalog.TOOL_LABEL_VALUES)
+        self.pending_reconciliations_total.labels(stage=stage_label, tool=tool_label).inc()
+
+    def record_repair_attempt(self, stage: str) -> None:
+        stage_label = _normalize(stage, catalog.STAGE_LABEL_VALUES)
+        self.repair_attempts_total.labels(stage=stage_label).inc()
 
     def record_run(self, mode: str, outcome: str, duration_s: float) -> None:
         mode_label = _normalize(mode, catalog.MODE_LABEL_VALUES)

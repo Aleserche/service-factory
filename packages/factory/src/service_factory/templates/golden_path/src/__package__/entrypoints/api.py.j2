@@ -1,0 +1,22 @@
+"""Process entrypoint for the HTTP API."""
+
+import uvicorn
+
+from {{ package }}.bootstrap.app import create_app
+from {{ package }}.infrastructure.settings import Settings
+
+
+def main() -> None:
+    """Start the HTTP API with uvicorn."""
+    settings = Settings()
+    app = create_app(settings=settings)
+    uvicorn.run(
+        app,
+        host=settings.api_host,
+        port=settings.api_port,
+        access_log=False,
+    )
+
+
+if __name__ == "__main__":
+    main()

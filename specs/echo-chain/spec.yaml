@@ -1,0 +1,30 @@
+api_version: service-factory/v1
+service:
+  name: echo-chain
+purpose: "Accepts text over HTTP, publishes one request event to Kafka, and a consumer publishes a completion event with the computed text length."
+requires: [http_api, kafka_producer, kafka_consumer, prometheus_metrics]
+contracts:
+  api: contracts/openapi.yaml
+  events: contracts/events.yaml
+dod:
+  - id: echo-accepted
+    type: http_smoke
+    method: POST
+    path: /echo
+    request_body:
+      text: "hello echo"
+    expect_status: 202
+    expect_json_fields:
+      status: accepted
+    capture:
+      echo_id: "$.echo_id"
+  - id: echo-completed
+    type: kafka_event
+    after: echo-accepted
+    event: echo.completed
+    key: "${echo_id}"
+    match:
+      data.echo_id: "${echo_id}"
+      data.text: "hello echo"
+      data.length: 10
+    timeout_s: 30

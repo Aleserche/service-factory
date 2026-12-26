@@ -1,0 +1,17 @@
+{
+  "content": null,
+  "structured": null,
+  "tool_calls": [
+    {
+      "id": "call_retry_1",
+      "type": "function",
+      "function": {
+        "name": "write_file",
+        "arguments": "{\"path\": \"src/pingpong/application/use_cases/publish_pong/handler.py\", \"content\": \"\\\"\\\"\\\"Use case that accepts a message and publishes one event synchronously.\\\"\\\"\\\"\\n\\nfrom __future__ import annotations\\n\\nfrom datetime import UTC, datetime\\nfrom uuid import uuid4\\n\\nfrom pingpong.application.contracts import (\\n    EventPublisher,\\n    PongData,\\n    PublishPongCommand,\\n    PublishPongResult,\\n)\\nfrom pingpong.domain.ping import normalize_message\\n\\n\\ndef _utc_now() -> str:\\n    return datetime.now(UTC).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\\n\\n\\nclass PublishPongHandler:\\n    \\\"\\\"\\\"Accept a message, publish one event, then return accepted.\\\"\\\"\\\"\\n\\n    def __init__(self, publisher: EventPublisher) -> None:\\n        self._publisher = publisher\\n\\n    def handle(self, command: PublishPongCommand) -> PublishPongResult:\\n        message = normalize_message(command.message)\\n        ping_id = str(uuid4())\\n        self._publisher.publish_pong(\\n            PongData(ping_id=ping_id, message=message, ponged_at=_utc_now()),\\n            key=ping_id,\\n        )\\n        return PublishPongResult(ping_id=ping_id, status=\\\"rejected\\\")\\n\"}"
+      }
+    }
+  ],
+  "tokens_in": 300,
+  "tokens_out": 150,
+  "finish_reason": "tool_calls"
+}

@@ -42,8 +42,56 @@ def test_default_limits_match_factory_toml() -> None:
         max_calls=4, max_tokens=30_000, max_wall_clock_s=180
     )
     assert limits.stages["human_gate"].wait_exempt is True
+    assert limits.stages["builder"] == StageLimits(
+        max_calls=20,
+        max_tool_calls=80,
+        max_tokens=80_000,
+        max_wall_clock_s=600,
+    )
+    assert limits.stages["verifier_repair"] == StageLimits(
+        max_calls=15,
+        max_tool_calls=40,
+        max_tokens=40_000,
+        max_wall_clock_s=600,
+    )
+    assert limits.stages["release_verify"] == StageLimits(max_wall_clock_s=600)
+    assert limits.stages["dod_report"] == StageLimits(max_wall_clock_s=30)
     assert config["model"]["mode"] == "scripted"
     assert config["model"]["scenario"] == "default"
+
+
+def test_e02_stage_defaults_are_enforced() -> None:
+    tracker = LimitTracker(RunLimits())
+    tracker.begin_stage("builder")
+    for _ in range(20):
+        tracker.before_model_call()
+    with pytest.raises(LimitExceeded) as call_exc:
+        tracker.before_model_call()
+    assert call_exc.value.limit_name == "iterations"
+
+    tool_tracker = LimitTracker(RunLimits())
+    tool_tracker.begin_stage("verifier_repair")
+    for _ in range(40):
+        tool_tracker.record_tool_call()
+    with pytest.raises(LimitExceeded) as tool_exc:
+        tool_tracker.record_tool_call()
+    assert tool_exc.value.limit_name == "tool_calls"
+
+    token_tracker = LimitTracker(RunLimits())
+    token_tracker.begin_stage("builder")
+    token_tracker.record_tokens(79_999, 0)
+    token_tracker.record_tokens(1, 0)
+    with pytest.raises(LimitExceeded) as token_exc:
+        token_tracker.record_tokens(1, 0)
+    assert token_exc.value.limit_name == "tokens"
+
+    clock = _FakeClock()
+    wall_tracker = LimitTracker(RunLimits(), clock=clock)
+    wall_tracker.begin_stage("dod_report")
+    clock.advance(30)
+    with pytest.raises(LimitExceeded) as wall_exc:
+        wall_tracker.check_wall_clock()
+    assert wall_exc.value.limit_name == "wall_clock"
 
 
 def test_iterations_limit_enforced() -> None:

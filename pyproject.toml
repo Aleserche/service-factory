@@ -9,10 +9,17 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "confluent-kafka>=2.16.2,<3",
+    "fastapi>=0.168.5,<0.169",
     "import-linter>=2.18,<3",
+    "jsonschema>=4.26,<5",
+    "pydantic-settings>=2.16.4,<3",
     "pytest>=9.2.0,<10",
     "ruff>=0.17.8,<1",
+    "structlog>=26.1.0,<27",
+    "testcontainers>=4.16,<5",
     "ty==1.5.0",
+    "uvicorn>=0.58.0,<1",
 ]
 
 [tool.uv.workspace]

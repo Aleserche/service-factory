@@ -10,6 +10,8 @@ from factory_harness.digests import canonical_sha256
 from pydantic import ValidationError
 from service_factory.golden_path.manifest import (
     GoldenPathManifest,
+    build_template_manifest,
+    check_template_manifest_matches_pack,
     load_template_manifest,
     template_manifest_digest,
 )
@@ -20,7 +22,7 @@ MANIFEST_PATH = (
 )
 SCHEMA_PATH = REPO_ROOT / "contracts/golden-path-manifest.schema.json"
 
-MANIFEST_DIGEST = "sha256:999908fe599d0c94e308bd0e5066590f7db7364c060c19b04e9a962e4ec3f9f6"
+MANIFEST_DIGEST = "sha256:f7a4753637917fca4d3f688d334ce3907cc499660208536c8222d00b119f7806"
 SPEC_LIKE_DIGEST = "sha256:d5d0341546fc21a0ae35fbf6f5625c192051a71704cda0b9c7b4c9465f5b7aa0"
 PLAN_LIKE_DIGEST = "sha256:1a89beb26f6283bcbf14d3cf2d2f2f7426430a3c71d9216ac35b6cd5f9494a06"
 DOD_LIKE_DIGEST = "sha256:98c4cd621b29e60629cfb5f1db985a213fdb9bb901da4ffa026fc1bab3348ea1"
@@ -95,28 +97,30 @@ def test_template_manifest_matches_contract_schema() -> None:
     manifest_data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     _validate_schema(manifest_data, schema)
-    assert manifest_data == {
-        "schema_version": "1",
-        "template_version": "0.0.0",
-        "golden_path_profile": {
-            "api_version": "service-factory/v1",
-            "capabilities": [
-                "http_api",
-                "kafka_producer",
-                "kafka_consumer",
-                "prometheus_metrics",
-            ],
-            "api_methods": ["get", "post"],
-        },
-        "path_rules": {
-            "protected": ["application/contracts.py"],
-            "writable": ["domain/**", "application/use_cases/**", "tests/unit/**"],
-        },
-        "template_files": [],
+    assert manifest_data["schema_version"] == "1"
+    assert manifest_data["template_version"] == "0.1.0"
+    assert manifest_data["golden_path_profile"] == {
+        "api_version": "service-factory/v1",
+        "capabilities": [
+            "http_api",
+            "kafka_producer",
+            "kafka_consumer",
+            "prometheus_metrics",
+        ],
+        "api_methods": ["get", "post"],
     }
+    assert manifest_data["path_rules"] == {
+        "protected": ["application/contracts.py"],
+        "writable": ["domain/**", "application/use_cases/**", "tests/unit/**"],
+    }
+    assert manifest_data["template_files"]
+    assert manifest_data["template_files"] == sorted(
+        manifest_data["template_files"], key=lambda entry: entry["path"]
+    )
     manifest = load_template_manifest()
     assert isinstance(manifest, GoldenPathManifest)
     assert manifest.model_dump(mode="json") == manifest_data
+    assert check_template_manifest_matches_pack(manifest=manifest) == []
 
 
 def test_template_manifest_digest_known_value() -> None:
@@ -133,6 +137,17 @@ def test_template_manifest_rejects_unknown_field(tmp_path: Path) -> None:
     path.write_text(json.dumps(invalid), encoding="utf-8")
     with pytest.raises(ValidationError):
         load_template_manifest(path)
+
+
+def test_template_manifest_detects_template_pack_drift(tmp_path: Path) -> None:
+    templates = tmp_path / "templates"
+    templates.mkdir()
+    (templates / "one.txt").write_text("one\n", encoding="utf-8")
+    manifest = build_template_manifest(templates_dir=templates)
+    assert check_template_manifest_matches_pack(manifest=manifest, templates_dir=templates) == []
+    (templates / "one.txt").write_text("changed\n", encoding="utf-8")
+    problems = check_template_manifest_matches_pack(manifest=manifest, templates_dir=templates)
+    assert any("digest drift" in problem for problem in problems)
 
 
 def test_known_digest_fixtures() -> None:

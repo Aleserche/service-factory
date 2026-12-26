@@ -1,0 +1,45 @@
+{
+  "structured": {
+    "plan": {
+      "schema_version": "1",
+      "service_name": "pingpong",
+      "spec_digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8",
+      "operations": [
+        {
+          "method": "POST",
+          "path": "/ping",
+          "operation_id": "ping",
+          "use_case": "publish_pong"
+        }
+      ],
+      "events": [
+        {
+          "name": "pong",
+          "role": "produced",
+          "topic": "pingpong.pongs.v1",
+          "handler": "publish_pong"
+        }
+      ]
+    },
+    "dod_preview": {
+      "schema_version": "1",
+      "spec_digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8",
+      "checks": [
+        {
+          "id": "ping-accepted",
+          "type": "http_smoke",
+          "description": "POST /ping accepts a ping and returns 202 accepted"
+        },
+        {
+          "id": "pong-emitted",
+          "type": "kafka_event",
+          "description": "A pong event is observed on pingpong.pongs.v1 after ping-accepted"
+        }
+      ]
+    }
+  },
+  "tokens_in": 120,
+  "tokens_out": 80,
+  "finish_reason": "stop",
+  "tool_calls": []
+}

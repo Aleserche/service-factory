@@ -1,0 +1,738 @@
+"""Approval-gated resume from ``approved_pending_builder`` through build and verify."""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Any, TextIO
+
+from factory_harness.limits import LimitExceeded, LimitTracker
+from factory_harness.metrics.export import merge_metrics_files
+from factory_harness.metrics.registry import HarnessMetrics
+from factory_harness.model import ModelAdapterError, ModelOutputInvalid, ModelUnavailableError
+from factory_harness.redaction import Redactor
+from factory_harness.runner import BaselineRunner
+from factory_harness.state.artifacts import ArtifactStore
+from factory_harness.state.store import RunStore, UnsupportedSchemaVersion
+from factory_harness.tools import (
+    ProtectedFileViolation,
+    load_workspace_policy,
+    verify_protected_files,
+)
+from factory_harness.trace import record_trace_event, write_trace_jsonl
+from factory_harness.version import FACTORY_VERSION
+
+from service_factory.approvals import (
+    ApprovalDigestMismatchError,
+    verify_recorded_approval,
+)
+from service_factory.config import FactoryConfig, make_model_adapter
+from service_factory.golden_path.manifest import GoldenPathManifest, load_template_manifest
+from service_factory.pipeline.artifacts import (
+    ARTIFACT_APPROVAL_RECORD,
+    ARTIFACT_BUILD_MANIFEST,
+    ARTIFACT_DOD_PREVIEW,
+    ARTIFACT_NORMALIZED_SPEC,
+    ARTIFACT_PLAN,
+    ARTIFACT_VERIFICATION_REPORT,
+)
+from service_factory.pipeline.build import (
+    run_builder_stage,
+    run_verifier_repair_stage,
+)
+from service_factory.pipeline.configs import load_stage_configs
+from service_factory.pipeline.transitions import (
+    transition_after_builder,
+    transition_after_verifier,
+)
+from service_factory.planner.models import Plan
+from service_factory.render import render_workspace
+from service_factory.spec.models import NormalizedSpec
+
+
+class ResumeStateError(RuntimeError):
+    """Raised when a run cannot be resumed from its committed state."""
+
+    error_code = "resume_state_invalid"
+
+
+def _read_metrics_context(run_dir: Path) -> tuple[list[dict[str, Any]], float]:
+    path = run_dir / "metrics.json"
+    if not path.is_file():
+        return [], 0.0
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, UnicodeDecodeError, json.JSONDecodeError:
+        return [], 0.0
+    if not isinstance(document, dict):
+        return [], 0.0
+    raw_gates = document.get("gate_results")
+    gates = (
+        [item for item in raw_gates if isinstance(item, dict)]
+        if isinstance(raw_gates, list)
+        else []
+    )
+    raw_wall = document.get("wall_clock_s")
+    wall = float(raw_wall) if isinstance(raw_wall, (int, float)) else 0.0
+    return gates, max(0.0, wall)
+
+
+def _artifact_row(
+    store: RunStore,
+    run_id: str,
+    stage: str,
+    artifact_type: str,
+) -> dict[str, Any] | None:
+    for row in store.list_artifacts(run_id):
+        if row.get("stage") == stage and row.get("artifact_type") == artifact_type:
+            return row
+    return None
+
+
+def _load_payload(
+    store: RunStore,
+    run_dir: Path,
+    run_id: str,
+    stage: str,
+    artifact_type: str,
+    *,
+    missing_is_mismatch: bool,
+) -> dict[str, Any]:
+    row = _artifact_row(store, run_id, stage, artifact_type)
+    if row is None:
+        if missing_is_mismatch:
+            raise ApprovalDigestMismatchError(f"missing committed {stage}/{artifact_type} artifact")
+        raise ResumeStateError(f"missing committed {stage}/{artifact_type} artifact")
+    artifact_path = Path(str(row["path"]))
+    if not artifact_path.is_absolute():
+        artifact_path = run_dir / artifact_path
+    try:
+        raw = artifact_path.read_bytes()
+    except OSError as exc:
+        if missing_is_mismatch:
+            raise ApprovalDigestMismatchError(
+                f"missing committed {stage}/{artifact_type} artifact file"
+            ) from exc
+        raise ResumeStateError(f"missing committed {stage}/{artifact_type} artifact file") from exc
+    from factory_harness.digests import sha256_bytes
+
+    if sha256_bytes(raw) != row["sha256"]:
+        raise ApprovalDigestMismatchError(f"artifact digest mismatch for {stage}/{artifact_type}")
+    try:
+        document = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ApprovalDigestMismatchError(
+            f"artifact {stage}/{artifact_type} is not valid JSON"
+        ) from exc
+    if not isinstance(document, dict) or not isinstance(document.get("payload"), dict):
+        raise ApprovalDigestMismatchError(f"artifact {stage}/{artifact_type} has no object payload")
+    return document["payload"]
+
+
+def _validate_approval_artifact(
+    store: RunStore,
+    run_dir: Path,
+    run_id: str,
+) -> None:
+    payload = _load_payload(
+        store,
+        run_dir,
+        run_id,
+        "human_gate",
+        ARTIFACT_APPROVAL_RECORD,
+        missing_is_mismatch=True,
+    )
+    latest = store.latest_approval(run_id)
+    if latest is None or latest.get("decision") != "yes":
+        raise ApprovalDigestMismatchError("no approved approval record for run")
+    checks = (
+        "decision",
+        "spec_digest",
+        "plan_digest",
+        "dod_digest",
+        "template_manifest_digest",
+        "factory_version",
+        "approver",
+        "decided_at",
+    )
+    mismatched = [field for field in checks if payload.get(field) != latest.get(field)]
+    if payload.get("run_id") != run_id:
+        mismatched.append("run_id")
+    if mismatched:
+        raise ApprovalDigestMismatchError(
+            "approval artifact mismatch for fields: " + ", ".join(mismatched)
+        )
+
+
+def validate_resume_inputs(
+    store: RunStore,
+    run_dir: Path,
+    run_id: str,
+    *,
+    manifest: GoldenPathManifest,
+    configured_mode: str,
+) -> tuple[NormalizedSpec, Plan]:
+    """Validates run state, required artifacts and approval without mutating state."""
+
+    run_row = store.get_run(run_id)
+    if (
+        run_row.get("status") != "approved_pending_builder"
+        or run_row.get("next_stage") != "builder"
+    ):
+        raise ResumeStateError(
+            "run must be approved_pending_builder with next_stage=builder, "
+            f"got status={run_row.get('status')!r} next_stage={run_row.get('next_stage')!r}"
+        )
+    if str(run_row.get("mode")) != configured_mode:
+        raise ResumeStateError(
+            f"configured model mode {configured_mode!r} does not match run mode "
+            f"{run_row.get('mode')!r}"
+        )
+    spec_payload = _load_payload(
+        store,
+        run_dir,
+        run_id,
+        "spec_gate",
+        ARTIFACT_NORMALIZED_SPEC,
+        missing_is_mismatch=False,
+    )
+    plan_payload = _load_payload(
+        store,
+        run_dir,
+        run_id,
+        "planner",
+        ARTIFACT_PLAN,
+        missing_is_mismatch=False,
+    )
+    _load_payload(
+        store,
+        run_dir,
+        run_id,
+        "planner",
+        ARTIFACT_DOD_PREVIEW,
+        missing_is_mismatch=False,
+    )
+    _validate_approval_artifact(store, run_dir, run_id)
+    verify_recorded_approval(store, run_dir, run_id, manifest=manifest)
+    try:
+        spec = NormalizedSpec.model_validate(spec_payload)
+        plan = Plan.model_validate(plan_payload)
+    except Exception as exc:
+        raise ResumeStateError(f"committed spec or plan artifact is invalid: {exc}") from exc
+    return spec, plan
+
+
+def _configured_redactor(config: FactoryConfig) -> Redactor:
+    return Redactor(secret_values=[config.api_key] if config.api_key else [])
+
+
+def _safe_run_id(run_id: str) -> bool:
+    if not isinstance(run_id, str) or not run_id or run_id != run_id.strip():
+        return False
+    if run_id in {".", ".."}:
+        return False
+    if any(character in run_id for character in ("/", "\\", "\x00")):
+        return False
+    return True
+
+
+def resume_run(
+    run_id: str,
+    *,
+    config: FactoryConfig,
+    out: TextIO | None = None,
+    err: TextIO | None = None,
+) -> int:
+    """Runs ``factory run --resume <run-id>`` from verified approval through verifier."""
+
+    out_stream = out if out is not None else sys.stdout
+    err_stream = err if err is not None else sys.stderr
+    redactor = _configured_redactor(config)
+    if not _safe_run_id(run_id):
+        print(redactor.redact_text("error: invalid run id"), file=err_stream)
+        return 2
+    run_dir = Path(config.runs_dir) / run_id
+    if not run_dir.is_dir() or not (run_dir / "state.sqlite3").is_file():
+        print(redactor.redact_text(f"error: run not found: {run_id}"), file=err_stream)
+        return 2
+
+    store: RunStore | None = None
+    try:
+        try:
+            store = RunStore(run_dir / "state.sqlite3")
+            store.get_run(run_id)
+        except UnsupportedSchemaVersion as exc:
+            print(redactor.redact_text(f"error: {exc}"), file=err_stream)
+            return 1
+        except KeyError:
+            print(redactor.redact_text(f"error: run not found: {run_id}"), file=err_stream)
+            return 2
+        except Exception as exc:
+            print(redactor.redact_text(f"error: {exc}"), file=err_stream)
+            return 1
+
+        try:
+            manifest = load_template_manifest()
+            spec, plan = validate_resume_inputs(
+                store,
+                run_dir,
+                run_id,
+                manifest=manifest,
+                configured_mode=config.model_mode,
+            )
+        except ApprovalDigestMismatchError as exc:
+            print(
+                redactor.redact_text(f"error: approval_digest_mismatch: {exc}"),
+                file=err_stream,
+            )
+            return 1
+        except ResumeStateError as exc:
+            print(
+                redactor.redact_text(f"error: resume_state_invalid: {exc}"),
+                file=err_stream,
+            )
+            return 1
+        except Exception as exc:
+            print(redactor.redact_text(f"error: {exc}"), file=err_stream)
+            return 1
+
+        try:
+            adapter, adapter_name = make_model_adapter(config)
+            stage_configs = load_stage_configs(config.limits)
+        except Exception as exc:
+            print(redactor.redact_text(f"error: {exc}"), file=err_stream)
+            return 2
+
+        metrics = HarnessMetrics()
+        limits = LimitTracker(config.limits)
+        artifacts = ArtifactStore(run_dir, run_id, redactor)
+        runner = BaselineRunner(
+            store=store,
+            run_dir=run_dir,
+            artifacts=artifacts,
+            metrics=metrics,
+            limits=limits,
+            redactor=redactor,
+            run_id=run_id,
+        )
+        existing_gate_results, base_wall = _read_metrics_context(run_dir)
+        finalization_errors: list[str] = []
+        current_stage = "builder"
+        stage_started = False
+        stage_started_at = 0.0
+        stage_outcome: str | None = None
+        run_status = "failed"
+        next_stage_value: str | None = None
+        exit_code = 1
+        error_message: str | None = None
+        record_run_outcome: str | None = None
+        gate_results: list[dict[str, Any]] = list(existing_gate_results)
+        builder_cfg = stage_configs["builder"]
+        verifier_cfg = stage_configs["verifier_repair"]
+
+        def finish_current_stage(outcome_value: str) -> None:
+            nonlocal stage_started, stage_outcome
+            if stage_started:
+                runner.finish_stage(
+                    current_stage,
+                    outcome_value,
+                    time.monotonic() - stage_started_at,
+                )
+                stage_started = False
+                stage_outcome = outcome_value
+
+        try:
+            render_result = render_workspace(
+                spec=spec,
+                plan=plan,
+                manifest=manifest,
+                run_dir=run_dir,
+                redactor=redactor,
+            )
+            workspace = render_result.workspace_root
+            policy = load_workspace_policy(workspace)
+
+            stage_started_at = time.monotonic()
+            runner.start_stage(builder_cfg, model_stage=True)
+            stage_started = True
+            build_manifest, _builder_loop = run_builder_stage(
+                spec=spec,
+                plan=plan,
+                workspace=workspace,
+                policy=policy,
+                stage_config=builder_cfg,
+                store=store,
+                run_id=run_id,
+                adapter=adapter,
+                adapter_name=adapter_name,
+                scenario=config.scenario,
+                model_alias=config.model_alias,
+                limits=limits,
+                metrics=metrics,
+                redactor=redactor,
+            )
+            runner.commit_artifacts(
+                current_stage,
+                [(ARTIFACT_BUILD_MANIFEST, build_manifest.model_dump(mode="json"))],
+                counters=limits.counters(current_stage),
+                model_call_index=runner.latest_model_call_index(current_stage),
+            )
+            record_trace_event(
+                store,
+                run_id,
+                {"stage": current_stage, "attempt": 1, "event": "gate_result", "status": "pass"},
+                redactor=redactor,
+            )
+            gate_results.append({"stage": current_stage, "status": "pass"})
+            finish_current_stage("pass")
+
+            builder_transition = transition_after_builder()
+            store.update_run(
+                run_id,
+                status=builder_transition.status,
+                next_stage=builder_transition.next_stage,
+                error_code=None,
+            )
+            record_trace_event(
+                store,
+                run_id,
+                {
+                    "stage": current_stage,
+                    "attempt": 1,
+                    "event": "transition",
+                    "status": builder_transition.status,
+                },
+                redactor=redactor,
+            )
+            next_stage_value = builder_transition.next_stage
+
+            current_stage = "verifier_repair"
+            stage_started_at = time.monotonic()
+            stage_outcome = None
+            runner.start_stage(verifier_cfg, model_stage=True)
+            stage_started = True
+            metrics.ensure_model_families(current_stage, adapter_name)
+            report = run_verifier_repair_stage(
+                spec=spec,
+                workspace=workspace,
+                policy=policy,
+                stage_config=verifier_cfg,
+                store=store,
+                run_id=run_id,
+                run_dir=run_dir,
+                adapter=adapter,
+                adapter_name=adapter_name,
+                scenario=config.scenario,
+                model_alias=config.model_alias,
+                limits=limits,
+                metrics=metrics,
+                redactor=redactor,
+            )
+            verify_protected_files(workspace, policy)
+            runner.commit_artifacts(
+                current_stage,
+                [(ARTIFACT_VERIFICATION_REPORT, report.model_dump(mode="json"))],
+                counters=limits.counters(current_stage),
+                model_call_index=runner.latest_model_call_index(current_stage),
+            )
+            if report.status == "pass":
+                record_trace_event(
+                    store,
+                    run_id,
+                    {
+                        "stage": current_stage,
+                        "attempt": 1,
+                        "event": "gate_result",
+                        "status": "pass",
+                    },
+                    redactor=redactor,
+                )
+                gate_results.append({"stage": current_stage, "status": "pass"})
+                finish_current_stage("pass")
+                verifier_transition = transition_after_verifier(passed=True)
+                store.update_run(
+                    run_id,
+                    status=verifier_transition.status,
+                    next_stage=verifier_transition.next_stage,
+                    error_code=None,
+                )
+                record_trace_event(
+                    store,
+                    run_id,
+                    {
+                        "stage": current_stage,
+                        "attempt": 1,
+                        "event": "transition",
+                        "status": verifier_transition.status,
+                    },
+                    redactor=redactor,
+                )
+                run_status = verifier_transition.status
+                next_stage_value = verifier_transition.next_stage
+                exit_code = 0
+            else:
+                record_trace_event(
+                    store,
+                    run_id,
+                    {
+                        "stage": current_stage,
+                        "attempt": 1,
+                        "event": "gate_result",
+                        "status": "fail",
+                        "error_code": "gate_failed",
+                    },
+                    redactor=redactor,
+                )
+                gate_results.append({"stage": current_stage, "status": "fail"})
+                finish_current_stage("fail")
+                verifier_transition = transition_after_verifier(passed=False)
+                store.update_run(
+                    run_id,
+                    status=verifier_transition.status,
+                    next_stage=verifier_transition.next_stage,
+                    error_code="gate_failed",
+                )
+                record_trace_event(
+                    store,
+                    run_id,
+                    {
+                        "stage": current_stage,
+                        "attempt": 1,
+                        "event": "transition",
+                        "status": verifier_transition.status,
+                        "error_code": "gate_failed",
+                    },
+                    redactor=redactor,
+                )
+                run_status = verifier_transition.status
+                next_stage_value = verifier_transition.next_stage
+                exit_code = 1
+                record_run_outcome = "failed"
+                error_message = "gate_failed: verifier gates remained failing after repair attempts"
+        except LimitExceeded as exc:
+            metrics.record_limit_hit(exc.limit_name)
+            record_trace_event(
+                store,
+                run_id,
+                {
+                    "stage": current_stage,
+                    "attempt": 1,
+                    "event": "limit",
+                    "status": "limit_exceeded",
+                    "error_code": "limit_exceeded",
+                },
+                redactor=redactor,
+            )
+            store.update_run(
+                run_id,
+                status="limit_exceeded",
+                next_stage=None,
+                error_code="limit_exceeded",
+            )
+            stage_outcome = "limit_exceeded" if stage_started else None
+            run_status = "limit_exceeded"
+            next_stage_value = None
+            exit_code = 1
+            record_run_outcome = "limit_exceeded"
+            gate_results.append({"stage": current_stage, "status": "limit_exceeded"})
+            error_message = f"limit_exceeded: {exc.limit_name}"
+        except ProtectedFileViolation as exc:
+            record_trace_event(
+                store,
+                run_id,
+                {
+                    "stage": current_stage,
+                    "attempt": 1,
+                    "event": "gate_result",
+                    "status": "error",
+                    "error_code": "protected_file_violation",
+                },
+                redactor=redactor,
+            )
+            store.update_run(
+                run_id,
+                status="failed",
+                next_stage=None,
+                error_code="protected_file_violation",
+            )
+            stage_outcome = "fail" if stage_started else None
+            run_status = "failed"
+            next_stage_value = None
+            exit_code = 1
+            record_run_outcome = "failed"
+            gate_results.append({"stage": current_stage, "status": "protected_file_violation"})
+            error_message = f"protected_file_violation: {exc}"
+        except ModelOutputInvalid as exc:
+            error_code = exc.error_code or "model_output_invalid"
+            record_trace_event(
+                store,
+                run_id,
+                {
+                    "stage": current_stage,
+                    "attempt": 1,
+                    "event": "gate_result",
+                    "status": "fail",
+                    "error_code": error_code,
+                },
+                redactor=redactor,
+            )
+            store.update_run(
+                run_id,
+                status="failed",
+                next_stage=None,
+                error_code=error_code,
+            )
+            stage_outcome = "fail" if stage_started else None
+            run_status = "failed"
+            next_stage_value = None
+            exit_code = 1
+            record_run_outcome = "failed"
+            gate_results.append({"stage": current_stage, "status": error_code})
+            error_message = str(exc)
+        except ModelUnavailableError as exc:
+            record_trace_event(
+                store,
+                run_id,
+                {
+                    "stage": current_stage,
+                    "attempt": 1,
+                    "event": "gate_result",
+                    "status": "error",
+                    "error_code": "model_unavailable",
+                },
+                redactor=redactor,
+            )
+            store.update_run(
+                run_id,
+                status="failed",
+                next_stage=None,
+                error_code="model_unavailable",
+            )
+            stage_outcome = "error" if stage_started else None
+            run_status = "failed"
+            next_stage_value = None
+            exit_code = 1
+            record_run_outcome = "failed"
+            gate_results.append({"stage": current_stage, "status": "model_unavailable"})
+            error_message = f"model unavailable: {exc}"
+        except ModelAdapterError as exc:
+            record_trace_event(
+                store,
+                run_id,
+                {
+                    "stage": current_stage,
+                    "attempt": 1,
+                    "event": "gate_result",
+                    "status": "error",
+                    "error_code": "adapter_error",
+                },
+                redactor=redactor,
+            )
+            store.update_run(
+                run_id,
+                status="failed",
+                next_stage=None,
+                error_code="adapter_error",
+            )
+            stage_outcome = "error" if stage_started else None
+            run_status = "failed"
+            next_stage_value = None
+            exit_code = 1
+            record_run_outcome = "failed"
+            gate_results.append({"stage": current_stage, "status": "adapter_error"})
+            error_message = f"model adapter error: {exc}"
+        except Exception as exc:
+            try:
+                store.update_run(
+                    run_id,
+                    status="failed",
+                    next_stage=None,
+                    error_code="internal_error",
+                )
+            except Exception:
+                pass
+            try:
+                record_trace_event(
+                    store,
+                    run_id,
+                    {
+                        "stage": current_stage,
+                        "attempt": 1,
+                        "event": "gate_result",
+                        "status": "error",
+                        "error_code": "internal_error",
+                    },
+                    redactor=redactor,
+                )
+            except Exception:
+                pass
+            stage_outcome = "error" if stage_started else None
+            run_status = "failed"
+            next_stage_value = None
+            exit_code = 1
+            record_run_outcome = "failed"
+            gate_results.append({"stage": current_stage, "status": "error"})
+            error_message = f"internal error: {exc}"
+        finally:
+            if stage_started and stage_outcome is not None:
+                try:
+                    finish_current_stage(stage_outcome)
+                except Exception as exc:
+                    finalization_errors.append(f"finish_stage failed: {exc}")
+            total_wall = base_wall + limits.active_wall_clock()
+            if record_run_outcome is not None:
+                try:
+                    metrics.record_run(config.model_mode, record_run_outcome, total_wall)
+                except Exception as exc:
+                    finalization_errors.append(f"record_run failed: {exc}")
+            try:
+                write_trace_jsonl(run_dir, store, run_id, redactor=redactor)
+            except Exception as exc:
+                finalization_errors.append(f"write_trace_jsonl failed: {exc}")
+            try:
+                merge_metrics_files(
+                    run_dir,
+                    new_metrics=metrics,
+                    status=run_status,
+                    wall_clock_s=total_wall,
+                    gate_results=gate_results,
+                    redactor=redactor,
+                    run_id=run_id,
+                    mode=config.model_mode,
+                    factory_version=FACTORY_VERSION,
+                    clear_run_outcomes=(run_status == "running"),
+                )
+            except Exception as exc:
+                finalization_errors.append(f"merge_metrics_files failed: {exc}")
+
+        if finalization_errors:
+            exit_code = 1
+            message = "; ".join(finalization_errors)
+            if error_message is None:
+                error_message = f"run finalization failed: {message}"
+            else:
+                error_message = f"{error_message}; run finalization failed: {message}"
+
+        summary = [f"run_id: {run_id}", f"status: {run_status}"]
+        if next_stage_value is not None:
+            summary.append(f"next_stage: {next_stage_value}")
+        if exit_code == 0 and run_status == "running":
+            summary.append(f"workspace: workspace/{spec.service_name}")
+            summary.append(f"build_manifest: artifacts/builder/{ARTIFACT_BUILD_MANIFEST}.json")
+            summary.append(
+                f"verification_report: artifacts/verifier_repair/"
+                f"{ARTIFACT_VERIFICATION_REPORT}.json"
+            )
+        for line in summary:
+            print(redactor.redact_text(line), file=out_stream)
+        if error_message is not None:
+            print(redactor.redact_text(f"error: {error_message}"), file=err_stream)
+        return exit_code
+    finally:
+        if store is not None:
+            store.close()
+
+
+__all__ = ["ResumeStateError", "resume_run", "validate_resume_inputs"]

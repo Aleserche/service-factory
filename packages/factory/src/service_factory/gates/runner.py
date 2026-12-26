@@ -1,0 +1,470 @@
+"""Deterministic verifier gates G3-G5 with subprocess evidence and JUnit counts."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from factory_harness.digests import sha256_bytes
+from factory_harness.limits import LimitExceeded, LimitTracker
+from factory_harness.redaction import Redactor
+from factory_harness.state.envelope import utc_now
+from factory_harness.state.store import RunStore
+from factory_harness.tools.policy import FileDigest
+
+from service_factory.gates.evidence import GateEvidence
+
+_CITED_FILE_RE = re.compile(r"(?:src|tests)/[A-Za-z0-9_./-]+\.py")
+_OUTPUT_EXCERPT_CHARS = 4000
+
+
+@dataclass(frozen=True)
+class CommandResult:
+    argv: tuple[str, ...]
+    display: str
+    exit_code: int
+    output: str
+    timed_out: bool
+
+
+_ALLOWED_GATE_ENV_KEYS: tuple[str, ...] = (
+    "PATH",
+    "HOME",
+    "TMPDIR",
+    "TMP",
+    "TEMP",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "USER",
+    "LOGNAME",
+    "DOCKER_HOST",
+    "DOCKER_TLS_VERIFY",
+    "DOCKER_CERT_PATH",
+    "KAFKA_BOOTSTRAP_SERVERS",
+)
+
+
+def _environment(workspace: Path) -> dict[str, str]:
+    """Builds a minimal gate subprocess environment without factory secrets."""
+
+    env = {key: os.environ[key] for key in _ALLOWED_GATE_ENV_KEYS if key in os.environ}
+    existing = env.get("PYTHONPATH")
+    source_path = str(workspace / "src")
+    env["PYTHONPATH"] = f"{source_path}{os.pathsep}{existing}" if existing else source_path
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env.setdefault("PATH", "/usr/local/bin:/usr/bin:/bin")
+    return env
+
+
+def _run_command(
+    argv: list[str],
+    *,
+    display: str,
+    cwd: Path,
+    env: dict[str, str],
+    timeout_s: float,
+    redactor: Redactor,
+) -> CommandResult:
+    try:
+        completed = subprocess.run(
+            argv,
+            cwd=cwd,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=max(0.1, timeout_s),
+            check=False,
+        )
+        raw_output = completed.stdout + completed.stderr
+        output = redactor.redact_text(raw_output)
+        return CommandResult(
+            argv=tuple(argv),
+            display=display,
+            exit_code=completed.returncode,
+            output=output,
+            timed_out=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        stdout = (
+            exc.stdout
+            if isinstance(exc.stdout, str)
+            else (exc.stdout or b"").decode("utf-8", errors="replace")
+        )
+        stderr = (
+            exc.stderr
+            if isinstance(exc.stderr, str)
+            else (exc.stderr or b"").decode("utf-8", errors="replace")
+        )
+        output = redactor.redact_text(f"{stdout}{stderr}\ncommand timed out after {timeout_s:.1f}s")
+        return CommandResult(
+            argv=tuple(argv),
+            display=display,
+            exit_code=-1,
+            output=output,
+            timed_out=True,
+        )
+
+
+def _cited_files(text: str, workspace: Path) -> list[str]:
+    found: set[str] = set()
+    for match in _CITED_FILE_RE.finditer(text):
+        candidate = match.group(0).rstrip(".")
+        if (workspace / candidate).is_file():
+            found.add(candidate)
+    return sorted(found)
+
+
+def _attempt_evidence_dir(run_dir: Path, attempt: int) -> Path:
+    directory = run_dir / "evidence" / f"attempt-{attempt}"
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
+def _write_evidence_file(
+    run_dir: Path,
+    gate: GateEvidence,
+    redactor: Redactor,
+    attempt: int,
+) -> None:
+    evidence_dir = _attempt_evidence_dir(run_dir, attempt)
+    payload = redactor.redact_value(gate.model_dump(mode="json"))
+    path = evidence_dir / f"{gate.gate_id}.json"
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def _artifact(run_dir: Path, path: Path) -> FileDigest:
+    relative = path.relative_to(run_dir).as_posix()
+    return FileDigest(path=relative, sha256=sha256_bytes(path.read_bytes()))
+
+
+def _write_log(
+    run_dir: Path,
+    gate_id: str,
+    name: str,
+    content: str,
+    redactor: Redactor,
+    attempt: int,
+) -> Path:
+    evidence_dir = _attempt_evidence_dir(run_dir, attempt)
+    path = evidence_dir / f"{gate_id}-{name}.log"
+    path.write_text(redactor.redact_text(content), encoding="utf-8")
+    return path
+
+
+def _timeout_for_gate(limits: LimitTracker, stage: str) -> float:
+    limits.check_wall_clock(stage)
+    remaining = limits.remaining_wall_clock(stage)
+    if remaining <= 0:
+        raise LimitExceeded("wall_clock", "verifier wall-clock limit reached")
+    configured = limits.limits.tool_timeout_s
+    if configured <= 0:
+        raise LimitExceeded("wall_clock", "tool timeout budget exhausted")
+    return min(remaining, configured)
+
+
+def _gate_static_quality(
+    *,
+    workspace: Path,
+    run_dir: Path,
+    limits: LimitTracker,
+    redactor: Redactor,
+    attempt: int,
+) -> GateEvidence:
+    stage = "verifier_repair"
+    started_at = utc_now()
+    env = _environment(workspace)
+    specs: list[tuple[list[str], str]] = [
+        (
+            [sys.executable, "-m", "ruff", "format", "--check", "--no-cache", "."],
+            "python -m ruff format --check --no-cache .",
+        ),
+        (
+            [sys.executable, "-m", "ruff", "check", "--no-cache", "."],
+            "python -m ruff check --no-cache .",
+        ),
+        (
+            [sys.executable, "-m", "ty", "check", "--python", sys.executable, "src", "tests"],
+            "python -m ty check src tests",
+        ),
+    ]
+    results: list[CommandResult] = []
+    for argv, display in specs:
+        timeout_s = _timeout_for_gate(limits, stage)
+        results.append(
+            _run_command(
+                argv,
+                display=display,
+                cwd=workspace,
+                env=env,
+                timeout_s=timeout_s,
+                redactor=redactor,
+            )
+        )
+    combined_output = "\n".join(f"$ {result.display}\n{result.output}" for result in results)
+    log_path = _write_log(run_dir, "G3", "static_quality", combined_output, redactor, attempt)
+    all_passed = all(result.exit_code == 0 and not result.timed_out for result in results)
+    combined_exit = next((result.exit_code for result in results if result.exit_code != 0), 0)
+    facts: dict[str, Any] = {
+        "commands": [
+            {
+                "command": result.display,
+                "exit_code": result.exit_code,
+                "timed_out": result.timed_out,
+            }
+            for result in results
+        ],
+        "output_excerpt": combined_output[-_OUTPUT_EXCERPT_CHARS:],
+        "cited_files": _cited_files(combined_output, workspace),
+    }
+    finished_at = utc_now()
+    return GateEvidence(
+        gate_id="G3",
+        name="static_quality",
+        status="pass" if all_passed else "fail",
+        required=True,
+        started_at=started_at,
+        finished_at=finished_at,
+        command=" && ".join(result.display for result in results),
+        exit_code=combined_exit,
+        facts=facts,
+        artifacts=[_artifact(run_dir, log_path)],
+    )
+
+
+def _parse_junit(junit_path: Path) -> dict[str, Any]:
+    try:
+        root = ET.parse(junit_path).getroot()
+    except OSError, ET.ParseError:
+        return {
+            "parse_ok": False,
+            "tests": 0,
+            "passed": 0,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "test_names": [],
+            "messages": "",
+        }
+    suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
+    if not suites and root.tag == "testsuites":
+        suites = list(root.findall("testsuite"))
+    total_tests = total_failures = total_errors = total_skipped = 0
+    names: list[str] = []
+    messages: list[str] = []
+    for suite in suites:
+        total_tests += int(suite.attrib.get("tests", 0))
+        total_failures += int(suite.attrib.get("failures", 0))
+        total_errors += int(suite.attrib.get("errors", 0))
+        total_skipped += int(suite.attrib.get("skipped", 0))
+        for case in suite.findall("testcase"):
+            classname = case.attrib.get("classname", "")
+            name = case.attrib.get("name", "")
+            names.append(f"{classname}::{name}" if classname else name)
+            for tag in ("failure", "error"):
+                for node in case.findall(tag):
+                    text = (node.attrib.get("message") or "") + "\n" + (node.text or "")
+                    messages.append(text)
+    passed = max(0, total_tests - total_failures - total_errors - total_skipped)
+    return {
+        "parse_ok": True,
+        "tests": total_tests,
+        "passed": passed,
+        "failed": total_failures,
+        "errors": total_errors,
+        "skipped": total_skipped,
+        "test_names": names,
+        "messages": "\n".join(messages),
+    }
+
+
+def _gate_pytest(
+    *,
+    gate_id: str,
+    name: str,
+    target: str,
+    require_contract: bool,
+    workspace: Path,
+    run_dir: Path,
+    limits: LimitTracker,
+    redactor: Redactor,
+    attempt: int,
+) -> GateEvidence:
+    stage = "verifier_repair"
+    started_at = utc_now()
+    evidence_dir = _attempt_evidence_dir(run_dir, attempt)
+    junit_path = evidence_dir / f"{gate_id}-{name}.xml"
+    if junit_path.exists():
+        junit_path.unlink()
+    env = _environment(workspace)
+    argv = [
+        sys.executable,
+        "-m",
+        "pytest",
+        target,
+        "-q",
+        "--junitxml",
+        str(junit_path),
+        "-p",
+        "no:cacheprovider",
+    ]
+    junit_relative = f"evidence/attempt-{attempt}/{gate_id}-{name}.xml"
+    display = f"python -m pytest {target} -q --junitxml {junit_relative}"
+    timeout_s = _timeout_for_gate(limits, stage)
+    result = _run_command(
+        argv,
+        display=display,
+        cwd=workspace,
+        env=env,
+        timeout_s=timeout_s,
+        redactor=redactor,
+    )
+    log_path = _write_log(
+        run_dir,
+        gate_id,
+        name,
+        f"$ {display}\n{result.output}",
+        redactor,
+        attempt,
+    )
+    artifacts: list[FileDigest] = [_artifact(run_dir, log_path)]
+    junit_facts: dict[str, Any]
+    if junit_path.is_file():
+        redacted_xml = redactor.redact_text(
+            junit_path.read_text(encoding="utf-8", errors="replace")
+        )
+        junit_path.write_text(redacted_xml, encoding="utf-8")
+        junit_facts = _parse_junit(junit_path)
+        artifacts.append(_artifact(run_dir, junit_path))
+    else:
+        junit_facts = {
+            "parse_ok": False,
+            "tests": 0,
+            "passed": 0,
+            "failed": 0,
+            "errors": 0,
+            "skipped": 0,
+            "test_names": [],
+            "messages": "",
+        }
+    names = [str(item).lower() for item in junit_facts["test_names"]]
+    contract_tests = sum(1 for item in names if "schema" in item or "contract" in item)
+    http_tests = sum(1 for item in names if "http" in item)
+    kafka_tests = sum(
+        1 for item in names if "kafka" in item or "consumer" in item or "producer" in item
+    )
+    combined_text = result.output + "\n" + str(junit_facts.get("messages", ""))
+    passed = int(junit_facts["passed"])
+    failed = int(junit_facts["failed"])
+    errors = int(junit_facts["errors"])
+    skipped = int(junit_facts["skipped"])
+    parse_ok = bool(junit_facts["parse_ok"])
+    criteria = (
+        result.exit_code == 0
+        and not result.timed_out
+        and parse_ok
+        and passed > 0
+        and failed == 0
+        and errors == 0
+        and skipped == 0
+    )
+    if require_contract:
+        criteria = criteria and contract_tests >= 1 and http_tests >= 1 and kafka_tests >= 1
+    facts: dict[str, Any] = {
+        "tests": int(junit_facts["tests"]),
+        "passed": passed,
+        "failed": failed,
+        "errors": errors,
+        "skipped": skipped,
+        "parse_ok": parse_ok,
+        "timed_out": result.timed_out,
+        "http_tests": http_tests,
+        "kafka_tests": kafka_tests,
+        "contract_schema_tests": contract_tests,
+        "junit": junit_relative if junit_path.is_file() else None,
+        "output_excerpt": result.output[-_OUTPUT_EXCERPT_CHARS:],
+        "cited_files": _cited_files(combined_text, workspace),
+    }
+    return GateEvidence(
+        gate_id=gate_id,
+        name=name,
+        status="pass" if criteria else "fail",
+        required=True,
+        started_at=started_at,
+        finished_at=utc_now(),
+        command=display,
+        exit_code=result.exit_code,
+        facts=facts,
+        artifacts=artifacts,
+    )
+
+
+def run_verifier_gates(
+    *,
+    workspace: Path,
+    run_dir: Path,
+    store: RunStore,
+    run_id: str,
+    limits: LimitTracker,
+    redactor: Redactor,
+    attempt: int = 0,
+) -> list[GateEvidence]:
+    """Runs G3 static quality, G4 unit tests and G5 integration tests in order."""
+
+    gates = [
+        _gate_static_quality(
+            workspace=workspace,
+            run_dir=run_dir,
+            limits=limits,
+            redactor=redactor,
+            attempt=attempt,
+        ),
+        _gate_pytest(
+            gate_id="G4",
+            name="unit_tests",
+            target="tests/unit",
+            require_contract=False,
+            workspace=workspace,
+            run_dir=run_dir,
+            limits=limits,
+            redactor=redactor,
+            attempt=attempt,
+        ),
+        _gate_pytest(
+            gate_id="G5",
+            name="integration_tests",
+            target="tests/integration",
+            require_contract=True,
+            workspace=workspace,
+            run_dir=run_dir,
+            limits=limits,
+            redactor=redactor,
+            attempt=attempt,
+        ),
+    ]
+    for gate in gates:
+        store.record_gate_evidence(
+            run_id,
+            gate_id=gate.gate_id,
+            name=gate.name,
+            status=gate.status,
+            required=gate.required,
+            started_at=gate.started_at,
+            finished_at=gate.finished_at,
+            command=gate.command,
+            exit_code=gate.exit_code,
+            facts=gate.facts,
+            artifacts=[artifact.model_dump(mode="json") for artifact in gate.artifacts],
+        )
+        _write_evidence_file(run_dir, gate, redactor, attempt)
+    return gates
+
+
+__all__ = ["CommandResult", "run_verifier_gates"]
