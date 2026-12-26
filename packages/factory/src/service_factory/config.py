@@ -11,7 +11,14 @@ from typing import Any, Literal
 
 from factory_harness.faults import FaultController, FaultInjectingAdapter, load_fault_plan
 from factory_harness.limits import RunLimits, StageLimits
-from factory_harness.model import ModelAdapter, OpenAICompatibleAdapter, ScriptedAdapter
+from factory_harness.model import (
+    OPENCODE_DEFAULT_BASE_URL,
+    ModelAdapter,
+    OpenAICompatibleAdapter,
+    OpenCodeAdapter,
+    RoutingAdapter,
+    ScriptedAdapter,
+)
 from factory_harness.redaction import Redactor
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -26,6 +33,8 @@ ENV_SCENARIO = "FACTORY_SCENARIO"
 ENV_LLM_MODEL = "FACTORY_LLM_MODEL"
 ENV_LLM_BASE_URL = "FACTORY_LLM_BASE_URL"
 ENV_LLM_API_KEY = "FACTORY_LLM_API_KEY"
+ENV_LLM_PROVIDER = "FACTORY_LLM_PROVIDER"
+ENV_OPENCODE_API_KEY = "OPENCODE_API_KEY"
 ENV_RUNS_DIR = "FACTORY_RUNS_DIR"
 ENV_SCRIPTED_FIXTURES_DIR = "FACTORY_SCRIPTED_FIXTURES_DIR"
 ENV_TARGET = "FACTORY_TARGET"
@@ -50,9 +59,28 @@ ENV_KAFKA_SASL_MECHANISM = "KAFKA_SASL_MECHANISM"
 ENV_KAFKA_SASL_USERNAME = "KAFKA_SASL_USERNAME"
 ENV_KAFKA_SASL_PASSWORD = "KAFKA_SASL_PASSWORD"
 
+ROUTE_ENV_VARS: dict[str, str] = {
+    "default": "FACTORY_MODEL_ROUTE_DEFAULT",
+    "spec_gate": "FACTORY_MODEL_ROUTE_SPEC_GATE",
+    "planner": "FACTORY_MODEL_ROUTE_PLANNER",
+    "builder": "FACTORY_MODEL_ROUTE_BUILDER",
+    "verifier_repair": "FACTORY_MODEL_ROUTE_VERIFIER_REPAIR",
+}
+MODEL_CALLING_STAGES: tuple[str, ...] = ("spec_gate", "planner", "builder", "verifier_repair")
+ROUTE_KEYS: tuple[str, ...] = ("default", *MODEL_CALLING_STAGES)
+PROVIDER_KINDS: tuple[str, ...] = ("openai_compatible", "opencode")
+DEFAULT_API_KEY_ENV_BY_KIND: dict[str, str] = {
+    "openai_compatible": ENV_LLM_API_KEY,
+    "opencode": ENV_OPENCODE_API_KEY,
+}
+
 _ModelMode = Literal["scripted", "live"]
 _MODEL_MODES: tuple[_ModelMode, ...] = ("scripted", "live")
+_ProviderKind = Literal["openai_compatible", "opencode"]
+_PROVIDER_KINDS: tuple[_ProviderKind, ...] = ("openai_compatible", "opencode")
+_PROVIDER_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 _SCENARIO_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+_PROVIDER_ALLOWED_FIELDS = frozenset({"kind", "base_url", "api_key_env"})
 
 
 def _validated_scenario(value: str, source: str) -> str:
@@ -62,12 +90,26 @@ def _validated_scenario(value: str, source: str) -> str:
     return normalized
 
 
+class ModelProviderConfig(BaseModel):
+    """Validated provider definition; resolved API keys stay out of repr."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: _ProviderKind
+    base_url: str
+    api_key_env: str
+    api_key: str | None = Field(default=None, repr=False)
+
+
 class FactoryConfig(BaseModel):
     """Runtime configuration for the factory CLI and pipeline."""
 
     model_config = ConfigDict(extra="forbid")
 
     model_mode: Literal["scripted", "live"] = "scripted"
+    model_provider: _ProviderKind = "openai_compatible"
+    providers: dict[str, ModelProviderConfig] = Field(default_factory=dict)
+    routes: dict[str, list[str]] = Field(default_factory=dict)
     scenario: str = DEFAULT_SCENARIO
     model_alias: str = "scripted"
     base_url: str | None = None
@@ -98,10 +140,45 @@ class FactoryConfig(BaseModel):
     kafka_sasl_password: str | None = Field(default=None, repr=False)
     config_path: Path | None = None
 
+    @property
+    def routing_configured(self) -> bool:
+        """Whether explicit provider/route routing is configured."""
+        return bool(self.providers or self.routes)
+
+    def stage_route(self, stage: str) -> tuple[str, ...] | None:
+        """Returns the effective ordered route chain for a stage, else default."""
+        targets = self.routes.get(stage)
+        if targets is None:
+            targets = self.routes.get("default")
+        return tuple(targets) if targets is not None else None
+
+    def model_alias_for_stage(self, stage: str) -> str:
+        """Returns canonical model identity passed to stage model requests."""
+        if self.model_mode == "scripted" or not self.routing_configured:
+            return self.model_alias
+        targets = self.stage_route(stage)
+        if targets is None:
+            raise ValueError(
+                "live routing is missing routes for stage "
+                f"{stage!r} and no default route is configured"
+            )
+        return ">".join(targets)
+
+    def routing_snapshot(self) -> dict[str, Any]:
+        """Returns non-secret provider kinds and stage route chains for run config."""
+        return {
+            "providers": {name: provider.kind for name, provider in sorted(self.providers.items())},
+            "routes": {key: list(self.routes[key]) for key in sorted(self.routes)},
+        }
+
     def secret_values(self) -> tuple[str, ...]:
         """Returns configured secret/private values that must be redacted from outputs."""
+        provider_keys = tuple(
+            provider.api_key for provider in self.providers.values() if provider.api_key
+        )
         candidates = (
             self.api_key,
+            *provider_keys,
             self.gitops_token,
             self.argocd_token,
             self.kafka_sasl_password,
@@ -151,7 +228,7 @@ def _limits_from_toml(data: dict[str, Any]) -> RunLimits:
     return RunLimits.model_validate(merged)
 
 
-def _model_from_toml(data: dict[str, Any]) -> tuple[_ModelMode, str]:
+def _model_from_toml(data: dict[str, Any]) -> tuple[_ModelMode, str, dict[str, Any]]:
     raw_model = data.get("model", {})
     if not isinstance(raw_model, dict):
         raise ValueError("[model] must be a table")
@@ -161,7 +238,176 @@ def _model_from_toml(data: dict[str, Any]) -> tuple[_ModelMode, str]:
     scenario = raw_model.get("scenario", DEFAULT_SCENARIO)
     if not isinstance(scenario, str):
         raise ValueError("fault_scenario_invalid: model.scenario must be a string")
-    return mode, _validated_scenario(scenario, "model.scenario")
+    return mode, _validated_scenario(scenario, "model.scenario"), raw_model
+
+
+def _validate_model_tables_shape(
+    raw_model: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    providers_raw = raw_model.get("providers", {})
+    if not isinstance(providers_raw, dict):
+        raise ValueError("model.providers must be a table")
+    for name, raw_provider in providers_raw.items():
+        if not isinstance(raw_provider, dict):
+            raise ValueError(f"model.providers.{name} must be a table")
+    routes_raw = raw_model.get("routes", {})
+    if not isinstance(routes_raw, dict):
+        raise ValueError("model.routes must be a table")
+    for name, raw_route in routes_raw.items():
+        if not isinstance(raw_route, list) or any(not isinstance(item, str) for item in raw_route):
+            raise ValueError(f"model.routes.{name} must be a list of strings")
+    return providers_raw, routes_raw
+
+
+def _parse_provider(name: str, raw: dict[str, Any]) -> tuple[ModelProviderConfig, bool]:
+    if not _PROVIDER_NAME_RE.fullmatch(name):
+        raise ValueError(f"model.providers name {name!r} must match [a-z0-9][a-z0-9_-]*")
+    unknown = sorted(set(raw) - _PROVIDER_ALLOWED_FIELDS)
+    if unknown:
+        raise ValueError(
+            f"model.providers.{name} contains unsupported field {unknown[0]!r}; "
+            "provider keys must come from environment variables named by api_key_env"
+        )
+    kind = raw.get("kind")
+    if not isinstance(kind, str) or kind not in _PROVIDER_KINDS:
+        raise ValueError(f"model.providers.{name}.kind must be 'openai_compatible' or 'opencode'")
+    raw_base_url = raw.get("base_url")
+    if raw_base_url is not None and not isinstance(raw_base_url, str):
+        raise ValueError(f"model.providers.{name}.base_url must be a string")
+    base_url = raw_base_url.strip() if isinstance(raw_base_url, str) else ""
+    if kind == "openai_compatible":
+        if not base_url:
+            raise ValueError(
+                f"model.providers.{name} requires base_url for openai_compatible providers"
+            )
+    else:
+        if raw_base_url is not None and not base_url:
+            raise ValueError(f"model.providers.{name}.base_url must not be blank")
+        base_url = base_url or OPENCODE_DEFAULT_BASE_URL
+
+    raw_env = raw.get("api_key_env")
+    explicit_env = raw_env is not None
+    if explicit_env:
+        if not isinstance(raw_env, str) or not raw_env.strip():
+            raise ValueError(
+                f"model.providers.{name}.api_key_env must be a non-blank environment variable name"
+            )
+        api_key_env = raw_env.strip()
+    else:
+        api_key_env = DEFAULT_API_KEY_ENV_BY_KIND[kind]
+    provider = ModelProviderConfig(kind=kind, base_url=base_url, api_key_env=api_key_env)
+    return provider, explicit_env
+
+
+def _validate_route_target(route_key: str, target: Any) -> str:
+    if not isinstance(target, str):
+        raise ValueError(f"route {route_key} targets must be strings")
+    if not target or not target.strip():
+        raise ValueError(f"route {route_key} target must not be blank")
+    if any(character.isspace() for character in target) or "," in target or ">" in target:
+        raise ValueError(
+            f"route {route_key} target {target!r} must not contain whitespace, comma or '>'"
+        )
+    if "/" not in target:
+        raise ValueError(f"route {route_key} target {target!r} must be provider/model")
+    provider, model = target.split("/", 1)
+    if not provider or not model:
+        raise ValueError(f"route {route_key} target {target!r} must be provider/model")
+    if not _PROVIDER_NAME_RE.fullmatch(provider):
+        raise ValueError(
+            f"route {route_key} target {target!r} has invalid provider name {provider!r}"
+        )
+    return target
+
+
+def _parse_route_targets(route_key: str, raw_targets: Any, source: str) -> list[str]:
+    if not isinstance(raw_targets, list):
+        raise ValueError(f"{source} route {route_key} must be a non-empty list")
+    if not raw_targets:
+        raise ValueError(f"{source} route {route_key} must not be empty")
+    targets = [_validate_route_target(route_key, target) for target in raw_targets]
+    if len(set(targets)) != len(targets):
+        duplicate = next(target for target in targets if targets.count(target) > 1)
+        raise ValueError(f"route {route_key} contains duplicate target {duplicate!r}")
+    return targets
+
+
+def _parse_routes(raw_routes: dict[str, Any]) -> dict[str, list[str]]:
+    routes: dict[str, list[str]] = {}
+    for key, raw_value in raw_routes.items():
+        if key not in ROUTE_KEYS:
+            allowed = ", ".join(ROUTE_KEYS)
+            raise ValueError(f"model.routes.{key} is not an allowed route key; allowed: {allowed}")
+        routes[key] = _parse_route_targets(key, raw_value, "model.routes")
+    return routes
+
+
+def _apply_route_env_overrides(
+    env: Mapping[str, str], routes: dict[str, list[str]]
+) -> tuple[dict[str, list[str]], bool]:
+    merged = {key: list(value) for key, value in routes.items()}
+    override_found = False
+    for route_key, env_name in ROUTE_ENV_VARS.items():
+        if env_name not in env:
+            continue
+        raw_value = env[env_name]
+        if not raw_value.strip():
+            raise ValueError(f"{env_name} must not be blank")
+        merged[route_key] = _parse_route_targets(route_key, raw_value.split(","), env_name)
+        override_found = True
+    return merged, override_found
+
+
+def _validate_route_references(
+    providers: Mapping[str, ModelProviderConfig], routes: Mapping[str, list[str]]
+) -> set[str]:
+    referenced: set[str] = set()
+    for route_key, targets in routes.items():
+        for target in targets:
+            provider_name = target.split("/", 1)[0]
+            if provider_name not in providers:
+                raise ValueError(
+                    f"route {route_key} target {target!r} references undefined provider "
+                    f"{provider_name!r}"
+                )
+            referenced.add(provider_name)
+    return referenced
+
+
+def _validate_stage_coverage(routes: Mapping[str, list[str]]) -> None:
+    if "default" in routes:
+        return
+    missing = [stage for stage in MODEL_CALLING_STAGES if stage not in routes]
+    if missing:
+        raise ValueError(
+            "live routing is missing routes for model-calling stage(s) "
+            f"{', '.join(missing)} and no default route is configured"
+        )
+
+
+def _resolve_provider_keys(
+    env: Mapping[str, str],
+    providers: dict[str, tuple[ModelProviderConfig, bool]],
+    referenced: set[str],
+) -> dict[str, ModelProviderConfig]:
+    resolved: dict[str, ModelProviderConfig] = {}
+    for name, (provider, explicit_env) in providers.items():
+        api_key: str | None = None
+        if name in referenced:
+            raw_key = env.get(provider.api_key_env)
+            value = raw_key.strip() if isinstance(raw_key, str) and raw_key.strip() else None
+            if provider.kind == "opencode" and value is None:
+                raise ValueError(
+                    f"active opencode provider {name!r} requires environment variable "
+                    f"{provider.api_key_env}"
+                )
+            if provider.kind == "openai_compatible" and explicit_env and value is None:
+                raise ValueError(
+                    f"provider {name!r} requires environment variable {provider.api_key_env}"
+                )
+            api_key = value
+        resolved[name] = provider.model_copy(update={"api_key": api_key})
+    return resolved
 
 
 def _env_path(env: Mapping[str, str], name: str, default: str) -> Path:
@@ -231,7 +477,7 @@ def load_config(config_path: str | Path | None = None) -> FactoryConfig:
             data = _load_toml(default_path)
             resolved_path = default_path
 
-    mode, scenario = _model_from_toml(data)
+    mode, scenario, raw_model = _model_from_toml(data)
     mode_env = env.get(ENV_MODEL_MODE)
     if mode_env is not None:
         normalized_mode = mode_env.strip()
@@ -278,22 +524,83 @@ def load_config(config_path: str | Path | None = None) -> FactoryConfig:
         "kafka_sasl_password": _optional_env_text(env, ENV_KAFKA_SASL_PASSWORD),
     }
 
+    providers_raw, routes_raw = _validate_model_tables_shape(raw_model)
+    model_provider: _ProviderKind = "openai_compatible"
     model_alias = "scripted"
     base_url: str | None = None
     api_key: str | None = None
-    if mode == "live":
-        found_alias = (env.get(ENV_LLM_MODEL) or "").strip()
-        if not found_alias:
-            raise ValueError(f"live model mode requires {ENV_LLM_MODEL}")
-        found_base_url = (env.get(ENV_LLM_BASE_URL) or "").strip()
-        if not found_base_url:
-            raise ValueError(f"live model mode requires {ENV_LLM_BASE_URL}")
-        model_alias = found_alias
-        base_url = found_base_url
-        api_key = env.get(ENV_LLM_API_KEY) or None
+    providers: dict[str, ModelProviderConfig] = {}
+    routes: dict[str, list[str]] = {}
+
+    if mode == "scripted":
+        # Structural table shape is validated above; live routing and keys are ignored.
+        pass
+    else:
+        for env_name in ROUTE_ENV_VARS.values():
+            if env_name in env and not env[env_name].strip():
+                raise ValueError(f"{env_name} must not be blank")
+        non_blank_route_override = any(
+            env_name in env and bool(env[env_name].strip()) for env_name in ROUTE_ENV_VARS.values()
+        )
+        routing_configured = bool(providers_raw) or bool(routes_raw) or non_blank_route_override
+        if routing_configured:
+            parsed_providers: dict[str, tuple[ModelProviderConfig, bool]] = {}
+            for name, raw_provider in providers_raw.items():
+                parsed_providers[name] = _parse_provider(name, raw_provider)
+            parsed_routes = _parse_routes(routes_raw)
+            effective_routes, _ = _apply_route_env_overrides(env, parsed_routes)
+            referenced = _validate_route_references(
+                {name: provider for name, (provider, _explicit) in parsed_providers.items()},
+                effective_routes,
+            )
+            _validate_stage_coverage(effective_routes)
+            providers = _resolve_provider_keys(env, parsed_providers, referenced)
+            routes = effective_routes
+            model_alias = ""
+        else:
+            provider_env = env.get(ENV_LLM_PROVIDER)
+            if provider_env is not None:
+                normalized_provider = provider_env.strip()
+                if normalized_provider not in _PROVIDER_KINDS:
+                    raise ValueError(
+                        f"{ENV_LLM_PROVIDER} must be 'openai_compatible' or 'opencode'"
+                    )
+                model_provider = normalized_provider  # type: ignore[assignment]
+            found_alias = (env.get(ENV_LLM_MODEL) or "").strip()
+            if not found_alias:
+                raise ValueError(f"live model mode requires {ENV_LLM_MODEL}")
+            model_alias = found_alias
+            if model_provider == "opencode":
+                found_base_url = (env.get(ENV_LLM_BASE_URL) or "").strip()
+                base_url = found_base_url or OPENCODE_DEFAULT_BASE_URL
+                if ENV_OPENCODE_API_KEY in env:
+                    opencode_key = env[ENV_OPENCODE_API_KEY]
+                    if not opencode_key.strip():
+                        raise ValueError(
+                            f"opencode live model mode requires {ENV_OPENCODE_API_KEY}"
+                        )
+                    api_key = opencode_key
+                else:
+                    legacy_key = env.get(ENV_LLM_API_KEY)
+                    if legacy_key is not None and legacy_key.strip():
+                        api_key = legacy_key
+                    else:
+                        raise ValueError(
+                            f"opencode live model mode requires {ENV_OPENCODE_API_KEY} "
+                            f"or {ENV_LLM_API_KEY}"
+                        )
+            else:
+                found_base_url = (env.get(ENV_LLM_BASE_URL) or "").strip()
+                if not found_base_url:
+                    raise ValueError(f"live model mode requires {ENV_LLM_BASE_URL}")
+                base_url = found_base_url
+                api_key = env.get(ENV_LLM_API_KEY) or None
 
     return FactoryConfig(
         model_mode=mode,
+        model_provider=model_provider,
+        providers=providers,
+        routes=routes,
         scenario=scenario,
         model_alias=model_alias,
         base_url=base_url,
@@ -344,8 +651,42 @@ def make_model_adapter(config: FactoryConfig) -> tuple[ModelAdapter, str]:
         return adapter, adapter_name
     if plan_path is not None:
         raise ValueError("fault_plan_invalid: fault injection requires scripted model mode")
+    if config.providers or config.routes:
+        adapters: dict[str, ModelAdapter] = {}
+        referenced = {
+            target.split("/", 1)[0]
+            for targets in config.routes.values()
+            for target in targets
+            if "/" in target
+        }
+        for name in sorted(referenced):
+            provider = config.providers.get(name)
+            if provider is None:
+                raise ValueError(f"route references undefined provider {name!r}")
+            if provider.kind == "opencode":
+                adapters[name] = OpenCodeAdapter(
+                    base_url=provider.base_url or OPENCODE_DEFAULT_BASE_URL,
+                    model="",
+                    api_key=provider.api_key or "",
+                )
+            else:
+                if not provider.base_url:
+                    raise ValueError(f"provider {name!r} requires base_url")
+                adapters[name] = OpenAICompatibleAdapter(
+                    base_url=provider.base_url,
+                    model="",
+                    api_key=provider.api_key or "",
+                )
+        return RoutingAdapter(config.routes, adapters), "router"
     if not config.model_alias:
         raise ValueError(f"live model mode requires {ENV_LLM_MODEL}")
+    if config.model_provider == "opencode":
+        adapter = OpenCodeAdapter(
+            base_url=config.base_url or OPENCODE_DEFAULT_BASE_URL,
+            model=config.model_alias,
+            api_key=config.api_key or "",
+        )
+        return adapter, "opencode"
     if not config.base_url:
         raise ValueError(f"live model mode requires {ENV_LLM_BASE_URL}")
     adapter = OpenAICompatibleAdapter(
@@ -358,7 +699,12 @@ def make_model_adapter(config: FactoryConfig) -> tuple[ModelAdapter, str]:
 
 __all__ = [
     "DEFAULT_CONFIG_PATH",
+    "MODEL_CALLING_STAGES",
+    "OPENCODE_DEFAULT_BASE_URL",
+    "ROUTE_ENV_VARS",
+    "ROUTE_KEYS",
     "FactoryConfig",
+    "ModelProviderConfig",
     "load_config",
     "make_config_redactor",
     "make_model_adapter",

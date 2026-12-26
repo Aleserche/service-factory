@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from typing import Any
 
 import httpx
@@ -23,17 +24,28 @@ class OpenAICompatibleAdapter:
         model: str,
         api_key: str,
         client: httpx.Client | None = None,
+        *,
+        headers: Mapping[str, str] | None = None,
+        user_agent: str | None = None,
     ) -> None:
         self.base_url = base_url
         self.model = model
         self.api_key = api_key
         self._client = client
+        self._extra_headers = dict(headers or {})
+        self._user_agent = user_agent
 
-    def _headers(self) -> dict[str, str]:
+    def _headers(self, request: ModelRequest | None = None) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
+        if self._user_agent:
+            headers["User-Agent"] = self._user_agent
+        headers.update(self._extra_headers)
         return headers
+
+    def _resolve_model(self, request: ModelRequest) -> str:
+        return request.model or self.model
 
     def _payload(self, request: ModelRequest) -> dict[str, Any]:
         messages: list[dict[str, Any]] = []
@@ -47,7 +59,7 @@ class OpenAICompatibleAdapter:
                 item["tool_calls"] = message.tool_calls
             messages.append(item)
         payload: dict[str, Any] = {
-            "model": request.model or self.model,
+            "model": self._resolve_model(request),
             "messages": messages,
         }
         if request.max_output_tokens is not None:
@@ -64,7 +76,7 @@ class OpenAICompatibleAdapter:
     def complete(self, request: ModelRequest) -> ModelResponse:
         url = f"{self.base_url.rstrip('/')}/chat/completions"
         payload = self._payload(request)
-        headers = self._headers()
+        headers = self._headers(request)
 
         try:
             if self._client is not None:

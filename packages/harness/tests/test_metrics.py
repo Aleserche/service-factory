@@ -710,6 +710,40 @@ def test_merge_metrics_files_creates_document_with_fallbacks(tmp_path: Path) -> 
     )
 
 
+def test_e05_adapter_labels_include_opencode_and_router_with_bounded_samples() -> None:
+    assert catalog.ADAPTERS == (
+        "scripted",
+        "openai_compatible",
+        "opencode",
+        "fault_injecting",
+        "router",
+    )
+    assert catalog.ADAPTER_LABEL_VALUES == (*catalog.ADAPTERS, "other")
+    assert {"openai_compatible", "opencode", "router", "scripted"} <= set(
+        catalog.ADAPTER_LABEL_VALUES
+    )
+
+    metrics = HarnessMetrics()
+    for adapter in ("openai_compatible", "opencode", "router"):
+        metrics.ensure_model_families("spec_gate", adapter)
+    summary = metrics.snapshot_summary()
+    calls = summary[f"{catalog.PREFIX}model_calls_total"]["samples"]
+    for adapter in ("openai_compatible", "opencode", "router"):
+        for outcome in catalog.MODEL_CALL_OUTCOME_LABEL_VALUES:
+            assert any(
+                sample["labels"] == {"stage": "spec_gate", "adapter": adapter, "outcome": outcome}
+                and sample["value"] == 0.0
+                for sample in calls
+            ), (adapter, outcome)
+        duration = summary[f"{catalog.PREFIX}model_call_duration_seconds"]["samples"]
+        assert any(
+            sample["name"].endswith("_count")
+            and sample["labels"] == {"stage": "spec_gate", "adapter": adapter}
+            and sample["value"] == 0.0
+            for sample in duration
+        ), adapter
+
+
 def test_e02_metric_catalog_families_and_stage_applicability() -> None:
     assert catalog.TOOLS == ("list_files", "read_file", "write_file", "finish_stage")
     assert catalog.TOOL_LABEL_VALUES == (*catalog.TOOLS, "other")

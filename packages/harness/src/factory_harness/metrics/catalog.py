@@ -49,7 +49,7 @@ RUN_OUTCOME_LABEL_VALUES = (*RUN_OUTCOMES, "other")
 MODEL_CALL_OUTCOMES = ("success", "error", "invalid", "cached")
 MODEL_CALL_OUTCOME_LABEL_VALUES = (*MODEL_CALL_OUTCOMES, "other")
 
-ADAPTERS = ("scripted", "openai_compatible", "fault_injecting")
+ADAPTERS = ("scripted", "openai_compatible", "opencode", "fault_injecting", "router")
 ADAPTER_LABEL_VALUES = (*ADAPTERS, "other")
 
 MODEL_ERROR_CODES = (

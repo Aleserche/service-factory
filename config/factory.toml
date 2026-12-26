@@ -1,6 +1,30 @@
-# Service factory default configuration. No model IDs or secrets live here;
-# live mode values are resolved from FACTORY_LLM_MODEL, FACTORY_LLM_BASE_URL
-# and FACTORY_LLM_API_KEY in the environment.
+# Service factory default configuration. No model IDs or secrets live here.
+#
+# Scripted mode (default) uses deterministic fixtures and no network calls.
+# Live single-provider mode reads FACTORY_LLM_PROVIDER
+# (openai_compatible|opencode, default openai_compatible), FACTORY_LLM_MODEL,
+# FACTORY_LLM_BASE_URL and FACTORY_LLM_API_KEY; opencode defaults to the
+# OpenCode Go base URL and reads OPENCODE_API_KEY then FACTORY_LLM_API_KEY.
+#
+# Live routing is configuration only and accepts two provider kinds:
+#   [model.providers.<name>]
+#   kind = "opencode"            # Go default base URL; api_key_env defaults to OPENCODE_API_KEY
+#   # base_url = "<url>"         # optional override for opencode; required for openai_compatible
+#   # api_key_env = "<ENV_NAME>" # environment variable name, never a literal key
+#   [model.providers.<other>]
+#   kind = "openai_compatible"
+#   base_url = "<url>"
+#   # api_key_env = "FACTORY_LLM_API_KEY"  # default; empty key allowed for local servers
+#   [model.routes]
+#   # default = ["<provider>/<model-id>", "<fallback-provider>/<model-id>"]
+#   # spec_gate = ["<provider>/<model-id>"]
+#   # planner = ["<provider>/<model-id>"]
+#   # builder = ["<provider>/<model-id>", "<fallback-provider>/<model-id>"]
+#   # verifier_repair = ["<provider>/<model-id>"]
+# Route chains are ordered availability fallbacks; every model-calling stage
+# needs an explicit route or a default route. FACTORY_MODEL_ROUTE_* env
+# overrides replace matching routes. Keys come only from environment variables
+# (see .env.example for names); never commit keys or model IDs here.
 
 [model]
 mode = "scripted"
