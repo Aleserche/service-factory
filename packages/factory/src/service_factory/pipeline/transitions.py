@@ -50,11 +50,26 @@ def transition_after_verifier(*, passed: bool) -> Transition:
     return Transition(next_stage=None, status="failed")
 
 
+def transition_after_release(*, passed: bool) -> Transition:
+    """Returns the transition after release_verify; both outcomes reach dod_report."""
+    del passed
+    return Transition(next_stage="dod_report", status="running")
+
+
+def transition_after_report(*, passed: bool) -> Transition:
+    """Returns the terminal transition after dod_report."""
+    if passed:
+        return Transition(next_stage=None, status="completed")
+    return Transition(next_stage=None, status="failed")
+
+
 __all__ = [
     "Transition",
     "transition_after_approval",
     "transition_after_builder",
     "transition_after_planner",
+    "transition_after_release",
+    "transition_after_report",
     "transition_after_spec_gate",
     "transition_after_verifier",
 ]

@@ -167,6 +167,19 @@ def render_workspace(
         json.dumps(policy.model_dump(mode="json"), indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
+    attribution_path = workspace / ".factory" / "render_attribution.json"
+    attribution_path.write_text(
+        json.dumps(
+            {
+                "schema_version": "1",
+                "files": [{"path": path, "sha256": digest} for path, digest in protected.items()],
+            },
+            indent=2,
+            sort_keys=True,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
     return RenderResult(
         workspace_root=workspace,
         service_name=service_name,

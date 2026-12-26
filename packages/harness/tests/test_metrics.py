@@ -1119,3 +1119,38 @@ def test_merge_metrics_files_accumulates_tool_and_repair_families(tmp_path: Path
     prom_text = (run_dir / "metrics.prom").read_text(encoding="utf-8")
     assert f"# TYPE {tool_family} counter" in prom_text
     assert f"# TYPE {duration_family} histogram" in prom_text
+
+
+def test_merge_metrics_files_updates_manual_edits_only_when_supplied(tmp_path: Path) -> None:
+    run_dir = tmp_path / "runs" / RUN_ID
+    initial = HarnessMetrics()
+    initial.record_stage_run("dod_report", outcome="pass", duration_s=0.1)
+    write_metrics_files(
+        run_dir,
+        run_id=RUN_ID,
+        mode="scripted",
+        factory_version=FACTORY_VERSION,
+        status="completed",
+        metrics=initial,
+        wall_clock_s=1.0,
+        manual_edits=0,
+    )
+    follow_up = HarnessMetrics()
+    follow_up.record_checkpoint("dod_report")
+    merge_metrics_files(
+        run_dir,
+        new_metrics=follow_up,
+        status="completed",
+        wall_clock_s=1.1,
+        manual_edits=3,
+    )
+    document = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert document["manual_edits"] == 3
+    merge_metrics_files(
+        run_dir,
+        new_metrics=HarnessMetrics(),
+        status="completed",
+        wall_clock_s=1.2,
+    )
+    document = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert document["manual_edits"] == 3

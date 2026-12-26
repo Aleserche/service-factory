@@ -174,6 +174,41 @@ def _merge_family(
     return {"type": family_type, "samples": merged_samples}
 
 
+def merge_metric_summaries(
+    existing_metrics: dict[str, Any],
+    incoming_metrics: dict[str, Any],
+    *,
+    clear_run_outcomes: bool = False,
+) -> dict[str, Any]:
+    """Pure merge of two harness metric family summaries with run-level replacement."""
+
+    family_names = sorted(set(existing_metrics) | set(incoming_metrics))
+    merged_metrics: dict[str, Any] = {}
+    for family_name in family_names:
+        incoming = incoming_metrics.get(family_name)
+        existing = existing_metrics.get(family_name)
+        if existing is None and incoming is None:
+            continue
+        if existing is None:
+            assert incoming is not None
+            merged_metrics[family_name] = _merge_family(None, incoming)
+        elif incoming is None:
+            merged_metrics[family_name] = _merge_family(existing, {"type": existing.get("type")})
+        else:
+            replace = family_name in _RUN_LEVEL_REPLACE_FAMILIES and bool(incoming.get("samples"))
+            merged_metrics[family_name] = _merge_family(existing, incoming, replace=replace)
+
+    if clear_run_outcomes:
+        for family_name in _RUN_LEVEL_REPLACE_FAMILIES:
+            existing_family = merged_metrics.get(family_name)
+            family_type = "counter" if family_name.endswith("_total") else "histogram"
+            if existing_family is None:
+                merged_metrics[family_name] = {"type": family_type, "samples": []}
+            else:
+                existing_family["samples"] = []
+    return merged_metrics
+
+
 def merge_metrics_files(
     run_dir: str | Path,
     *,
@@ -186,6 +221,7 @@ def merge_metrics_files(
     mode: str | None = None,
     factory_version: str | None = None,
     clear_run_outcomes: bool = False,
+    manual_edits: int | None = None,
 ) -> tuple[Path, Path]:
     """Merges new metric samples into an existing run metrics.json and rewrites both files."""
     run_path = Path(run_dir)
@@ -214,39 +250,21 @@ def merge_metrics_files(
 
     existing_metrics: dict[str, Any] = document.get("harness_metrics", {}) or {}
     incoming_metrics: dict[str, Any] = new_metrics.snapshot_summary()
-    family_names = sorted(set(existing_metrics) | set(incoming_metrics))
-    merged_metrics: dict[str, Any] = {}
-    for family_name in family_names:
-        incoming = incoming_metrics.get(family_name)
-        existing = existing_metrics.get(family_name)
-        if existing is None and incoming is None:
-            continue
-        if existing is None:
-            assert incoming is not None
-            merged_metrics[family_name] = _merge_family(None, incoming)
-        elif incoming is None:
-            merged_metrics[family_name] = _merge_family(existing, {"type": existing.get("type")})
-        else:
-            replace = family_name in _RUN_LEVEL_REPLACE_FAMILIES and bool(incoming.get("samples"))
-            merged_metrics[family_name] = _merge_family(existing, incoming, replace=replace)
-
-    if clear_run_outcomes:
-        for family_name in _RUN_LEVEL_REPLACE_FAMILIES:
-            existing_family = merged_metrics.get(family_name)
-            family_type = "counter" if family_name.endswith("_total") else "histogram"
-            if existing_family is None:
-                merged_metrics[family_name] = {"type": family_type, "samples": []}
-            else:
-                existing_family["samples"] = []
-
-    document["harness_metrics"] = merged_metrics
+    document["harness_metrics"] = merge_metric_summaries(
+        existing_metrics,
+        incoming_metrics,
+        clear_run_outcomes=clear_run_outcomes,
+    )
     document["status"] = status
     document["wall_clock_s"] = round(float(wall_clock_s), 3)
     if gate_results is not None:
         document["gate_results"] = list(gate_results)
     else:
         document.setdefault("gate_results", [])
-    document.setdefault("manual_edits", 0)
+    if manual_edits is not None:
+        document["manual_edits"] = int(manual_edits)
+    else:
+        document.setdefault("manual_edits", 0)
     document.setdefault("schema_version", "1")
     document = redact.redact_value(document)
 

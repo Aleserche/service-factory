@@ -224,7 +224,7 @@ def _ordered_dataclass_fields(fields: list[FieldView]) -> list[FieldView]:
     ]
 
 
-def _success_response(operation: ApiOperation) -> tuple[int, dict[str, Any] | None]:
+def success_response(operation: ApiOperation) -> tuple[int, dict[str, Any] | None]:
     candidates = sorted(
         (response for response in operation.responses if 200 <= response.status_code < 300),
         key=lambda response: response.status_code,
@@ -414,7 +414,7 @@ def _first_smoke_context(spec: NormalizedSpec) -> dict[str, Any]:
             op = spec.api[0]
             method = op.method.upper()
             path = op.path
-            expect_status, _ = _success_response(op)
+            expect_status, _ = success_response(op)
             request_body = _sample_from_schema(op.request_schema)
     key_capture = next(iter(captures), None)
     return {
@@ -491,7 +491,7 @@ def build_render_context(
         planned = planned_ops.get((operation.method.upper(), operation.path))
         use_case = _operation_use_case(operation, planned.use_case if planned else None)
         pascal = to_pascal(use_case)
-        success_status, response_schema = _success_response(operation)
+        success_status, response_schema = success_response(operation)
         request_schema = operation.request_schema
         request_fields = _fields_from_schema(request_schema)
         result_fields = _fields_from_schema(response_schema)
@@ -603,11 +603,14 @@ def build_render_context(
     return context
 
 
+_success_response = success_response
+
 __all__ = [
     "EventView",
     "FieldView",
     "OperationView",
     "build_render_context",
+    "success_response",
     "to_pascal",
     "to_snake",
 ]

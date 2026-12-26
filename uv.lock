@@ -890,6 +890,7 @@ name = "service-factory"
 version = "0.1.0"
 source = { editable = "packages/factory" }
 dependencies = [
+    { name = "confluent-kafka" },
     { name = "factory-harness" },
     { name = "httpx" },
     { name = "jinja2" },
@@ -900,6 +901,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "confluent-kafka", specifier = ">=2.16.2,<3" },
     { name = "factory-harness", editable = "packages/harness" },
     { name = "httpx", specifier = ">=0.29.0,<1" },
     { name = "jinja2", specifier = ">=3.1.6,<4" },

@@ -102,7 +102,7 @@ def _file_map(root: Path) -> dict[str, bytes]:
 
 def test_template_manifest_matches_pack_and_vectors() -> None:
     manifest = load_template_manifest()
-    assert manifest.template_version == "0.1.0"
+    assert manifest.template_version == "0.2.0"
     assert manifest.template_files
     assert check_template_manifest_matches_pack(manifest=manifest) == []
     vectors = verify_golden_digest_vectors()
@@ -151,6 +151,17 @@ def test_render_pingpong_and_echo_chain_service_agnostic_assets(tmp_path: Path) 
         for label in ("http_requests_total", "events_produced_total", "events_consumed_total"):
             assert label in metrics_py
         assert f'SERVICE_NAME = "{name}"' in metrics_py
+        assert "HTTP_SERIES" in metrics_py
+        assert "EVENT_SERIES" in metrics_py
+        assert "_init_series()" in metrics_py
+        env_example = (workspace / ".env.example").read_text(encoding="utf-8")
+        if spec_key == "echo-chain":
+            assert f"{name.upper().replace('-', '_')}_CONSUMER_METRICS_PORT=" in env_example
+        else:
+            assert "CONSUMER_METRICS_PORT" not in env_example
+            assert "CONSUMER_METRICS_PORT" not in (workspace / "compose.yaml").read_text(
+                encoding="utf-8"
+            )
 
         contracts = (workspace / "src" / package / "application" / "contracts.py").read_text(
             encoding="utf-8"
@@ -183,8 +194,9 @@ def test_render_pingpong_and_echo_chain_service_agnostic_assets(tmp_path: Path) 
 
         compose = (workspace / "compose.yaml").read_text(encoding="utf-8")
         assert "apache/kafka:4.3.2" in compose
-        assert "127.0.0.1:8000:8000" in compose
-        assert "127.0.0.1:9092:9092" in compose
+        assert "127.0.0.1:${API_HOST_PORT:-8000}:8000" in compose
+        assert "127.0.0.1:${KAFKA_HOST_PORT:-9092}:9092" in compose
+        assert "healthcheck:" in compose
 
         deployment = (workspace / "deploy" / "k8s" / "deployment.yaml").read_text(encoding="utf-8")
         assert f"app.kubernetes.io/name: {name}" in deployment

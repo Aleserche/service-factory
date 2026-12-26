@@ -25,6 +25,7 @@ ENV_LLM_BASE_URL = "FACTORY_LLM_BASE_URL"
 ENV_LLM_API_KEY = "FACTORY_LLM_API_KEY"
 ENV_RUNS_DIR = "FACTORY_RUNS_DIR"
 ENV_SCRIPTED_FIXTURES_DIR = "FACTORY_SCRIPTED_FIXTURES_DIR"
+ENV_TARGET = "FACTORY_TARGET"
 
 _ModelMode = Literal["scripted", "live"]
 _MODEL_MODES: tuple[_ModelMode, ...] = ("scripted", "live")
@@ -43,6 +44,7 @@ class FactoryConfig(BaseModel):
     limits: RunLimits = Field(default_factory=RunLimits)
     runs_dir: Path = Path(DEFAULT_RUNS_DIR)
     scripted_fixtures_dir: Path = Path(DEFAULT_SCRIPTED_FIXTURES_DIR)
+    target_kind: Literal["local", "kubernetes"] = "local"
     config_path: Path | None = None
 
 
@@ -141,6 +143,14 @@ def load_config(config_path: str | Path | None = None) -> FactoryConfig:
             raise ValueError(f"{ENV_SCENARIO} must not be empty")
         scenario = normalized_scenario
 
+    target_kind: Literal["local", "kubernetes"] = "local"
+    target_env = env.get(ENV_TARGET)
+    if target_env is not None:
+        normalized_target = target_env.strip()
+        if normalized_target not in {"local", "kubernetes"}:
+            raise ValueError(f"{ENV_TARGET} must be 'local' or 'kubernetes'")
+        target_kind = normalized_target  # type: ignore[assignment]
+
     limits = _limits_from_toml(data)
     runs_dir = _env_path(env, ENV_RUNS_DIR, DEFAULT_RUNS_DIR)
     fixtures_dir = _env_path(env, ENV_SCRIPTED_FIXTURES_DIR, DEFAULT_SCRIPTED_FIXTURES_DIR)
@@ -168,6 +178,7 @@ def load_config(config_path: str | Path | None = None) -> FactoryConfig:
         limits=limits,
         runs_dir=runs_dir,
         scripted_fixtures_dir=fixtures_dir,
+        target_kind=target_kind,
         config_path=resolved_path,
     )
 

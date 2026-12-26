@@ -4,6 +4,8 @@ from service_factory.pipeline.transitions import (
     Transition,
     transition_after_approval,
     transition_after_planner,
+    transition_after_release,
+    transition_after_report,
     transition_after_spec_gate,
 )
 
@@ -30,3 +32,14 @@ def test_transition_after_approval() -> None:
 
     rejected = transition_after_approval(approved=False)
     assert rejected == Transition(next_stage=None, status="rejected_by_human")
+
+
+def test_release_and_report_transitions_are_deterministic_terminal_paths() -> None:
+    assert transition_after_release(passed=True) == Transition(
+        next_stage="dod_report", status="running"
+    )
+    assert transition_after_release(passed=False) == Transition(
+        next_stage="dod_report", status="running"
+    )
+    assert transition_after_report(passed=True) == Transition(next_stage=None, status="completed")
+    assert transition_after_report(passed=False) == Transition(next_stage=None, status="failed")
