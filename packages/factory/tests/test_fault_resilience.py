@@ -287,6 +287,26 @@ def test_fault_verifier_repair_resumes_cached_model_calls_and_pending_write(
             "SELECT stage, tool_name, status FROM tool_calls "
             "WHERE stage = 'verifier_repair' ORDER BY id",
         )
+        builder_model_rows = rows(
+            conn,
+            "SELECT * FROM model_calls WHERE stage = 'builder' ORDER BY id",
+        )
+        builder_tool_rows = rows(
+            conn,
+            "SELECT * FROM tool_calls WHERE stage = 'builder' ORDER BY id",
+        )
+        builder_started = rows(
+            conn,
+            "SELECT * FROM trace_events "
+            "WHERE stage = 'builder' AND event = 'stage_started' ORDER BY id",
+        )
+        verifier_started_before = len(
+            rows(
+                conn,
+                "SELECT * FROM trace_events "
+                "WHERE stage = 'verifier_repair' AND event = 'stage_started'",
+            )
+        )
     finally:
         conn.close()
     assert [(row["model_call_index"], row["status"]) for row in model_rows] == [(1, "committed")]
@@ -310,8 +330,32 @@ def test_fault_verifier_repair_resumes_cached_model_calls_and_pending_write(
             conn,
             "SELECT tool_name, status FROM tool_calls WHERE stage = 'verifier_repair' ORDER BY id",
         )
+        builder_model_rows_after = rows(
+            conn,
+            "SELECT * FROM model_calls WHERE stage = 'builder' ORDER BY id",
+        )
+        builder_tool_rows_after = rows(
+            conn,
+            "SELECT * FROM tool_calls WHERE stage = 'builder' ORDER BY id",
+        )
+        builder_started_after = rows(
+            conn,
+            "SELECT * FROM trace_events "
+            "WHERE stage = 'builder' AND event = 'stage_started' ORDER BY id",
+        )
+        verifier_started_after = len(
+            rows(
+                conn,
+                "SELECT * FROM trace_events "
+                "WHERE stage = 'verifier_repair' AND event = 'stage_started'",
+            )
+        )
     finally:
         conn.close()
+    assert builder_model_rows_after == builder_model_rows
+    assert builder_tool_rows_after == builder_tool_rows
+    assert builder_started_after == builder_started
+    assert verifier_started_after == verifier_started_before + 1
     assert [(row["model_call_index"], row["status"]) for row in model_rows] == [
         (1, "committed"),
         (2, "committed"),

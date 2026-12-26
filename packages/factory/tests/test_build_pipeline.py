@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import threading
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
@@ -32,6 +33,7 @@ from build_helpers import (
     state_snapshot,
 )
 from factory_harness.digests import canonical_json, sha256_bytes
+from factory_harness.faults import InjectedCrash
 from factory_harness.limits import LimitTracker, RunLimits
 from factory_harness.metrics.aggregate import aggregate_run_metrics
 from factory_harness.metrics.registry import HarnessMetrics
@@ -298,6 +300,135 @@ def test_resume_state_guard_rejects_invalid_state_or_missing_artifacts_without_w
     assert code == 2
     assert "error:" in captured.err
     assert not runs_dir.exists() or not any(path.is_dir() for path in runs_dir.iterdir())
+
+
+def _builder_resume_snapshot(run_dir: Path) -> dict[str, Any]:
+    conn = connect(run_dir)
+    try:
+        model_calls = rows(conn, "SELECT * FROM model_calls WHERE stage = 'builder' ORDER BY id")
+        tool_calls = rows(conn, "SELECT * FROM tool_calls WHERE stage = 'builder' ORDER BY id")
+        stage_started = rows(
+            conn,
+            "SELECT * FROM trace_events WHERE stage = 'builder' AND event = 'stage_started' "
+            "ORDER BY id",
+        )
+        checkpoints = rows(conn, "SELECT * FROM checkpoints WHERE stage = 'builder' ORDER BY id")
+    finally:
+        conn.close()
+    metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    builder_gate_results = [
+        entry
+        for entry in metrics_doc["gate_results"]
+        if isinstance(entry, dict) and entry.get("stage") == "builder"
+    ]
+    builder_metrics = {
+        family: [
+            sample
+            for sample in data["samples"]
+            if (sample.get("labels") or {}).get("stage") == "builder"
+        ]
+        for family, data in metrics_doc["harness_metrics"].items()
+    }
+    builder_metrics = {family: samples for family, samples in builder_metrics.items() if samples}
+    return {
+        "model_calls": model_calls,
+        "tool_calls": tool_calls,
+        "stage_started": stage_started,
+        "checkpoints": checkpoints,
+        "gate_results": builder_gate_results,
+        "metrics": builder_metrics,
+    }
+
+
+def test_resume_verifier_entry_skips_builder_and_continues(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_dir, run_id = _approved_run(monkeypatch, tmp_path, capsys)
+
+    def crash_verifier(**_: Any) -> Any:
+        raise InjectedCrash()
+
+    monkeypatch.setattr(resume_module, "run_verifier_repair_stage", crash_verifier)
+    with pytest.raises(InjectedCrash):
+        resume(run_id, capsys)
+    capsys.readouterr()
+
+    crashed = run_row(run_dir, run_id)
+    assert crashed["status"] == "running"
+    assert crashed["next_stage"] == "verifier_repair"
+    before = _builder_resume_snapshot(run_dir)
+    assert before["model_calls"]
+    assert before["tool_calls"]
+    assert before["stage_started"]
+    assert before["checkpoints"]
+    assert before["gate_results"] == [{"stage": "builder", "status": "pass"}]
+
+    builder_calls: list[bool] = []
+    verifier_calls: list[bool] = []
+
+    def forbidden_builder(**_: Any) -> Any:
+        builder_calls.append(True)
+        raise AssertionError("builder must not run when resuming verifier_repair")
+
+    class Sentinel(BaseException):
+        pass
+
+    def stop_verifier(**_: Any) -> Any:
+        verifier_calls.append(True)
+        raise Sentinel()
+
+    monkeypatch.setattr(resume_module, "run_builder_stage", forbidden_builder)
+    monkeypatch.setattr(resume_module, "run_verifier_repair_stage", stop_verifier)
+    with pytest.raises(Sentinel):
+        resume(run_id, capsys)
+    capsys.readouterr()
+
+    assert verifier_calls == [True]
+    assert builder_calls == []
+    after = _builder_resume_snapshot(run_dir)
+    assert after == before
+
+
+def test_resume_verifier_state_requires_builder_evidence_and_workspace(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_dir, run_id = _approved_run(monkeypatch, tmp_path / "no_evidence", capsys)
+    execute_sql(
+        run_dir,
+        "UPDATE runs SET status = ?, next_stage = ? WHERE run_id = ?",
+        ("running", "verifier_repair", run_id),
+    )
+    snapshot = state_snapshot(run_dir)
+    code, out, err = resume(run_id, capsys)
+    assert code == 1
+    assert "resume_state_invalid" in err
+    assert not (run_dir / "workspace").exists()
+    assert state_snapshot(run_dir) == snapshot
+
+    run_dir, run_id = _approved_run(monkeypatch, tmp_path / "missing_workspace", capsys)
+
+    def crash_verifier(**_: Any) -> Any:
+        raise InjectedCrash()
+
+    monkeypatch.setattr(resume_module, "run_verifier_repair_stage", crash_verifier)
+    with pytest.raises(InjectedCrash):
+        resume(run_id, capsys)
+    capsys.readouterr()
+    assert run_row(run_dir, run_id)["next_stage"] == "verifier_repair"
+    assert (run_dir / "artifacts" / "builder" / "build_manifest.json").is_file()
+    assert (run_dir / "workspace" / "pingpong").is_dir()
+
+    shutil.rmtree(run_dir / "workspace")
+    snapshot = state_snapshot(run_dir)
+    code, out, err = resume(run_id, capsys)
+    assert code == 1
+    assert "resume_state_invalid" in err
+    assert not (run_dir / "workspace").exists()
+    assert state_snapshot(run_dir) == snapshot
 
 
 class _ScriptedSpyAdapter:

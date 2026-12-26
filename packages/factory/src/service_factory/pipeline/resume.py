@@ -250,6 +250,25 @@ def validate_resume_inputs(
         plan = Plan.model_validate(plan_payload)
     except Exception as exc:
         raise ResumeStateError(f"committed spec or plan artifact is invalid: {exc}") from exc
+    if (run_row.get("status"), run_row.get("next_stage")) == ("running", "verifier_repair"):
+        try:
+            _load_payload(
+                store,
+                run_dir,
+                run_id,
+                "builder",
+                ARTIFACT_BUILD_MANIFEST,
+                missing_is_mismatch=False,
+            )
+        except ApprovalDigestMismatchError as exc:
+            raise ResumeStateError(
+                f"invalid committed builder/{ARTIFACT_BUILD_MANIFEST} artifact: {exc}"
+            ) from exc
+        workspace = run_dir / "workspace" / spec.service_name
+        if not workspace.is_dir():
+            raise ResumeStateError(
+                f"missing workspace directory for verifier_repair resume: {workspace}"
+            )
     return spec, plan
 
 
@@ -472,7 +491,7 @@ def resume_run(
             workspace = run_dir / "workspace" / spec.service_name
             if workspace.is_dir():
                 policy = load_workspace_policy(workspace)
-            else:
+            elif resume_stage == "builder":
                 render_result = render_workspace(
                     spec=spec,
                     plan=plan,
@@ -482,66 +501,80 @@ def resume_run(
                 )
                 workspace = render_result.workspace_root
                 policy = load_workspace_policy(workspace)
+            else:
+                raise ResumeStateError(
+                    f"missing workspace directory for {resume_stage} resume: {workspace}"
+                )
 
             store.update_run(
                 run_id,
                 status="running",
-                next_stage="builder",
+                next_stage=resume_stage,
                 error_code=None,
             )
-            stage_started_at = time.monotonic()
-            runner.start_stage(builder_cfg, model_stage=True)
-            stage_started = True
-            build_manifest, _builder_loop = run_builder_stage(
-                spec=spec,
-                plan=plan,
-                workspace=workspace,
-                policy=policy,
-                stage_config=builder_cfg,
-                store=store,
-                run_id=run_id,
-                adapter=adapter,
-                adapter_name=adapter_name,
-                scenario=config.scenario,
-                model_alias=config.model_alias_for_stage("builder"),
-                limits=limits,
-                metrics=metrics,
-                redactor=redactor,
-            )
-            runner.commit_artifacts(
-                current_stage,
-                [(ARTIFACT_BUILD_MANIFEST, build_manifest.model_dump(mode="json"))],
-                counters=limits.counters(current_stage),
-                model_call_index=runner.latest_model_call_index(current_stage),
-            )
-            record_trace_event(
-                store,
-                run_id,
-                {"stage": current_stage, "attempt": 1, "event": "gate_result", "status": "pass"},
-                redactor=redactor,
-            )
-            gate_results.append({"stage": current_stage, "status": "pass"})
-            finish_current_stage("pass")
+            if resume_stage == "builder":
+                stage_started_at = time.monotonic()
+                runner.start_stage(builder_cfg, model_stage=True)
+                stage_started = True
+                build_manifest, _builder_loop = run_builder_stage(
+                    spec=spec,
+                    plan=plan,
+                    workspace=workspace,
+                    policy=policy,
+                    stage_config=builder_cfg,
+                    store=store,
+                    run_id=run_id,
+                    adapter=adapter,
+                    adapter_name=adapter_name,
+                    scenario=config.scenario,
+                    model_alias=config.model_alias_for_stage("builder"),
+                    limits=limits,
+                    metrics=metrics,
+                    redactor=redactor,
+                )
+                runner.commit_artifacts(
+                    current_stage,
+                    [(ARTIFACT_BUILD_MANIFEST, build_manifest.model_dump(mode="json"))],
+                    counters=limits.counters(current_stage),
+                    model_call_index=runner.latest_model_call_index(current_stage),
+                )
+                record_trace_event(
+                    store,
+                    run_id,
+                    {
+                        "stage": current_stage,
+                        "attempt": 1,
+                        "event": "gate_result",
+                        "status": "pass",
+                    },
+                    redactor=redactor,
+                )
+                gate_results.append({"stage": current_stage, "status": "pass"})
+                finish_current_stage("pass")
 
-            builder_transition = transition_after_builder()
-            store.update_run(
-                run_id,
-                status=builder_transition.status,
-                next_stage=builder_transition.next_stage,
-                error_code=None,
-            )
-            record_trace_event(
-                store,
-                run_id,
-                {
-                    "stage": current_stage,
-                    "attempt": 1,
-                    "event": "transition",
-                    "status": builder_transition.status,
-                },
-                redactor=redactor,
-            )
-            next_stage_value = builder_transition.next_stage
+                builder_transition = transition_after_builder()
+                store.update_run(
+                    run_id,
+                    status=builder_transition.status,
+                    next_stage=builder_transition.next_stage,
+                    error_code=None,
+                )
+                record_trace_event(
+                    store,
+                    run_id,
+                    {
+                        "stage": current_stage,
+                        "attempt": 1,
+                        "event": "transition",
+                        "status": builder_transition.status,
+                    },
+                    redactor=redactor,
+                )
+                next_stage_value = builder_transition.next_stage
+            elif resume_stage == "verifier_repair":
+                next_stage_value = resume_stage
+            else:
+                raise ResumeStateError(f"unsupported resume stage: {resume_stage}")
 
             current_stage = "verifier_repair"
             stage_started_at = time.monotonic()
