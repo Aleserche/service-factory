@@ -889,6 +889,78 @@ def test_repair_messages_exclude_passing_gate_evidence_and_include_only_cited_fi
     assert "src/pingpong/domain/**" in builder_text
 
 
+def test_repair_messages_normalize_volatile_gate_output_for_stable_resume_digests(
+    tmp_path: Path,
+) -> None:
+    configs = load_stage_configs()
+    stage_config = configs["verifier_repair"]
+
+    def build_messages(output_excerpt: str) -> str:
+        gate = GateEvidence(
+            gate_id="G5",
+            name="integration_tests",
+            status="fail",
+            started_at="2026-12-26T00:00:00Z",
+            finished_at="2026-12-26T00:00:05Z",
+            command="python -m pytest tests/integration -q",
+            exit_code=1,
+            facts={"output_excerpt": output_excerpt},
+        )
+        messages = repair_messages(
+            failing_gates=[gate],
+            workspace=tmp_path,
+            stage_config=stage_config,
+            redactor=Redactor(),
+        )
+        return messages[1].content
+
+    first = build_messages(
+        "\n".join(
+            [
+                (
+                    "%6|1798275783.090|FAIL|rdkafka#producer-1| "
+                    "[thrd:127.0.0.1:58779/bootstrap]: Disconnected "
+                    "(after 0ms in state APIVERSION_QUERY)"
+                ),
+                "bootstrap]: Disconnected: connection reset by peer (after 826ms in state UP)",
+                "127.0.0.1:58779/1: Disconnected (after 12ms in state CONNECT)",
+                (
+                    '{"path": "/ping", "event": "unhandled_error", '
+                    '"timestamp": "2026-12-26T09:03:05.317408Z"}'
+                ),
+                "FAILED tests/integration/test_contract.py::test_http_kafka_event_contract_schema",
+                "1 failed, 1 warning in 6.91s",
+            ]
+        )
+    )
+    second = build_messages(
+        "\n".join(
+            [
+                (
+                    "%6|1798276999.123|FAIL|rdkafka#producer-2| "
+                    "[thrd:127.0.0.1:60111/bootstrap]: Disconnected "
+                    "(after 4ms in state APIVERSION_QUERY)"
+                ),
+                "bootstrap]: Disconnected: connection closed by peer (after 3ms in state UP)",
+                "127.0.0.1:60111/1: Disconnected (after 999ms in state CONNECT)",
+                (
+                    '{"path": "/ping", "event": "unhandled_error", '
+                    '"timestamp": "2026-12-26T10:11:22.123456Z"}'
+                ),
+                "FAILED tests/integration/test_contract.py::test_http_kafka_event_contract_schema",
+                "1 failed, 1 warning in 4.02s",
+            ]
+        )
+    )
+    assert first == second
+    assert "test_http_kafka_event_contract_schema" in first
+    assert "<timestamp>" in first
+    assert "<duration>" in first
+    assert "rdkafka#" not in first
+    assert "58779" not in first
+    assert "60111" not in first
+
+
 def test_repair_exhaustion_writes_failed_report_preserves_evidence_and_fails_run(
     kafka_bootstrap: str,
     monkeypatch: pytest.MonkeyPatch,
