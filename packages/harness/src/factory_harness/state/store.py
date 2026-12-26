@@ -373,13 +373,25 @@ class RunStore:
             conn.execute("UPDATE runs SET updated_at = ? WHERE run_id = ?", (now, run_id))
         return checkpoint_id
 
-    def latest_checkpoint(self, run_id: str) -> dict[str, Any] | None:
+    def latest_checkpoint(
+        self,
+        run_id: str,
+        *,
+        stage: str | None = None,
+        artifact_type: str | None = None,
+    ) -> dict[str, Any] | None:
         with self._lock:
             row = (
                 self._connection()
                 .execute(
-                    "SELECT * FROM checkpoints WHERE run_id = ? ORDER BY id DESC LIMIT 1",
-                    (run_id,),
+                    """
+                    SELECT * FROM checkpoints
+                    WHERE run_id = :run_id
+                      AND (:stage IS NULL OR stage = :stage)
+                      AND (:artifact_type IS NULL OR artifact_type = :artifact_type)
+                    ORDER BY id DESC LIMIT 1
+                    """,
+                    {"run_id": run_id, "stage": stage, "artifact_type": artifact_type},
                 )
                 .fetchone()
             )

@@ -93,6 +93,7 @@ class LimitTracker:
         limits: RunLimits | None = None,
         *,
         clock: Callable[[], float] = time.monotonic,
+        checkpoint_counters: dict[str, Any] | None = None,
     ) -> None:
         self.limits = limits or RunLimits()
         self._clock = clock
@@ -100,19 +101,23 @@ class LimitTracker:
         self._paused_total = 0.0
         self._pause_started: float | None = None
 
-        self._iterations = 0
-        self._tool_calls = 0
-        self._tokens_in = 0
-        self._tokens_out = 0
-        self._schema_retries = 0
-        self._repair_attempts = 0
-        self._cost_usd = 0.0
+        # Only restore run-wide usage; stage limits start fresh at the next stage.
+        saved = checkpoint_counters
+        self._iterations = int(saved["iterations"]) if saved is not None else 0
+        self._tool_calls = int(saved["tool_calls"]) if saved is not None else 0
+        self._tokens_in = int(saved["tokens_in"]) if saved is not None else 0
+        self._tokens_out = int(saved["tokens_out"]) if saved is not None else 0
+        self._schema_retries = int(saved["schema_retries"]) if saved is not None else 0
+        self._repair_attempts = int(saved["repair_attempts"]) if saved is not None else 0
+        self._cost_usd = float(saved["cost_usd"]) if saved is not None else 0.0
+        self._prior_wall_clock = float(saved["wall_clock_s"]) if saved is not None else 0.0
 
         self._stages: dict[str, _StageUsage] = {}
         self._current_stage: str | None = None
 
     # -- wall clock ---------------------------------------------------------
     def active_wall_clock(self) -> float:
+        """Returns active time in this invocation, excluding restored usage."""
         now = self._clock()
         paused = self._paused_total
         if self._pause_started is not None:
@@ -120,7 +125,7 @@ class LimitTracker:
         return max(0.0, now - self._run_started - paused)
 
     def elapsed_wall_clock(self) -> float:
-        return self.active_wall_clock()
+        return self._prior_wall_clock + self.active_wall_clock()
 
     def pause(self) -> None:
         """Excludes wait time (for example human_gate) from active wall clock."""
@@ -172,7 +177,7 @@ class LimitTracker:
     # -- checks and counters ------------------------------------------------
     def check_wall_clock(self, stage: str | None = None) -> None:
         active = self.active_wall_clock()
-        if active >= self.limits.max_wall_clock_s:
+        if self._prior_wall_clock + active >= self.limits.max_wall_clock_s:
             raise LimitExceeded(
                 "wall_clock",
                 f"run wall-clock limit reached ({self.limits.max_wall_clock_s}s)",
@@ -191,7 +196,7 @@ class LimitTracker:
 
     def remaining_wall_clock(self, stage: str | None = None) -> float:
         active = self.active_wall_clock()
-        remaining = max(0.0, self.limits.max_wall_clock_s - active)
+        remaining = max(0.0, self.limits.max_wall_clock_s - self._prior_wall_clock - active)
         usage = self._resolve_stage(stage)
         if (
             usage is not None
@@ -329,7 +334,7 @@ class LimitTracker:
             "schema_retries": self._schema_retries,
             "repair_attempts": self._repair_attempts,
             "cost_usd": self._cost_usd,
-            "wall_clock_s": round(active, 3),
+            "wall_clock_s": round(self._prior_wall_clock + active, 3),
         }
         usage = self._resolve_stage(stage)
         if usage is not None:

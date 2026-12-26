@@ -203,16 +203,35 @@ def validate_resume_inputs(
 ) -> tuple[NormalizedSpec, Plan]:
     """Validates run state, required artifacts and approval without mutating state."""
 
-    run_row = store.get_run(run_id)
+    return _validate_resume_inputs(
+        store,
+        run_dir,
+        run_id,
+        run_row=store.get_run(run_id),
+        manifest=manifest,
+        configured_mode=configured_mode,
+    )
+
+
+def _validate_resume_inputs(
+    store: RunStore,
+    run_dir: Path,
+    run_id: str,
+    *,
+    run_row: dict[str, Any],
+    manifest: GoldenPathManifest,
+    configured_mode: str,
+) -> tuple[NormalizedSpec, Plan]:
+    resume_stage = run_row.get("next_stage")
     allowed_states = {
         ("approved_pending_builder", "builder"),
         ("running", "builder"),
         ("running", "verifier_repair"),
     }
-    if (run_row.get("status"), run_row.get("next_stage")) not in allowed_states:
+    if (run_row.get("status"), resume_stage) not in allowed_states:
         raise ResumeStateError(
-            "run must be resumable at builder (approved_pending_builder or interrupted running), "
-            f"got status={run_row.get('status')!r} next_stage={run_row.get('next_stage')!r}"
+            "run must be resumable at builder or verifier_repair, "
+            f"got status={run_row.get('status')!r} next_stage={resume_stage!r}"
         )
     if str(run_row.get("mode")) != configured_mode:
         raise ResumeStateError(
@@ -250,7 +269,7 @@ def validate_resume_inputs(
         plan = Plan.model_validate(plan_payload)
     except Exception as exc:
         raise ResumeStateError(f"committed spec or plan artifact is invalid: {exc}") from exc
-    if (run_row.get("status"), run_row.get("next_stage")) == ("running", "verifier_repair"):
+    if resume_stage == "verifier_repair":
         try:
             _load_payload(
                 store,
@@ -310,7 +329,7 @@ def resume_run(
     try:
         try:
             store = RunStore(run_dir / "state.sqlite3")
-            store.get_run(run_id)
+            resume_row = store.get_run(run_id)
         except UnsupportedSchemaVersion as exc:
             print(redactor.redact_text(f"error: {exc}"), file=err_stream)
             return 1
@@ -323,13 +342,39 @@ def resume_run(
 
         try:
             manifest = load_template_manifest()
-            spec, plan = validate_resume_inputs(
+            spec, plan = _validate_resume_inputs(
                 store,
                 run_dir,
                 run_id,
+                run_row=resume_row,
                 manifest=manifest,
                 configured_mode=config.model_mode,
             )
+            resume_stage = str(resume_row["next_stage"])
+            workspace = run_dir / "workspace" / spec.service_name
+            policy = None
+            if resume_stage == "verifier_repair":
+                try:
+                    policy = load_workspace_policy(workspace)
+                except ValueError as exc:
+                    raise ResumeStateError(
+                        f"invalid workspace policy for verifier_repair resume: {exc}"
+                    ) from exc
+                # Verifier calls are accounted for by their existing replay path.
+                checkpoint = store.latest_checkpoint(
+                    run_id, stage="builder", artifact_type=ARTIFACT_BUILD_MANIFEST
+                )
+                if checkpoint is None:
+                    raise ResumeStateError("missing completed builder checkpoint")
+                try:
+                    counters = json.loads(checkpoint["counters_json"])
+                    if not isinstance(counters, dict):
+                        raise ValueError("checkpoint counters must be an object")
+                    limits = LimitTracker(config.limits, checkpoint_counters=counters)
+                except (KeyError, TypeError, ValueError, OverflowError) as exc:
+                    raise ResumeStateError("invalid completed builder checkpoint counters") from exc
+            else:
+                limits = LimitTracker(config.limits)
         except ApprovalDigestMismatchError as exc:
             print(
                 redactor.redact_text(f"error: approval_digest_mismatch: {exc}"),
@@ -430,8 +475,6 @@ def resume_run(
         for (stage_key, fault_key), count in trace_faults.items():
             for _ in range(max(0, count - existing_faults.get((stage_key, fault_key), 0))):
                 metrics.record_fault_injection(stage_key, fault_key)
-        resume_row = store.get_run(run_id)
-        resume_stage = str(resume_row.get("next_stage") or "builder")
         metrics.record_checkpoint_resume(resume_stage)
         record_trace_event(
             store,
@@ -444,7 +487,6 @@ def resume_run(
             },
             redactor=redactor,
         )
-        limits = LimitTracker(config.limits)
         artifacts = ArtifactStore(run_dir, run_id, redactor)
         runner = BaselineRunner(
             store=store,
@@ -457,7 +499,7 @@ def resume_run(
         )
         existing_gate_results, base_wall = _read_metrics_context(run_dir)
         finalization_errors: list[str] = []
-        current_stage = "builder"
+        current_stage = resume_stage
         stage_started = False
         stage_started_at = 0.0
         stage_outcome: str | None = None
@@ -488,23 +530,17 @@ def resume_run(
                 stage_outcome = outcome_value
 
         try:
-            workspace = run_dir / "workspace" / spec.service_name
-            if workspace.is_dir():
+            if policy is None:
+                if not workspace.is_dir():
+                    render_result = render_workspace(
+                        spec=spec,
+                        plan=plan,
+                        manifest=manifest,
+                        run_dir=run_dir,
+                        redactor=redactor,
+                    )
+                    workspace = render_result.workspace_root
                 policy = load_workspace_policy(workspace)
-            elif resume_stage == "builder":
-                render_result = render_workspace(
-                    spec=spec,
-                    plan=plan,
-                    manifest=manifest,
-                    run_dir=run_dir,
-                    redactor=redactor,
-                )
-                workspace = render_result.workspace_root
-                policy = load_workspace_policy(workspace)
-            else:
-                raise ResumeStateError(
-                    f"missing workspace directory for {resume_stage} resume: {workspace}"
-                )
 
             store.update_run(
                 run_id,
@@ -512,6 +548,8 @@ def resume_run(
                 next_stage=resume_stage,
                 error_code=None,
             )
+            run_status = "running"
+            next_stage_value = resume_stage
             if resume_stage == "builder":
                 stage_started_at = time.monotonic()
                 runner.start_stage(builder_cfg, model_stage=True)
@@ -552,6 +590,23 @@ def resume_run(
                 gate_results.append({"stage": current_stage, "status": "pass"})
                 finish_current_stage("pass")
 
+                # Save completed builder metrics before making verifier directly resumable.
+                merge_metrics_files(
+                    run_dir,
+                    new_metrics=metrics,
+                    status="running",
+                    wall_clock_s=base_wall + limits.active_wall_clock(),
+                    gate_results=gate_results,
+                    redactor=redactor,
+                    clear_run_outcomes=True,
+                )
+                # The final report merges the saved summary with this new delta.
+                metrics = HarnessMetrics()
+                runner.metrics = metrics
+                bind_fault_controller(
+                    adapter, store=store, run_id=run_id, redactor=redactor, metrics=metrics
+                )
+
                 builder_transition = transition_after_builder()
                 store.update_run(
                     run_id,
@@ -571,10 +626,6 @@ def resume_run(
                     redactor=redactor,
                 )
                 next_stage_value = builder_transition.next_stage
-            elif resume_stage == "verifier_repair":
-                next_stage_value = resume_stage
-            else:
-                raise ResumeStateError(f"unsupported resume stage: {resume_stage}")
 
             current_stage = "verifier_repair"
             stage_started_at = time.monotonic()

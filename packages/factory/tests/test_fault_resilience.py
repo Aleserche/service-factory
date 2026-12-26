@@ -295,10 +295,9 @@ def test_fault_verifier_repair_resumes_cached_model_calls_and_pending_write(
             conn,
             "SELECT * FROM tool_calls WHERE stage = 'builder' ORDER BY id",
         )
-        builder_started = rows(
+        builder_trace = rows(
             conn,
-            "SELECT * FROM trace_events "
-            "WHERE stage = 'builder' AND event = 'stage_started' ORDER BY id",
+            "SELECT * FROM trace_events WHERE stage = 'builder' ORDER BY id",
         )
         verifier_started_before = len(
             rows(
@@ -314,6 +313,11 @@ def test_fault_verifier_repair_resumes_cached_model_calls_and_pending_write(
         ("write_file", "pending")
     ]
 
+    # Budget exactly two builder calls and two verifier calls, including replay.
+    assert len(builder_model_rows) == 2
+    config = tmp_path / "tight-resume.toml"
+    config.write_text("[limits]\nmax_iterations = 4\n", encoding="utf-8")
+    monkeypatch.setenv("FACTORY_CONFIG", str(config))
     code, out, err = resume(run_id, capsys)
     assert code == 0, (out, err)
     assert run_row(run_dir, run_id)["status"] == "completed"
@@ -338,10 +342,9 @@ def test_fault_verifier_repair_resumes_cached_model_calls_and_pending_write(
             conn,
             "SELECT * FROM tool_calls WHERE stage = 'builder' ORDER BY id",
         )
-        builder_started_after = rows(
+        builder_trace_after = rows(
             conn,
-            "SELECT * FROM trace_events "
-            "WHERE stage = 'builder' AND event = 'stage_started' ORDER BY id",
+            "SELECT * FROM trace_events WHERE stage = 'builder' ORDER BY id",
         )
         verifier_started_after = len(
             rows(
@@ -354,7 +357,7 @@ def test_fault_verifier_repair_resumes_cached_model_calls_and_pending_write(
         conn.close()
     assert builder_model_rows_after == builder_model_rows
     assert builder_tool_rows_after == builder_tool_rows
-    assert builder_started_after == builder_started
+    assert builder_trace_after == builder_trace
     assert verifier_started_after == verifier_started_before + 1
     assert [(row["model_call_index"], row["status"]) for row in model_rows] == [
         (1, "committed"),

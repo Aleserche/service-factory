@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
+import sys
 import threading
 from collections.abc import Callable, Generator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -41,6 +43,7 @@ from factory_harness.model import ModelRequest, ModelResponse, ScriptedAdapter
 from factory_harness.redaction import Redactor
 from factory_harness.state.store import RunStore
 from factory_harness.tools import (
+    PROTECTED_MANIFEST_REL,
     ProtectedFileViolation,
     WorkspacePolicy,
     check_protected_files,
@@ -307,11 +310,7 @@ def _builder_resume_snapshot(run_dir: Path) -> dict[str, Any]:
     try:
         model_calls = rows(conn, "SELECT * FROM model_calls WHERE stage = 'builder' ORDER BY id")
         tool_calls = rows(conn, "SELECT * FROM tool_calls WHERE stage = 'builder' ORDER BY id")
-        stage_started = rows(
-            conn,
-            "SELECT * FROM trace_events WHERE stage = 'builder' AND event = 'stage_started' "
-            "ORDER BY id",
-        )
+        trace = rows(conn, "SELECT * FROM trace_events WHERE stage = 'builder' ORDER BY id")
         checkpoints = rows(conn, "SELECT * FROM checkpoints WHERE stage = 'builder' ORDER BY id")
     finally:
         conn.close()
@@ -333,11 +332,26 @@ def _builder_resume_snapshot(run_dir: Path) -> dict[str, Any]:
     return {
         "model_calls": model_calls,
         "tool_calls": tool_calls,
-        "stage_started": stage_started,
+        "trace": trace,
         "checkpoints": checkpoints,
         "gate_results": builder_gate_results,
         "metrics": builder_metrics,
     }
+
+
+def _interrupt_at_verifier(
+    monkeypatch: pytest.MonkeyPatch,
+    run_id: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def crash_verifier(**_: Any) -> Any:
+        raise InjectedCrash()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(resume_module, "run_verifier_repair_stage", crash_verifier)
+        with pytest.raises(InjectedCrash):
+            resume(run_id, capsys)
+    capsys.readouterr()
 
 
 def test_resume_verifier_entry_skips_builder_and_continues(
@@ -347,13 +361,7 @@ def test_resume_verifier_entry_skips_builder_and_continues(
 ) -> None:
     run_dir, run_id = _approved_run(monkeypatch, tmp_path, capsys)
 
-    def crash_verifier(**_: Any) -> Any:
-        raise InjectedCrash()
-
-    monkeypatch.setattr(resume_module, "run_verifier_repair_stage", crash_verifier)
-    with pytest.raises(InjectedCrash):
-        resume(run_id, capsys)
-    capsys.readouterr()
+    _interrupt_at_verifier(monkeypatch, run_id, capsys)
 
     crashed = run_row(run_dir, run_id)
     assert crashed["status"] == "running"
@@ -361,7 +369,7 @@ def test_resume_verifier_entry_skips_builder_and_continues(
     before = _builder_resume_snapshot(run_dir)
     assert before["model_calls"]
     assert before["tool_calls"]
-    assert before["stage_started"]
+    assert any(item["event"] == "stage_started" for item in before["trace"])
     assert before["checkpoints"]
     assert before["gate_results"] == [{"stage": "builder", "status": "pass"}]
 
@@ -391,6 +399,146 @@ def test_resume_verifier_entry_skips_builder_and_continues(
     assert after == before
 
 
+def test_resume_verifier_charges_builder_against_run_iteration_limit(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_dir, run_id = _approved_run(monkeypatch, tmp_path, capsys, scenario="repair")
+    _interrupt_at_verifier(monkeypatch, run_id, capsys)
+    before = _builder_resume_snapshot(run_dir)
+    assert len(before["model_calls"]) == 2
+    monkeypatch.setenv("FACTORY_CONFIG", str(_write_config(tmp_path, max_iterations=2)))
+    failure = GateEvidence(
+        gate_id="G4",
+        name="unit_tests",
+        status="fail",
+        started_at="2026-12-26T00:00:00Z",
+        finished_at="2026-12-26T00:00:01Z",
+        command="pytest tests/unit",
+        exit_code=1,
+    )
+    monkeypatch.setattr(build_module, "run_verifier_gates", lambda **_: [failure])
+
+    code, out, err = resume(run_id, capsys)
+
+    assert code == 1, (out, err)
+    assert "limit_exceeded: iterations" in err
+    assert run_row(run_dir, run_id)["status"] == "limit_exceeded"
+    with closing(connect(run_dir)) as conn:
+        assert not rows(conn, "SELECT * FROM model_calls WHERE stage = 'verifier_repair'")
+    assert _builder_resume_snapshot(run_dir) == before
+
+
+def test_resume_verifier_preserves_builder_metrics_after_process_exit(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_dir, run_id = _approved_run(monkeypatch, tmp_path, capsys)
+    crash_script = """\
+import os
+import sys
+from service_factory.cli import main
+from service_factory.pipeline import resume
+
+resume.run_verifier_repair_stage = lambda **_: os._exit(42)
+sys.exit(main(["run", "--resume", sys.argv[1]]))
+"""
+    crashed = subprocess.run(
+        [sys.executable, "-c", crash_script, run_id],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert crashed.returncode == 42, crashed.stderr
+    assert run_row(run_dir, run_id)["next_stage"] == "verifier_repair"
+    before = _builder_resume_snapshot(run_dir)
+
+    # Allow the normal report machinery to run without invoking Docker.
+    monkeypatch.setattr(build_module, "run_verifier_gates", lambda **_: [])
+    monkeypatch.setattr(
+        resume_module, "make_release_target", lambda **kwargs: StaticReleaseTarget(kwargs["spec"])
+    )
+    code, out, err = resume(run_id, capsys)
+    assert "report: report.json" in out, (code, err)
+    after = _builder_resume_snapshot(run_dir)
+    assert after["gate_results"] == [{"stage": "builder", "status": "pass"}]
+    assert after == before
+    report = json.loads((run_dir / "report.json").read_text(encoding="utf-8"))
+    assert (
+        metric_value(
+            {"harness_metrics": report["metrics"]["summary"]},
+            "factory_harness_stage_runs_total",
+            stage="builder",
+            outcome="pass",
+        )
+        == 1.0
+    )
+
+
+@pytest.mark.parametrize("bad_policy", [None, b"{", b"{}"], ids=["missing", "json", "schema"])
+def test_resume_verifier_invalid_workspace_policy_can_be_retried(
+    bad_policy: bytes | None,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_dir, run_id = _approved_run(monkeypatch, tmp_path, capsys)
+    _interrupt_at_verifier(monkeypatch, run_id, capsys)
+    policy_path = run_dir / "workspace" / "pingpong" / PROTECTED_MANIFEST_REL
+    original = policy_path.read_bytes()
+    if bad_policy is None:
+        policy_path.unlink()
+    else:
+        policy_path.write_bytes(bad_policy)
+    snapshot = state_snapshot(run_dir)
+
+    code, _, err = resume(run_id, capsys)
+
+    assert code == 1
+    assert "resume_state_invalid" in err
+    assert state_snapshot(run_dir) == snapshot
+
+    policy_path.write_bytes(original)
+    before = _builder_resume_snapshot(run_dir)
+    _interrupt_at_verifier(monkeypatch, run_id, capsys)
+    assert run_row(run_dir, run_id)["next_stage"] == "verifier_repair"
+    assert _builder_resume_snapshot(run_dir) == before
+
+
+@pytest.mark.parametrize("damage", ["missing_file", "invalid_json", "digest_mismatch"])
+def test_resume_verifier_rejects_invalid_committed_builder_manifest(
+    damage: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_dir, run_id = _approved_run(monkeypatch, tmp_path, capsys)
+    _interrupt_at_verifier(monkeypatch, run_id, capsys)
+    manifest_path = run_dir / "artifacts" / "builder" / "build_manifest.json"
+    if damage == "missing_file":
+        manifest_path.unlink()
+    elif damage == "invalid_json":
+        manifest_path.write_bytes(b"{")
+        execute_sql(
+            run_dir,
+            "UPDATE artifacts SET sha256 = ? WHERE stage = 'builder' AND artifact_type = ?",
+            (sha256_bytes(b"{"), "build_manifest"),
+        )
+    else:
+        manifest_path.write_bytes(manifest_path.read_bytes() + b" ")
+    snapshot = state_snapshot(run_dir)
+
+    code, _, err = resume(run_id, capsys)
+
+    assert code == 1
+    assert "resume_state_invalid" in err
+    assert "builder/build_manifest" in err
+    assert state_snapshot(run_dir) == snapshot
+
+
 def test_resume_verifier_state_requires_builder_evidence_and_workspace(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -411,13 +559,7 @@ def test_resume_verifier_state_requires_builder_evidence_and_workspace(
 
     run_dir, run_id = _approved_run(monkeypatch, tmp_path / "missing_workspace", capsys)
 
-    def crash_verifier(**_: Any) -> Any:
-        raise InjectedCrash()
-
-    monkeypatch.setattr(resume_module, "run_verifier_repair_stage", crash_verifier)
-    with pytest.raises(InjectedCrash):
-        resume(run_id, capsys)
-    capsys.readouterr()
+    _interrupt_at_verifier(monkeypatch, run_id, capsys)
     assert run_row(run_dir, run_id)["next_stage"] == "verifier_repair"
     assert (run_dir / "artifacts" / "builder" / "build_manifest.json").is_file()
     assert (run_dir / "workspace" / "pingpong").is_dir()
