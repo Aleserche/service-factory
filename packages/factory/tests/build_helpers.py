@@ -4,10 +4,18 @@ import json
 import os
 import sqlite3
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from service_factory.cli import main
+from service_factory.release import (
+    BuildImageResult,
+    DeployResult,
+    ObservabilityResult,
+    ReadyResult,
+    SmokeCheckResult,
+    SmokeResult,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PINGPONG_DIR = REPO_ROOT / "specs" / "pingpong"
@@ -22,6 +30,7 @@ ENV_KEYS = (
     "FACTORY_LLM_API_KEY",
     "FACTORY_RUNS_DIR",
     "FACTORY_SCRIPTED_FIXTURES_DIR",
+    "FACTORY_TARGET",
 )
 TABLES = (
     "runs",
@@ -223,3 +232,122 @@ def bounded_prom_check(prom_text: str, run_id: str, forbidden_content: tuple[str
                     assert " " not in value
     for forbidden in (run_id, *forbidden_content):
         assert forbidden not in prom_text
+
+
+class StaticReleaseTarget:
+    """Fast deterministic ReleaseTarget test double without Docker or Kafka."""
+
+    target_kind: Literal["local", "kubernetes"] = "local"
+
+    def __init__(
+        self,
+        spec: Any,
+        *,
+        fail_at: str | None = None,
+        cleanup_calls: list[bool] | None = None,
+    ) -> None:
+        self._spec = spec
+        self._fail_at = fail_at
+        self.cleanup_calls = cleanup_calls if cleanup_calls is not None else []
+        self.call_order: list[str] = []
+        self.image_digest = "sha256:" + "a" * 64
+
+    def build_image(self) -> BuildImageResult:
+        self.call_order.append("build_image")
+        if self._fail_at == "build_image":
+            return BuildImageResult(
+                ok=False,
+                image_digest=None,
+                image_tag="fake:tag",
+                command="fake:build",
+                exit_code=1,
+                facts={"build_ok": False, "error": "injected build failure"},
+            )
+        return BuildImageResult(
+            ok=True,
+            image_digest=self.image_digest,
+            image_tag="fake:tag",
+            command="fake:build",
+            exit_code=0,
+            facts={"build_ok": True},
+        )
+
+    def deploy(self, build: BuildImageResult) -> DeployResult:
+        del build
+        self.call_order.append("deploy")
+        ok = self._fail_at != "deploy"
+        return DeployResult(
+            ok=ok,
+            target_kind="local",
+            command="fake:deploy",
+            exit_code=0 if ok else 1,
+            facts={
+                "deploy_ok": ok,
+                **({} if ok else {"error": "injected deploy failure"}),
+            },
+        )
+
+    def wait_ready(self, build: BuildImageResult, deploy: DeployResult) -> ReadyResult:
+        del build, deploy
+        self.call_order.append("wait_ready")
+        ok = self._fail_at != "wait_ready"
+        return ReadyResult(
+            ok=ok,
+            command="fake:wait_ready",
+            exit_code=0 if ok else 1,
+            facts={
+                "healthy": ok,
+                "containers": [
+                    {
+                        "service": "api",
+                        "state": "running",
+                        "health": "healthy" if ok else "unhealthy",
+                    }
+                ],
+            },
+        )
+
+    def smoke(self, build: BuildImageResult, ready: ReadyResult) -> SmokeResult:
+        del build, ready
+        self.call_order.append("smoke")
+        ok = self._fail_at != "smoke"
+        checks = [
+            SmokeCheckResult(
+                check_id=check.id,
+                check_type=check.type,
+                passed=ok,
+                facts={"fake": True},
+            )
+            for check in self._spec.dod
+        ]
+        return SmokeResult(
+            ok=ok,
+            run_marker="fake-run-marker",
+            checks=checks,
+            command="fake:smoke",
+            exit_code=0 if ok else 1,
+            facts={"all_passed": ok},
+        )
+
+    def observability_check(
+        self, build: BuildImageResult, ready: ReadyResult, smoke: SmokeResult
+    ) -> ObservabilityResult:
+        del build, ready, smoke
+        self.call_order.append("observability_check")
+        ok = self._fail_at != "observability"
+        return ObservabilityResult(
+            ok=ok,
+            command="fake:observability",
+            exit_code=0 if ok else 1,
+            facts={
+                "target_kind": "local",
+                "required_series_present": ok,
+                "missing_series": [] if ok else [{"name": "http_requests_total", "labels": {}}],
+                "dashboard_valid": ok,
+                "dashboard_queries": ["http_requests_total"],
+                "dashboard_missing_series": [],
+            },
+        )
+
+    def cleanup(self) -> None:
+        self.cleanup_calls.append(True)

@@ -1,0 +1,417 @@
+{
+  "$defs": {
+    "FileDigest": {
+      "additionalProperties": false,
+      "description": "Relative workspace path and its SHA-256 digest.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "FileDigest",
+      "type": "object"
+    },
+    "GateEvidence": {
+      "additionalProperties": false,
+      "description": "Machine-verifiable evidence record for one DoD gate.",
+      "properties": {
+        "artifacts": {
+          "items": {
+            "$ref": "#/$defs/FileDigest"
+          },
+          "title": "Artifacts",
+          "type": "array"
+        },
+        "command": {
+          "default": "",
+          "title": "Command",
+          "type": "string"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exit Code"
+        },
+        "facts": {
+          "additionalProperties": true,
+          "title": "Facts",
+          "type": "object"
+        },
+        "finished_at": {
+          "minLength": 1,
+          "title": "Finished At",
+          "type": "string"
+        },
+        "gate_id": {
+          "minLength": 1,
+          "title": "Gate Id",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "required": {
+          "default": true,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "started_at": {
+          "minLength": 1,
+          "title": "Started At",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "fail",
+            "not_run"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "gate_id",
+        "name",
+        "status",
+        "started_at",
+        "finished_at"
+      ],
+      "title": "GateEvidence",
+      "type": "object"
+    },
+    "ManualEditEntry": {
+      "additionalProperties": false,
+      "description": "One unexplained workspace delta or unaccounted canonical source file.",
+      "properties": {
+        "actual_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actual Sha256"
+        },
+        "expected_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Sha256"
+        },
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "unexplained_delta",
+            "unaccounted_source_file",
+            "missing_attributed_file"
+          ],
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "reason"
+      ],
+      "title": "ManualEditEntry",
+      "type": "object"
+    },
+    "ManualEdits": {
+      "additionalProperties": false,
+      "description": "Measured manual edits: count and listed entries.",
+      "properties": {
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/ManualEditEntry"
+          },
+          "title": "Entries",
+          "type": "array"
+        }
+      },
+      "required": [
+        "count",
+        "entries"
+      ],
+      "title": "ManualEdits",
+      "type": "object"
+    },
+    "ReportApproval": {
+      "additionalProperties": false,
+      "description": "Recorded human approval binding.",
+      "properties": {
+        "approver": {
+          "title": "Approver",
+          "type": "string"
+        },
+        "decided_at": {
+          "title": "Decided At",
+          "type": "string"
+        },
+        "decision": {
+          "title": "Decision",
+          "type": "string"
+        },
+        "dod_digest": {
+          "title": "Dod Digest",
+          "type": "string"
+        },
+        "factory_version": {
+          "title": "Factory Version",
+          "type": "string"
+        },
+        "plan_digest": {
+          "title": "Plan Digest",
+          "type": "string"
+        },
+        "spec_digest": {
+          "title": "Spec Digest",
+          "type": "string"
+        },
+        "template_manifest_digest": {
+          "title": "Template Manifest Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "decision",
+        "approver",
+        "decided_at",
+        "spec_digest",
+        "plan_digest",
+        "dod_digest",
+        "template_manifest_digest",
+        "factory_version"
+      ],
+      "title": "ReportApproval",
+      "type": "object"
+    },
+    "ReportMetrics": {
+      "additionalProperties": false,
+      "description": "Harness metrics summary embedded in the report plus snapshot links.",
+      "properties": {
+        "metrics_json": {
+          "title": "Metrics Json",
+          "type": "string"
+        },
+        "metrics_prom": {
+          "title": "Metrics Prom",
+          "type": "string"
+        },
+        "summary": {
+          "additionalProperties": true,
+          "title": "Summary",
+          "type": "object"
+        }
+      },
+      "required": [
+        "summary",
+        "metrics_json",
+        "metrics_prom"
+      ],
+      "title": "ReportMetrics",
+      "type": "object"
+    },
+    "ReportSpec": {
+      "additionalProperties": false,
+      "description": "Service identity and normalized spec digest.",
+      "properties": {
+        "digest": {
+          "minLength": 1,
+          "title": "Digest",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "digest"
+      ],
+      "title": "ReportSpec",
+      "type": "object"
+    },
+    "ReportTarget": {
+      "additionalProperties": false,
+      "description": "Selected release target identity.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "local",
+            "kubernetes"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "namespace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Namespace"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "ReportTarget",
+      "type": "object"
+    },
+    "ReportValidation": {
+      "additionalProperties": false,
+      "description": "Validation verdict status and committed verdict digest.",
+      "properties": {
+        "digest": {
+          "title": "Digest",
+          "type": "string"
+        },
+        "status": {
+          "minLength": 1,
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "digest"
+      ],
+      "title": "ReportValidation",
+      "type": "object"
+    }
+  },
+  "$id": "https://service-factory.local/contracts/report.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "approval": {
+      "$ref": "#/$defs/ReportApproval"
+    },
+    "created_at": {
+      "minLength": 1,
+      "title": "Created At",
+      "type": "string"
+    },
+    "factory_version": {
+      "minLength": 1,
+      "title": "Factory Version",
+      "type": "string"
+    },
+    "gates": {
+      "items": {
+        "$ref": "#/$defs/GateEvidence"
+      },
+      "title": "Gates",
+      "type": "array"
+    },
+    "limits": {
+      "additionalProperties": true,
+      "title": "Limits",
+      "type": "object"
+    },
+    "manual_edits": {
+      "$ref": "#/$defs/ManualEdits"
+    },
+    "metrics": {
+      "$ref": "#/$defs/ReportMetrics"
+    },
+    "mode": {
+      "enum": [
+        "scripted",
+        "live"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "overall": {
+      "enum": [
+        "pass",
+        "fail"
+      ],
+      "title": "Overall",
+      "type": "string"
+    },
+    "run_id": {
+      "minLength": 1,
+      "title": "Run Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "spec": {
+      "$ref": "#/$defs/ReportSpec"
+    },
+    "target": {
+      "$ref": "#/$defs/ReportTarget"
+    },
+    "validation": {
+      "$ref": "#/$defs/ReportValidation"
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "mode",
+    "factory_version",
+    "created_at",
+    "spec",
+    "validation",
+    "approval",
+    "target",
+    "limits",
+    "gates",
+    "metrics",
+    "manual_edits",
+    "overall"
+  ],
+  "title": "Service Factory DoD RunReport",
+  "type": "object"
+}

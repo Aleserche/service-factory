@@ -8,13 +8,15 @@ import time
 from pathlib import Path
 from typing import Any, TextIO
 
+from factory_harness.digests import sha256_bytes
 from factory_harness.limits import LimitExceeded, LimitTracker
-from factory_harness.metrics.export import merge_metrics_files
+from factory_harness.metrics.export import merge_metric_summaries, merge_metrics_files
 from factory_harness.metrics.registry import HarnessMetrics
 from factory_harness.model import ModelAdapterError, ModelOutputInvalid, ModelUnavailableError
 from factory_harness.redaction import Redactor
 from factory_harness.runner import BaselineRunner
-from factory_harness.state.artifacts import ArtifactStore
+from factory_harness.state.artifacts import ArtifactMeta, ArtifactStore
+from factory_harness.state.envelope import utc_now
 from factory_harness.state.store import RunStore, UnsupportedSchemaVersion
 from factory_harness.tools import (
     ProtectedFileViolation,
@@ -29,6 +31,15 @@ from service_factory.approvals import (
     verify_recorded_approval,
 )
 from service_factory.config import FactoryConfig, make_model_adapter
+from service_factory.gates.reporter import (
+    assemble_gates,
+    build_run_report,
+    compute_manual_edits,
+    record_release_gate_evidence,
+    report_file_digest,
+    report_overall,
+    write_report_files,
+)
 from service_factory.golden_path.manifest import GoldenPathManifest, load_template_manifest
 from service_factory.pipeline.artifacts import (
     ARTIFACT_APPROVAL_RECORD,
@@ -36,6 +47,9 @@ from service_factory.pipeline.artifacts import (
     ARTIFACT_DOD_PREVIEW,
     ARTIFACT_NORMALIZED_SPEC,
     ARTIFACT_PLAN,
+    ARTIFACT_RELEASE_EVIDENCE,
+    ARTIFACT_RUN_REPORT,
+    ARTIFACT_RUN_REPORT_MARKDOWN,
     ARTIFACT_VERIFICATION_REPORT,
 )
 from service_factory.pipeline.build import (
@@ -43,8 +57,15 @@ from service_factory.pipeline.build import (
     run_verifier_repair_stage,
 )
 from service_factory.pipeline.configs import load_stage_configs
+from service_factory.pipeline.release import (
+    ReleaseTargetUnavailable,
+    make_release_target,
+    run_release_stage,
+)
 from service_factory.pipeline.transitions import (
     transition_after_builder,
+    transition_after_release,
+    transition_after_report,
     transition_after_verifier,
 )
 from service_factory.planner.models import Plan
@@ -116,8 +137,6 @@ def _load_payload(
                 f"missing committed {stage}/{artifact_type} artifact file"
             ) from exc
         raise ResumeStateError(f"missing committed {stage}/{artifact_type} artifact file") from exc
-    from factory_harness.digests import sha256_bytes
-
     if sha256_bytes(raw) != row["sha256"]:
         raise ApprovalDigestMismatchError(f"artifact digest mismatch for {stage}/{artifact_type}")
     try:
@@ -253,7 +272,7 @@ def resume_run(
     if not _safe_run_id(run_id):
         print(redactor.redact_text("error: invalid run id"), file=err_stream)
         return 2
-    run_dir = Path(config.runs_dir) / run_id
+    run_dir = (Path(config.runs_dir) / run_id).resolve()
     if not run_dir.is_dir() or not (run_dir / "state.sqlite3").is_file():
         print(redactor.redact_text(f"error: run not found: {run_id}"), file=err_stream)
         return 2
@@ -331,14 +350,20 @@ def resume_run(
         gate_results: list[dict[str, Any]] = list(existing_gate_results)
         builder_cfg = stage_configs["builder"]
         verifier_cfg = stage_configs["verifier_repair"]
+        release_cfg = stage_configs["release_verify"]
+        dod_cfg = stage_configs["dod_report"]
+        metrics_finalized = False
+        report_written = False
+        manual_edits_count = 0
 
-        def finish_current_stage(outcome_value: str) -> None:
+        def finish_current_stage(outcome_value: str, *, duration_s: float | None = None) -> None:
             nonlocal stage_started, stage_outcome
             if stage_started:
+                elapsed = time.monotonic() - stage_started_at if duration_s is None else duration_s
                 runner.finish_stage(
                     current_stage,
                     outcome_value,
-                    time.monotonic() - stage_started_at,
+                    elapsed,
                 )
                 stage_started = False
                 stage_outcome = outcome_value
@@ -472,6 +497,224 @@ def resume_run(
                 run_status = verifier_transition.status
                 next_stage_value = verifier_transition.next_stage
                 exit_code = 0
+
+                current_stage = "release_verify"
+                stage_started_at = time.monotonic()
+                stage_outcome = None
+                runner.start_stage(release_cfg, model_stage=False)
+                stage_started = True
+                target = None
+                try:
+                    target = make_release_target(
+                        config=config,
+                        workspace=workspace,
+                        run_dir=run_dir,
+                        run_id=run_id,
+                        spec=spec,
+                        limits=limits,
+                        redactor=redactor,
+                    )
+                    release_stage_result = run_release_stage(
+                        workspace=workspace,
+                        run_dir=run_dir,
+                        run_id=run_id,
+                        spec=spec,
+                        target=target,
+                        redactor=redactor,
+                        limits=limits,
+                    )
+                finally:
+                    cleanup = getattr(target, "cleanup", None) if target is not None else None
+                    if callable(cleanup):
+                        try:
+                            cleanup_errors = cleanup()
+                        except Exception as exc:
+                            finalization_errors.append(f"release cleanup failed: {exc}")
+                        else:
+                            if isinstance(cleanup_errors, list):
+                                for item in cleanup_errors:
+                                    finalization_errors.append(f"release cleanup failed: {item}")
+                release_evidence = release_stage_result.evidence
+                runner.commit_artifacts(
+                    current_stage,
+                    [(ARTIFACT_RELEASE_EVIDENCE, release_evidence.model_dump(mode="json"))],
+                    counters=limits.counters(current_stage),
+                    model_call_index=0,
+                )
+                release_outcome = "pass" if release_evidence.status == "pass" else "fail"
+                gate_results.append({"stage": current_stage, "status": release_outcome})
+                finish_current_stage(release_outcome)
+                release_transition = transition_after_release(
+                    passed=release_evidence.status == "pass"
+                )
+                store.update_run(
+                    run_id,
+                    status=release_transition.status,
+                    next_stage=release_transition.next_stage,
+                    error_code=None,
+                )
+                record_trace_event(
+                    store,
+                    run_id,
+                    {
+                        "stage": current_stage,
+                        "attempt": 1,
+                        "event": "transition",
+                        "status": release_transition.status,
+                    },
+                    redactor=redactor,
+                )
+                run_status = release_transition.status
+                next_stage_value = release_transition.next_stage
+
+                current_stage = "dod_report"
+                stage_started_at = time.monotonic()
+                stage_outcome = None
+                runner.start_stage(dod_cfg, model_stage=False)
+                stage_started = True
+                report_created_at = utc_now()
+                gates = assemble_gates(
+                    store=store,
+                    run_dir=run_dir,
+                    run_id=run_id,
+                    spec=spec,
+                    manifest=manifest,
+                    release_evidence=release_evidence,
+                    release_gates=release_stage_result.gates,
+                    redactor=redactor,
+                )
+                record_release_gate_evidence(
+                    store=store,
+                    run_dir=run_dir,
+                    run_id=run_id,
+                    gates=gates,
+                    redactor=redactor,
+                )
+                manual_edits = compute_manual_edits(
+                    workspace=workspace,
+                    store=store,
+                    run_id=run_id,
+                )
+                manual_edits_count = manual_edits.count
+                overall = report_overall(gates)
+                report_outcome = "pass" if overall == "pass" else "fail"
+                report_transition = transition_after_report(passed=overall == "pass")
+                run_status = report_transition.status
+                next_stage_value = report_transition.next_stage
+                exit_code = 0 if overall == "pass" else 1
+                if overall != "pass":
+                    error_message = (
+                        "gate_failed: one or more required DoD gates failed or are missing"
+                    )
+                dod_duration = time.monotonic() - stage_started_at
+                total_wall_now = base_wall + limits.active_wall_clock()
+                existing_summary: dict[str, Any] = {}
+                metrics_path = run_dir / "metrics.json"
+                if metrics_path.is_file():
+                    try:
+                        existing_metrics_doc = json.loads(metrics_path.read_text(encoding="utf-8"))
+                    except OSError, UnicodeDecodeError, json.JSONDecodeError:
+                        existing_metrics_doc = {}
+                    if isinstance(existing_metrics_doc, dict):
+                        raw_summary = existing_metrics_doc.get("harness_metrics")
+                        if isinstance(raw_summary, dict):
+                            existing_summary = raw_summary
+                base_summary = merge_metric_summaries(existing_summary, metrics.snapshot_summary())
+                delta_metrics = HarnessMetrics()
+                delta_metrics.record_stage_run("dod_report", report_outcome, dod_duration)
+                delta_metrics.record_checkpoint("dod_report")
+                delta_metrics.record_run(
+                    config.model_mode, report_transition.status, total_wall_now
+                )
+                prospective_summary = merge_metric_summaries(
+                    base_summary, delta_metrics.snapshot_summary()
+                )
+                gate_summaries = [
+                    {
+                        "gate_id": gate.gate_id,
+                        "name": gate.name,
+                        "status": gate.status,
+                        "required": gate.required,
+                    }
+                    for gate in gates
+                ]
+                merged_gate_results = [*gate_results, *gate_summaries]
+                run_report = build_run_report(
+                    store=store,
+                    run_dir=run_dir,
+                    run_id=run_id,
+                    mode=config.model_mode,
+                    factory_version=FACTORY_VERSION,
+                    created_at=report_created_at,
+                    spec=spec,
+                    manifest=manifest,
+                    gates=gates,
+                    metrics_summary=prospective_summary,
+                    manual_edits=manual_edits,
+                    target_kind=release_evidence.target_kind,
+                    limits=config.limits.model_dump(mode="json"),
+                    redactor=redactor,
+                )
+                json_path, md_path = write_report_files(run_dir, run_report, redactor)
+                report_written = True
+                store.commit_step(
+                    run_id,
+                    "dod_report",
+                    "run_report",
+                    limits.counters(current_stage),
+                    0,
+                    [
+                        ArtifactMeta(
+                            run_id=run_id,
+                            stage="dod_report",
+                            artifact_type=ARTIFACT_RUN_REPORT,
+                            path="report.json",
+                            sha256=report_file_digest(json_path),
+                        ),
+                        ArtifactMeta(
+                            run_id=run_id,
+                            stage="dod_report",
+                            artifact_type=ARTIFACT_RUN_REPORT_MARKDOWN,
+                            path="report.md",
+                            sha256=report_file_digest(md_path),
+                        ),
+                    ],
+                )
+                store.update_run(
+                    run_id,
+                    status=run_status,
+                    next_stage=None,
+                    error_code=None if overall == "pass" else "gate_failed",
+                )
+                finish_current_stage(report_outcome, duration_s=dod_duration)
+                metrics.record_run(config.model_mode, report_transition.status, total_wall_now)
+                metrics.record_checkpoint("dod_report")
+                merge_metrics_files(
+                    run_dir,
+                    new_metrics=metrics,
+                    status=run_status,
+                    wall_clock_s=total_wall_now,
+                    gate_results=merged_gate_results,
+                    redactor=redactor,
+                    run_id=run_id,
+                    mode=config.model_mode,
+                    factory_version=FACTORY_VERSION,
+                    clear_run_outcomes=False,
+                    manual_edits=manual_edits_count,
+                )
+                record_trace_event(
+                    store,
+                    run_id,
+                    {
+                        "stage": current_stage,
+                        "attempt": 1,
+                        "event": "transition",
+                        "status": report_transition.status,
+                        "error_code": None if overall == "pass" else "gate_failed",
+                    },
+                    redactor=redactor,
+                )
+                metrics_finalized = True
             else:
                 record_trace_event(
                     store,
@@ -643,6 +886,32 @@ def resume_run(
             record_run_outcome = "failed"
             gate_results.append({"stage": current_stage, "status": "adapter_error"})
             error_message = f"model adapter error: {exc}"
+        except ReleaseTargetUnavailable as exc:
+            record_trace_event(
+                store,
+                run_id,
+                {
+                    "stage": current_stage,
+                    "attempt": 1,
+                    "event": "gate_result",
+                    "status": "error",
+                    "error_code": "target_unavailable",
+                },
+                redactor=redactor,
+            )
+            store.update_run(
+                run_id,
+                status="failed",
+                next_stage=None,
+                error_code="target_unavailable",
+            )
+            stage_outcome = "error" if stage_started else None
+            run_status = "failed"
+            next_stage_value = None
+            exit_code = 1
+            record_run_outcome = "failed"
+            gate_results.append({"stage": current_stage, "status": "target_unavailable"})
+            error_message = f"target_unavailable: {exc}"
         except Exception as exc:
             try:
                 store.update_run(
@@ -682,30 +951,33 @@ def resume_run(
                 except Exception as exc:
                     finalization_errors.append(f"finish_stage failed: {exc}")
             total_wall = base_wall + limits.active_wall_clock()
-            if record_run_outcome is not None:
-                try:
-                    metrics.record_run(config.model_mode, record_run_outcome, total_wall)
-                except Exception as exc:
-                    finalization_errors.append(f"record_run failed: {exc}")
+            if not metrics_finalized:
+                if record_run_outcome is not None:
+                    try:
+                        metrics.record_run(config.model_mode, record_run_outcome, total_wall)
+                    except Exception as exc:
+                        finalization_errors.append(f"record_run failed: {exc}")
             try:
                 write_trace_jsonl(run_dir, store, run_id, redactor=redactor)
             except Exception as exc:
                 finalization_errors.append(f"write_trace_jsonl failed: {exc}")
-            try:
-                merge_metrics_files(
-                    run_dir,
-                    new_metrics=metrics,
-                    status=run_status,
-                    wall_clock_s=total_wall,
-                    gate_results=gate_results,
-                    redactor=redactor,
-                    run_id=run_id,
-                    mode=config.model_mode,
-                    factory_version=FACTORY_VERSION,
-                    clear_run_outcomes=(run_status == "running"),
-                )
-            except Exception as exc:
-                finalization_errors.append(f"merge_metrics_files failed: {exc}")
+            if not metrics_finalized:
+                try:
+                    merge_metrics_files(
+                        run_dir,
+                        new_metrics=metrics,
+                        status=run_status,
+                        wall_clock_s=total_wall,
+                        gate_results=gate_results,
+                        redactor=redactor,
+                        run_id=run_id,
+                        mode=config.model_mode,
+                        factory_version=FACTORY_VERSION,
+                        clear_run_outcomes=(run_status == "running"),
+                        manual_edits=manual_edits_count,
+                    )
+                except Exception as exc:
+                    finalization_errors.append(f"merge_metrics_files failed: {exc}")
 
         if finalization_errors:
             exit_code = 1
@@ -718,13 +990,19 @@ def resume_run(
         summary = [f"run_id: {run_id}", f"status: {run_status}"]
         if next_stage_value is not None:
             summary.append(f"next_stage: {next_stage_value}")
-        if exit_code == 0 and run_status == "running":
+        if run_status == "completed":
             summary.append(f"workspace: workspace/{spec.service_name}")
             summary.append(f"build_manifest: artifacts/builder/{ARTIFACT_BUILD_MANIFEST}.json")
             summary.append(
                 f"verification_report: artifacts/verifier_repair/"
                 f"{ARTIFACT_VERIFICATION_REPORT}.json"
             )
+            summary.append(
+                f"release_evidence: artifacts/release_verify/{ARTIFACT_RELEASE_EVIDENCE}.json"
+            )
+        if report_written:
+            summary.append("report: report.json")
+            summary.append("report_md: report.md")
         for line in summary:
             print(redactor.redact_text(line), file=out_stream)
         if error_message is not None:

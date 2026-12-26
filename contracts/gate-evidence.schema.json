@@ -1,0 +1,214 @@
+{
+  "$defs": {
+    "FileDigest": {
+      "additionalProperties": false,
+      "description": "Relative workspace path and its SHA-256 digest.",
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "FileDigest",
+      "type": "object"
+    }
+  },
+  "$id": "https://service-factory.local/contracts/gate-evidence.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "AD-12 gate evidence shape with required facts keys per gate and per release target.",
+  "properties": {
+    "artifacts": {
+      "items": {
+        "$ref": "#/$defs/FileDigest"
+      },
+      "title": "Artifacts",
+      "type": "array"
+    },
+    "command": {
+      "default": "",
+      "title": "Command",
+      "type": "string"
+    },
+    "exit_code": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Exit Code"
+    },
+    "facts": {
+      "additionalProperties": true,
+      "title": "Facts",
+      "type": "object"
+    },
+    "finished_at": {
+      "minLength": 1,
+      "title": "Finished At",
+      "type": "string"
+    },
+    "gate_id": {
+      "minLength": 1,
+      "title": "Gate Id",
+      "type": "string"
+    },
+    "name": {
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "required": {
+      "default": true,
+      "title": "Required",
+      "type": "boolean"
+    },
+    "started_at": {
+      "minLength": 1,
+      "title": "Started At",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "pass",
+        "fail",
+        "not_run"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "gate_id",
+    "name",
+    "status",
+    "started_at",
+    "finished_at"
+  ],
+  "title": "Service Factory gate evidence record",
+  "type": "object",
+  "x-required-facts": {
+    "G1": [
+      "verdict_status",
+      "error_count",
+      "spec_digest",
+      "matches_spec_digest"
+    ],
+    "G2": [
+      "plan_valid",
+      "dod_preview_valid",
+      "coverage_valid",
+      "approval_decision",
+      "spec_digest",
+      "plan_digest",
+      "dod_digest",
+      "template_manifest_digest",
+      "digests_match",
+      "factory_version",
+      "factory_version_match"
+    ],
+    "G3": [
+      "commands"
+    ],
+    "G4": [
+      "tests",
+      "passed",
+      "failed",
+      "errors",
+      "skipped",
+      "parse_ok",
+      "junit"
+    ],
+    "G5": [
+      "tests",
+      "passed",
+      "failed",
+      "errors",
+      "skipped",
+      "parse_ok",
+      "junit",
+      "http_tests",
+      "kafka_tests",
+      "contract_schema_tests"
+    ],
+    "G6": [
+      "build_ok",
+      "image_digest"
+    ],
+    "G7": [
+      "target_kind",
+      "healthy",
+      "deploy_ok",
+      "ready_ok"
+    ],
+    "G8": [
+      "target_kind",
+      "run_marker",
+      "http_smoke_checks",
+      "kafka_event_checks",
+      "passed_checks",
+      "all_passed",
+      "checks"
+    ],
+    "G9": [
+      "target_kind",
+      "required_series_present"
+    ]
+  },
+  "x-required-facts-by-target": {
+    "G7": {
+      "kubernetes": [
+        "target_kind",
+        "healthy",
+        "deploy_ok",
+        "ready_ok",
+        "sync_revision",
+        "release_commit",
+        "sync_revision_match",
+        "image_digest",
+        "g6_image_digest",
+        "image_digest_match",
+        "ready_replicas"
+      ],
+      "local": [
+        "target_kind",
+        "healthy",
+        "deploy_ok",
+        "ready_ok"
+      ]
+    },
+    "G9": {
+      "kubernetes": [
+        "target_kind",
+        "required_series_present",
+        "missing_series",
+        "dashboard_configmap_applied",
+        "dashboard_configmap_name",
+        "namespace",
+        "dashboard_queries"
+      ],
+      "local": [
+        "target_kind",
+        "required_series_present",
+        "missing_series",
+        "dashboard_valid",
+        "dashboard_queries",
+        "dashboard_missing_series"
+      ]
+    }
+  }
+}

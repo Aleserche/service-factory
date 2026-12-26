@@ -14,6 +14,7 @@ from build_helpers import (
     FACTORY_CONFIG_PATH,
     PINGPONG_DIR,
     REPO_ROOT,
+    StaticReleaseTarget,
     approve,
     artifact_paths,
     artifact_payload,
@@ -342,8 +343,9 @@ def test_scripted_resume_green_for_pingpong_and_echo_chain(
             run_id, capsys, kafka_bootstrap=kafka_bootstrap, monkeypatch=monkeypatch
         )
         assert code == 0, (spec_key, out, err)
-        assert "status: running" in out
-        assert "next_stage: release_verify" in out
+        assert "status: completed" in out
+        assert "report: report.json" in out
+        assert "next_stage:" not in out
         assert stages[0] == "builder"
         assert "verifier_repair" not in stages
         assert workspace_seen_at_first_call == [True]
@@ -354,8 +356,8 @@ def test_scripted_resume_green_for_pingpong_and_echo_chain(
         assert check_protected_files(workspace, policy) == []
 
         row = run_row(run_dir, run_id)
-        assert row["status"] == "running"
-        assert row["next_stage"] == "release_verify"
+        assert row["status"] == "completed"
+        assert row["next_stage"] is None
         assert row["error_code"] is None
 
         build_manifest = artifact_payload(run_dir, "builder", "build_manifest")
@@ -418,26 +420,58 @@ def test_scripted_resume_green_for_pingpong_and_echo_chain(
                 "SELECT gate_id, name, status, facts_json, artifacts_json "
                 "FROM gate_evidence ORDER BY id",
             )
-            assert [(item["gate_id"], item["status"]) for item in gate_rows] == [
-                ("G3", "pass"),
-                ("G4", "pass"),
-                ("G5", "pass"),
-            ]
+            gate_status = {item["gate_id"]: item["status"] for item in gate_rows}
+            assert gate_status == {
+                "G1": "pass",
+                "G2": "pass",
+                "G3": "pass",
+                "G4": "pass",
+                "G5": "pass",
+                "G6": "pass",
+                "G7": "pass",
+                "G8": "pass",
+                "G9": "pass",
+            }
+            assert len(gate_rows) == 9
             for item in gate_rows:
                 facts = json.loads(item["facts_json"])
-                if item["gate_id"] == "G3":
+                if item["gate_id"] == "G1":
+                    assert facts["verdict_status"] == "pass"
+                    assert facts["error_count"] == 0
+                    assert facts["matches_spec_digest"] is True
+                elif item["gate_id"] == "G2":
+                    assert facts["plan_valid"] is True
+                    assert facts["dod_preview_valid"] is True
+                    assert facts["coverage_valid"] is True
+                    assert facts["digests_match"] is True
+                    assert facts["approval_decision"] == "yes"
+                elif item["gate_id"] == "G3":
                     assert all(command["exit_code"] == 0 for command in facts["commands"])
-                else:
+                elif item["gate_id"] in {"G4", "G5"}:
                     assert facts["passed"] > 0
                     assert facts["failed"] == 0
                     assert facts["errors"] == 0
                     assert facts["skipped"] == 0
                     assert facts["parse_ok"] is True
                     assert facts["junit"].endswith(".xml")
-                if item["gate_id"] == "G5":
-                    assert facts["contract_schema_tests"] >= 1
-                    assert facts["http_tests"] >= 1
-                    assert facts["kafka_tests"] >= 1
+                    if item["gate_id"] == "G5":
+                        assert facts["contract_schema_tests"] >= 1
+                        assert facts["http_tests"] >= 1
+                        assert facts["kafka_tests"] >= 1
+                elif item["gate_id"] == "G6":
+                    assert facts["build_ok"] is True
+                    assert facts["image_digest"].startswith("sha256:")
+                elif item["gate_id"] == "G7":
+                    assert facts["target_kind"] == "local"
+                    assert facts["healthy"] is True
+                elif item["gate_id"] == "G8":
+                    assert facts["all_passed"] is True
+                    assert facts["run_marker"]
+                    assert facts["passed_checks"] == len(facts["checks"])
+                elif item["gate_id"] == "G9":
+                    assert facts["required_series_present"] is True
+                    assert facts["dashboard_valid"] is True
+                    assert facts["dashboard_missing_series"] == []
             trace_text = (run_dir / "trace.jsonl").read_text(encoding="utf-8")
             trace_rows = [json.loads(line) for line in trace_text.splitlines() if line.strip()]
             assert trace_rows
@@ -445,6 +479,10 @@ def test_scripted_resume_green_for_pingpong_and_echo_chain(
                 assert tuple(item) == TRACE_FIELDS
             events = {(item["stage"], item["event"]) for item in trace_rows}
             assert ("builder", "tool_call") in events
+            assert ("release_verify", "stage_started") in events
+            assert ("release_verify", "transition") in events
+            assert ("dod_report", "stage_started") in events
+            assert ("dod_report", "transition") in events
             assert ("builder", "tool_result") in events
             assert ("builder", "model_request") in events
             assert ("builder", "model_response") in events
@@ -455,15 +493,86 @@ def test_scripted_resume_green_for_pingpong_and_echo_chain(
             conn.close()
 
         seen_artifacts = _assert_gate_artifact_hashes(run_dir)
-        assert (run_dir / "evidence" / "attempt-0" / "G3.json").is_file()
+        for gate_id in ("G1", "G2", "G3", "G6", "G7", "G8", "G9"):
+            assert (run_dir / "evidence" / "attempt-0" / f"{gate_id}.json").is_file()
         assert "evidence/attempt-0/G4-unit_tests.xml" in seen_artifacts
         assert "evidence/attempt-0/G5-integration_tests.xml" in seen_artifacts
-        metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
-        assert metrics_doc["status"] == "running"
-        assert metrics_doc["harness_metrics"]["factory_harness_runs_total"]["samples"] == []
-        assert (
-            metrics_doc["harness_metrics"]["factory_harness_run_duration_seconds"]["samples"] == []
+        report_doc = json.loads((run_dir / "report.json").read_text(encoding="utf-8"))
+        assert report_doc["overall"] == "pass"
+        assert report_doc["manual_edits"] == {"count": 0, "entries": []}
+        assert [gate["gate_id"] for gate in report_doc["gates"]] == [
+            "G1",
+            "G2",
+            "G3",
+            "G4",
+            "G5",
+            "G6",
+            "G7",
+            "G8",
+            "G9",
+        ]
+        assert all(gate["status"] == "pass" for gate in report_doc["gates"])
+        assert report_doc["target"] == {"kind": "local", "namespace": None}
+        assert report_doc["spec"]["name"] == service_name
+        assert report_doc["metrics"]["summary"]
+        assert report_doc["metrics"]["metrics_json"] == "metrics.json"
+        assert report_doc["metrics"]["metrics_prom"] == "metrics.prom"
+        assert report_doc["manual_edits"]["count"] == 0
+        g8 = next(gate for gate in report_doc["gates"] if gate["gate_id"] == "G8")
+        assert g8["facts"]["all_passed"] is True
+        if spec_key == "echo-chain":
+            kafka_check = next(
+                item for item in g8["facts"]["checks"] if item["check_type"] == "kafka_event"
+            )
+            assert kafka_check["facts"]["matched"]["data.length"] == 10
+            assert kafka_check["facts"]["matched"]["data.text"] == "hello echo"
+        service_log = (run_dir / "evidence" / "attempt-0" / "service.log").read_text(
+            encoding="utf-8"
         )
+        assert "kafka:19092" not in service_log
+        assert "127.0.0.1" not in service_log
+        report_md = (run_dir / "report.md").read_text(encoding="utf-8")
+        assert "overall: **pass**" in report_md
+        assert "[metrics.json](metrics.json)" in report_md
+        assert "[metrics.prom](metrics.prom)" in report_md
+        assert "0 manual edits" in report_md
+        assert (run_dir / "artifacts" / "release_verify" / "release_evidence.json").is_file()
+        metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+        assert metrics_doc["status"] == "completed"
+        assert metrics_doc["manual_edits"] == 0
+        assert metrics_doc["harness_metrics"]["factory_harness_runs_total"]["samples"] == [
+            {
+                "name": "factory_harness_runs_total",
+                "labels": {"mode": "scripted", "outcome": "completed"},
+                "value": 1.0,
+            }
+        ]
+        assert any(
+            sample["name"] == "factory_harness_run_duration_seconds_count"
+            and sample["labels"] == {"mode": "scripted"}
+            and sample["value"] == 1.0
+            for sample in metrics_doc["harness_metrics"]["factory_harness_run_duration_seconds"][
+                "samples"
+            ]
+        )
+        for stage_name in ("release_verify", "dod_report"):
+            assert (
+                metric_value(
+                    metrics_doc,
+                    "factory_harness_stage_runs_total",
+                    stage=stage_name,
+                    outcome="pass",
+                )
+                == 1.0
+            )
+            assert (
+                metric_value(
+                    metrics_doc,
+                    "factory_harness_checkpoints_total",
+                    stage=stage_name,
+                )
+                >= 1.0
+            )
         assert (
             metric_value(
                 metrics_doc,
@@ -587,6 +696,11 @@ def test_repair_loop_uses_failing_evidence_and_cited_files_and_fixes_gates(
 
     spy = _SpyAdapter()
     monkeypatch.setattr(resume_module, "make_model_adapter", lambda _config: (spy, "scripted"))
+    monkeypatch.setattr(
+        resume_module,
+        "make_release_target",
+        lambda **kwargs: StaticReleaseTarget(kwargs["spec"]),
+    )
     code, out, err = resume(
         run_id, capsys, kafka_bootstrap=kafka_bootstrap, monkeypatch=monkeypatch
     )
@@ -628,7 +742,11 @@ def test_repair_loop_uses_failing_evidence_and_cited_files_and_fixes_gates(
 
     conn = connect(run_dir)
     try:
-        gate_rows = rows(conn, "SELECT gate_id, status FROM gate_evidence ORDER BY id")
+        gate_rows = rows(
+            conn,
+            "SELECT gate_id, status FROM gate_evidence "
+            "WHERE gate_id IN ('G3','G4','G5') ORDER BY id",
+        )
         assert [(item["gate_id"], item["status"]) for item in gate_rows] == [
             ("G3", "fail"),
             ("G4", "fail"),
@@ -1272,12 +1390,17 @@ def test_live_openai_compatible_resume_runs_builder_and_verifier_without_code_ch
         assert [call["stage"] for call in calls] == ["spec_gate", "planner"]
 
         monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", kafka_bootstrap)
+        monkeypatch.setattr(
+            resume_module,
+            "make_release_target",
+            lambda **kwargs: StaticReleaseTarget(kwargs["spec"]),
+        )
         resume_code = main(["run", "--resume", run_id])
         resume_output = capsys.readouterr()
 
     assert resume_code == 0, resume_output
-    assert "status: running" in resume_output.out
-    assert "next_stage: release_verify" in resume_output.out
+    assert "status: completed" in resume_output.out
+    assert "report: report.json" in resume_output.out
     assert [call["stage"] for call in calls] == ["spec_gate", "planner", "builder", "builder"]
     assert all(call["path"] == "/v1/chat/completions" for call in calls)
     assert all(call["model"] == "stub-alias" for call in calls)
@@ -1287,10 +1410,12 @@ def test_live_openai_compatible_resume_runs_builder_and_verifier_without_code_ch
 
     run_dir = runs_dir / run_id
     row = run_row(run_dir, run_id)
-    assert row["status"] == "running"
-    assert row["next_stage"] == "release_verify"
+    assert row["status"] == "completed"
+    assert row["next_stage"] is None
     assert row["mode"] == "live"
     assert row["error_code"] is None
+    assert (run_dir / "report.json").is_file()
+    assert json.loads((run_dir / "report.json").read_text(encoding="utf-8"))["overall"] == "pass"
     assert (run_dir / "artifacts" / "builder" / "build_manifest.json").is_file()
     assert (run_dir / "artifacts" / "verifier_repair" / "verification_report.json").is_file()
     metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))

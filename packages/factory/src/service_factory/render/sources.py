@@ -500,17 +500,32 @@ def metrics_source(context: dict[str, Any]) -> str:
     events: list[EventView] = context["events"]
     routes = "[" + ", ".join(f'"{operation.path}"' for operation in operations) + "]"
     event_names = "[" + ", ".join(f'"{event.name}"' for event in events) + "]"
+    http_series = ", ".join(
+        f"({operation.method.upper()!r}, {operation.path!r}, {str(operation.success_status)!r})"
+        for operation in operations
+    )
+    event_series = ", ".join(
+        f"({event.name!r}, {event.topic!r}, {event.role!r})" for event in events
+    )
     return "\n".join(
         [
             '"""Prometheus metrics for the generated service."""',
             "",
             "from __future__ import annotations",
             "",
-            "from prometheus_client import CollectorRegistry, Counter, Histogram, generate_latest",
+            "from prometheus_client import (",
+            "    CollectorRegistry,",
+            "    Counter,",
+            "    Histogram,",
+            "    generate_latest,",
+            "    start_http_server,",
+            ")",
             "",
             f'SERVICE_NAME = "{service_name}"',
             f"HTTP_ROUTES = {routes}",
             f"EVENT_NAMES = {event_names}",
+            f"HTTP_SERIES = [{http_series}]",
+            f"EVENT_SERIES = [{event_series}]",
             "REGISTRY = CollectorRegistry()",
             "http_requests_total = Counter(",
             '    "http_requests_total",',
@@ -567,6 +582,32 @@ def metrics_source(context: dict[str, Any]) -> str:
             "    events_consumed_total.labels(",
             "        service=SERVICE_NAME, topic=topic, event=event",
             "    ).inc()",
+            "",
+            "",
+            "",
+            "",
+            "def _init_series() -> None:",
+            "    for method, route, status in HTTP_SERIES:",
+            "        http_requests_total.labels(",
+            "            service=SERVICE_NAME, route=route, method=method, status=status",
+            "        ).inc(0)",
+            "        http_request_duration_seconds.labels(",
+            "            service=SERVICE_NAME, route=route, method=method",
+            "        )",
+            "    for event_name, topic, role in EVENT_SERIES:",
+            "        counter = (",
+            "            events_produced_total if role == 'produced' else events_consumed_total",
+            "        )",
+            "        counter.labels(",
+            "            service=SERVICE_NAME, topic=topic, event=event_name",
+            "        ).inc(0)",
+            "",
+            "",
+            "_init_series()",
+            "",
+            "",
+            'def start_metrics_server(port: int, host: str = "0.0.0.0") -> None:',
+            "    start_http_server(port, addr=host, registry=REGISTRY)",
             "",
             "",
             "def render_metrics() -> bytes:",
@@ -650,7 +691,10 @@ def consumer_source(context: dict[str, Any]) -> str:
     lines.extend(
         [
             f"from {package}.infrastructure.logging import configure_logging",
-            f"from {package}.infrastructure.metrics import record_event_consumed",
+            (
+                f"from {package}.infrastructure.metrics import "
+                "record_event_consumed, start_metrics_server"
+            ),
             f"from {package}.infrastructure.settings import Settings",
             "",
             "logger = structlog.get_logger(__name__)",
@@ -668,6 +712,7 @@ def consumer_source(context: dict[str, Any]) -> str:
             f'        service_name="{service_name}-consumer",',
             "        level=settings.log_level,",
             "    )",
+            "    start_metrics_server(settings.consumer_metrics_port)",
             "    publisher = KafkaPublisherAdapter(",
             "        bootstrap_servers=settings.kafka_bootstrap_servers,",
             "        security_protocol=settings.kafka_security_protocol,",
@@ -748,9 +793,9 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
     smoke_method: str = context["smoke_method"]
     response_schema: dict[str, Any] | None = None
     if spec.api:
-        from service_factory.render.spec_surfaces import _success_response
+        from service_factory.render.spec_surfaces import success_response
 
-        _, candidate_schema = _success_response(spec.api[0])
+        _, candidate_schema = success_response(spec.api[0])
         if isinstance(candidate_schema, dict):
             response_schema = candidate_schema
     dod_checks = {
