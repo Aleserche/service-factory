@@ -105,6 +105,22 @@ class HarnessMetrics:
             ("stage",),
             registry=self.registry,
         )
+        self.context_selection_events_total = Counter(
+            f"{catalog.PREFIX}{catalog.CONTEXT_SELECTION_EVENTS_TOTAL}",
+            catalog.METRIC_FAMILIES[
+                f"{catalog.PREFIX}{catalog.CONTEXT_SELECTION_EVENTS_TOTAL}"
+            ].description,
+            ("stage",),
+            registry=self.registry,
+        )
+        self.context_budget_utilization = Gauge(
+            f"{catalog.PREFIX}{catalog.CONTEXT_BUDGET_UTILIZATION}",
+            catalog.METRIC_FAMILIES[
+                f"{catalog.PREFIX}{catalog.CONTEXT_BUDGET_UTILIZATION}"
+            ].description,
+            ("stage",),
+            registry=self.registry,
+        )
         self.limit_hits_total = Counter(
             f"{catalog.PREFIX}{catalog.LIMIT_HITS_TOTAL}",
             catalog.METRIC_FAMILIES[f"{catalog.PREFIX}{catalog.LIMIT_HITS_TOTAL}"].description,
@@ -202,6 +218,8 @@ class HarnessMetrics:
             for kind in catalog.CONTEXT_KIND_LABEL_VALUES:
                 self.context_tokens.labels(stage=stage_label, kind=kind).set(0)
             self.context_compactions_total.labels(stage=stage_label).inc(0)
+            self.context_selection_events_total.labels(stage=stage_label).inc(0)
+            self.context_budget_utilization.labels(stage=stage_label).set(0)
             if stage in {"builder", "verifier_repair"}:
                 for tool in catalog.TOOL_LABEL_VALUES:
                     for outcome in catalog.TOOL_OUTCOME_LABEL_VALUES:
@@ -211,6 +229,8 @@ class HarnessMetrics:
                     _ = self.tool_call_duration_seconds.labels(stage=stage_label, tool=tool)
                     self.duplicate_suppressions_total.labels(stage=stage_label, tool=tool).inc(0)
                     self.pending_reconciliations_total.labels(stage=stage_label, tool=tool).inc(0)
+                for fault in catalog.FAULT_LABEL_VALUES:
+                    self.fault_injections_total.labels(stage=stage_label, fault=fault).inc(0)
                 if stage == "verifier_repair":
                     self.repair_attempts_total.labels(stage=stage_label).inc(0)
         return stage_label
@@ -232,6 +252,8 @@ class HarnessMetrics:
         for kind in catalog.CONTEXT_KINDS:
             self.context_tokens.labels(stage=stage_label, kind=kind).set(0)
         self.context_compactions_total.labels(stage=stage_label).inc(0)
+        self.context_selection_events_total.labels(stage=stage_label).inc(0)
+        self.context_budget_utilization.labels(stage=stage_label).set(0)
 
     def record_stage_started(self, stage: str, *, model_stage: bool = True) -> None:
         self.ensure_stage(stage, model_stage=model_stage)
@@ -298,6 +320,22 @@ class HarnessMetrics:
     def record_context_compaction(self, stage: str) -> None:
         stage_label = _normalize(stage, catalog.STAGE_LABEL_VALUES)
         self.context_compactions_total.labels(stage=stage_label).inc()
+
+    def record_context_selection(
+        self,
+        stage: str,
+        *,
+        selected: int | None = None,
+        available: int | None = None,
+    ) -> None:
+        stage_label = _normalize(stage, catalog.STAGE_LABEL_VALUES)
+        self.set_context_tokens(stage, selected=selected, available=available)
+        self.context_selection_events_total.labels(stage=stage_label).inc()
+        if selected is not None and available is not None and available > 0:
+            ratio = max(0.0, min(1.0, float(selected) / float(available)))
+        else:
+            ratio = 0.0
+        self.context_budget_utilization.labels(stage=stage_label).set(ratio)
 
     def record_limit_hit(self, limit: str) -> None:
         limit_label = _normalize(limit, catalog.LIMIT_LABEL_VALUES)

@@ -101,7 +101,7 @@ def apply_context_budget(
     selected = current_total()
     if compacted:
         metrics.record_context_compaction(stage)
-    metrics.set_context_tokens(stage, selected=selected, available=available)
+    metrics.record_context_selection(stage, selected=selected, available=available)
     return ContextBudgetResult(
         messages=working,
         selected_tokens=selected,

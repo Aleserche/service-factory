@@ -343,7 +343,7 @@ def run_validate(
                 if spec_cfg.limits.max_tokens is not None
                 else config.limits.max_tokens
             )
-            metrics.set_context_tokens(stage, selected=selected, available=available)
+            metrics.record_context_selection(stage, selected=selected, available=available)
 
             outcome = run_spec_gate_body(
                 spec_folder=folder,
@@ -622,7 +622,7 @@ def run_pipeline(
                 if spec_cfg.limits.max_tokens is not None
                 else config.limits.max_tokens
             )
-            metrics.set_context_tokens(current_stage, selected=selected, available=available)
+            metrics.record_context_selection(current_stage, selected=selected, available=available)
 
             outcome = run_spec_gate_body(
                 spec_folder=folder,
@@ -680,7 +680,7 @@ def run_pipeline(
                     if planner_cfg.limits.max_tokens is not None
                     else config.limits.max_tokens
                 )
-                metrics.set_context_tokens(
+                metrics.record_context_selection(
                     current_stage,
                     selected=selected_tokens,
                     available=available_tokens,

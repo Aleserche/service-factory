@@ -179,6 +179,7 @@ def _bounded_metrics_document(
         "mode",
         "decision",
         "tool",
+        "fault",
         "le",
     }
     for family_name, family in metrics_doc["harness_metrics"].items():
