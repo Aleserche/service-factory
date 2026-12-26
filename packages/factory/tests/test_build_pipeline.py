@@ -6,7 +6,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from build_helpers import (
@@ -43,15 +43,18 @@ from factory_harness.tools import (
 )
 from factory_harness.trace import TRACE_FIELDS
 from service_factory.cli import main
+from service_factory.gates import runner as gate_runner
 from service_factory.gates.evidence import GateEvidence
 from service_factory.gates.runner import _environment as gate_environment
 from service_factory.golden_path.manifest import load_template_manifest
 from service_factory.pipeline import resume as resume_module
 from service_factory.pipeline.build import (
+    _failure_signature,
     builder_messages,
     repair_messages,
     run_repair_turn,
 )
+from service_factory.pipeline.build_artifacts import VerificationReport
 from service_factory.pipeline.configs import load_stage_configs
 from service_factory.planner.models import Plan
 from service_factory.render import render_workspace
@@ -961,6 +964,379 @@ def test_repair_messages_normalize_volatile_gate_output_for_stable_resume_digest
     assert "rdkafka#" not in first
     assert "58779" not in first
     assert "60111" not in first
+
+
+def test_verifier_failure_signature() -> None:
+    names = {
+        "G3": "static_quality",
+        "G4": "unit_tests",
+        "G5": "integration_tests",
+    }
+
+    def gate(
+        gate_id: str,
+        status: Literal["pass", "fail"] = "fail",
+        *,
+        facts: dict[str, Any] | None = None,
+    ) -> GateEvidence:
+        return GateEvidence(
+            gate_id=gate_id,
+            name=names[gate_id],
+            status=status,
+            started_at="2026-12-26T00:00:00Z",
+            finished_at="2026-12-26T00:00:01Z",
+            command=f"{gate_id} command",
+            exit_code=0 if status == "pass" else 1,
+            facts=facts or {},
+        )
+
+    def static_facts(lines: list[str], *, timed_out: bool = False) -> dict[str, Any]:
+        return {
+            "commands": [
+                {
+                    "command": "python -m ruff check --no-cache .",
+                    "exit_code": 1,
+                    "timed_out": timed_out,
+                }
+            ],
+            "output_excerpt": "\n".join(lines),
+        }
+
+    def pytest_facts(lines: list[str], **overrides: Any) -> dict[str, Any]:
+        facts: dict[str, Any] = {
+            "tests": 2,
+            "passed": 1,
+            "failed": 1,
+            "errors": 0,
+            "skipped": 0,
+            "parse_ok": True,
+            "timed_out": False,
+            "output_excerpt": "\n".join(lines),
+        }
+        facts.update(overrides)
+        return facts
+
+    static_first = gate(
+        "G3",
+        facts=static_facts(
+            [
+                "$ python -m ruff check --no-cache .",
+                "src/pingpong/domain/ping.py:1:1: F401 'os' imported but unused",
+                (
+                    "src/pingpong/application/use_cases/publish_pong/handler.py:2:1: "
+                    "F401 'sys' imported but unused"
+                ),
+                "Found 2 errors.",
+            ]
+        ),
+    )
+    static_second = gate(
+        "G3",
+        facts=static_facts(
+            [
+                "$ python -m ruff check --no-cache .",
+                (
+                    "src/pingpong/application/use_cases/publish_pong/handler.py:2:1: "
+                    "F401 'sys' imported but unused"
+                ),
+                "src/pingpong/domain/ping.py:1:1: F401 'os' imported but unused",
+                "Found 2 errors.",
+            ]
+        ),
+    )
+    unit_first = gate(
+        "G4",
+        facts=pytest_facts(
+            [
+                (
+                    "%6|1798275783.090|FAIL|rdkafka#producer-1| "
+                    "[thrd:127.0.0.1:58779/bootstrap]: volatile"
+                ),
+                (
+                    "FAILED tests/unit/test_handler.py::test_status - "
+                    "AssertionError: assert 'evidence/attempt-0/out.json' == 'accepted'"
+                ),
+                "1 failed in 1.20s at 2026-12-26T09:03:05.317408Z",
+            ]
+        ),
+    )
+    unit_second = gate(
+        "G4",
+        facts=pytest_facts(
+            [
+                "at 2026-12-26T10:11:22.123456Z",
+                (
+                    "FAILED tests/unit/test_handler.py::test_status - "
+                    "AssertionError: assert 'evidence/attempt-1/out.json' == 'accepted'"
+                ),
+                (
+                    "%6|1798276999.123|FAIL|rdkafka#producer-2| "
+                    "[thrd:127.0.0.1:60111/bootstrap]: volatile"
+                ),
+                "1 failed in 4.02s",
+            ]
+        ),
+    )
+    assert _failure_signature([static_first, unit_first]) == _failure_signature(
+        [unit_second, static_second]
+    )
+
+    changed_assertion = gate(
+        "G4",
+        facts=pytest_facts(
+            [
+                (
+                    "FAILED tests/unit/test_handler.py::test_status - "
+                    "AssertionError: assert 'pending' == 'accepted'"
+                ),
+                "1 failed in 1.20s",
+            ]
+        ),
+    )
+    assert _failure_signature([unit_first]) != _failure_signature([changed_assertion])
+    assert _failure_signature([unit_first]) != _failure_signature([static_first, unit_first])
+
+    assert (
+        _failure_signature(
+            [
+                gate("G3", "pass"),
+                gate("G4", "pass"),
+                gate("G5", "pass"),
+            ]
+        )
+        is None
+    )
+    timeout_gate = gate(
+        "G4",
+        facts=pytest_facts(
+            [
+                (
+                    "FAILED tests/unit/test_handler.py::test_status - "
+                    "AssertionError: assert 'rejected' == 'accepted'"
+                )
+            ],
+            timed_out=True,
+        ),
+    )
+    assert _failure_signature([timeout_gate]) is None
+    timed_out_static = gate(
+        "G3",
+        facts=static_facts(
+            ["src/pingpong/domain/ping.py:1:1: F401 'os' imported but unused"],
+            timed_out=True,
+        ),
+    )
+    assert _failure_signature([timed_out_static]) is None
+    collection_error = gate(
+        "G4",
+        facts=pytest_facts(
+            [
+                "ERROR collecting tests/unit/test_handler.py",
+                "ImportError while importing test module 'tests/unit/test_handler.py'",
+            ],
+            tests=0,
+            passed=0,
+            failed=0,
+            errors=1,
+        ),
+    )
+    assert _failure_signature([collection_error]) is None
+    unparsed_junit = gate(
+        "G4",
+        facts=pytest_facts(
+            [
+                (
+                    "FAILED tests/unit/test_handler.py::test_status - "
+                    "AssertionError: assert 'rejected' == 'accepted'"
+                )
+            ],
+            parse_ok=False,
+        ),
+    )
+    assert _failure_signature([unparsed_junit]) is None
+    assert _failure_signature([gate("G4", facts={"output_excerpt": "failed"})]) is None
+    assert _failure_signature([gate("G4", facts={})]) is None
+    assert (
+        _failure_signature(
+            [
+                gate(
+                    "G3",
+                    facts=static_facts(["No module named ruff"], timed_out=False),
+                )
+            ]
+        )
+        is None
+    )
+
+    legacy_payload = {
+        "schema_version": "1",
+        "service_name": "pingpong",
+        "spec_digest": "sha256:" + "a" * 64,
+        "status": "fail",
+        "gates": [unit_first.model_dump(mode="json")],
+        "repair_attempts": 1,
+        "protected_hashes_unchanged": True,
+    }
+    legacy_report = VerificationReport.model_validate(legacy_payload)
+    assert legacy_report.stop_reason is None
+
+
+def test_repeated_verifier_failure_stops_before_next_repair(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config = _write_config(tmp_path, max_repair_attempts=3)
+    run_dir, run_id = _approved_run(
+        monkeypatch, tmp_path, capsys, scenario="exhausted", config_path=config
+    )
+    subprocess_calls = {"count": 0}
+
+    def fake_command(
+        argv: list[str],
+        *,
+        display: str,
+        cwd: Path,
+        env: dict[str, str],
+        timeout_s: float,
+        redactor: Redactor,
+    ) -> gate_runner.CommandResult:
+        del cwd, env, timeout_s
+        subprocess_calls["count"] += 1
+        call_number = subprocess_calls["count"]
+        argv_list = [str(item) for item in argv]
+        if "pytest" in argv_list:
+            target = argv_list[argv_list.index("pytest") + 1]
+            junit_path = Path(argv_list[argv_list.index("--junitxml") + 1])
+            if target == "tests/unit":
+                classname = "tests.unit.test_publish_pong"
+                name = "test_handler_publishes_event_and_returns_accepted"
+            else:
+                classname = "tests.integration.test_contract"
+                name = "test_http_kafka_event_contract_schema"
+            junit_path.write_text(
+                (
+                    '<?xml version="1.0" encoding="utf-8"?>\n'
+                    '<testsuite name="pytest" tests="1" failures="1" errors="0" skipped="0">\n'
+                    f'  <testcase classname="{classname}" name="{name}">\n'
+                    '    <failure message="AssertionError: assert &apos;rejected&apos; '
+                    '== &apos;accepted&apos;">'
+                    "E       AssertionError: assert &apos;rejected&apos; == &apos;accepted&apos;"
+                    "</failure>\n"
+                    "  </testcase>\n"
+                    "</testsuite>\n"
+                ),
+                encoding="utf-8",
+            )
+            output = (
+                f"%6|179827578{call_number}.090|FAIL|rdkafka#producer-1| volatile\n"
+                f"FAILED {classname}::{name} - "
+                "AssertionError: assert 'rejected' == 'accepted'\n"
+                f"1 failed in {call_number}.20s\n"
+            )
+            return gate_runner.CommandResult(
+                argv=tuple(argv_list),
+                display=display,
+                exit_code=1,
+                output=redactor.redact_text(output),
+                timed_out=False,
+            )
+        if "ruff" in argv_list and "format" in argv_list:
+            output = (
+                "Would reformat: "
+                "src/pingpong/application/use_cases/publish_pong/handler.py\n"
+                f"checked at 2026-12-26T09:03:0{call_number}Z\n"
+            )
+            return gate_runner.CommandResult(
+                argv=tuple(argv_list),
+                display=display,
+                exit_code=1,
+                output=redactor.redact_text(output),
+                timed_out=False,
+            )
+        return gate_runner.CommandResult(
+            argv=tuple(argv_list),
+            display=display,
+            exit_code=0,
+            output="All checks passed!\n",
+            timed_out=False,
+        )
+
+    monkeypatch.setattr(gate_runner, "_run_command", fake_command)
+    code, out, err = resume(run_id, capsys)
+    assert code == 1, (out, err)
+    assert "repeated_verifier_failure" in err
+    assert "status: failed" in out
+    row = run_row(run_dir, run_id)
+    assert row["status"] == "failed"
+    assert row["next_stage"] is None
+    assert row["error_code"] == "repeated_verifier_failure"
+    assert (run_dir / "workspace" / "pingpong").is_dir()
+    artifact_list = artifact_paths(run_dir)
+    assert "artifacts/builder/build_manifest.json" in artifact_list
+    assert "artifacts/verifier_repair/verification_report.json" in artifact_list
+    assert "artifacts/release_verify/release_evidence.json" not in artifact_list
+    assert not (run_dir / "report.json").exists()
+    report = artifact_payload(run_dir, "verifier_repair", "verification_report")
+    assert report["status"] == "fail"
+    assert report["repair_attempts"] == 1
+    assert report["stop_reason"] == "repeated_verifier_failure"
+    assert len(report["gates"]) == 3
+    assert all(gate["status"] == "fail" for gate in report["gates"])
+    for attempt in (0, 1):
+        for gate_id in ("G3", "G4", "G5"):
+            assert (run_dir / "evidence" / f"attempt-{attempt}" / f"{gate_id}.json").is_file()
+    assert not (run_dir / "evidence" / "attempt-2" / "G3.json").exists()
+    stop_artifacts = _assert_gate_artifact_hashes(run_dir)
+    assert "evidence/attempt-0/G5-integration_tests.xml" in stop_artifacts
+    assert "evidence/attempt-1/G5-integration_tests.xml" in stop_artifacts
+
+    conn = connect(run_dir)
+    try:
+        gate_rows = rows(conn, "SELECT gate_id, status FROM gate_evidence ORDER BY id")
+        assert [(item["gate_id"], item["status"]) for item in gate_rows] == [
+            ("G3", "fail"),
+            ("G4", "fail"),
+            ("G5", "fail"),
+            ("G3", "fail"),
+            ("G4", "fail"),
+            ("G5", "fail"),
+        ]
+        repair_calls = rows(
+            conn,
+            "SELECT model_call_index FROM model_calls WHERE stage = ? ORDER BY id",
+            ("verifier_repair",),
+        )
+        assert [item["model_call_index"] for item in repair_calls] == [1, 2]
+        trace_rows = rows(
+            conn,
+            "SELECT stage, event, status, error_code FROM trace_events ORDER BY id",
+        )
+    finally:
+        conn.close()
+    assert any(
+        item["stage"] == "verifier_repair"
+        and item["event"] == "gate_result"
+        and item["error_code"] == "repeated_verifier_failure"
+        for item in trace_rows
+    )
+    assert any(
+        item["stage"] == "verifier_repair"
+        and item["event"] == "transition"
+        and item["error_code"] == "repeated_verifier_failure"
+        for item in trace_rows
+    )
+    assert not any(item["stage"] == "release_verify" for item in trace_rows)
+    metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics_doc["status"] == "failed"
+    assert (
+        metric_value(
+            metrics_doc,
+            "factory_harness_repair_attempts_total",
+            stage="verifier_repair",
+        )
+        == 1.0
+    )
 
 
 @pytest.mark.docker

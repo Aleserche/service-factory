@@ -23,6 +23,7 @@ from service_factory.gates.evidence import GateEvidence
 
 _CITED_FILE_RE = re.compile(r"(?:src|tests)/[A-Za-z0-9_./-]+\.py")
 _OUTPUT_EXCERPT_CHARS = 4000
+_VERIFIER_DIAGNOSTICS_CHARS = 4000
 
 
 @dataclass(frozen=True)
@@ -176,6 +177,65 @@ def _write_log(
     return path
 
 
+def _bounded_diagnostics(
+    text: str,
+    *,
+    limit: int = _VERIFIER_DIAGNOSTICS_CHARS,
+) -> str:
+    if len(text) <= limit:
+        return text
+    marker = "\n[truncated]"
+    return text[: max(0, limit - len(marker))] + marker
+
+
+def _static_failure_diagnostics(results: list[CommandResult], redactor: Redactor) -> str:
+    chunks: list[str] = []
+    for result in results:
+        if result.exit_code == 0 and not result.timed_out:
+            continue
+        text = redactor.redact_text(result.output).strip()
+        if text:
+            chunks.append(text)
+    return _bounded_diagnostics("\n".join(chunks))
+
+
+def _pytest_failure_diagnostics(
+    junit_facts: dict[str, Any],
+    redactor: Redactor,
+) -> str:
+    lines: list[str] = []
+    raw_details = junit_facts.get("failure_details")
+    if isinstance(raw_details, list):
+        for item in raw_details:
+            if not isinstance(item, dict):
+                continue
+            test_id = str(item.get("test") or "").strip()
+            if not test_id:
+                continue
+            kind = str(item.get("kind") or "failure")
+            message = str(item.get("message") or "").strip()
+            body = str(item.get("body") or "")
+            parts: list[str] = []
+            if message:
+                parts.append(message)
+            for line in body.splitlines():
+                stripped = line.strip()
+                if not (stripped.startswith("E ") or stripped.startswith("E\t") or stripped == "E"):
+                    continue
+                candidate = re.sub(r"^E\s+", "", stripped).strip()
+                if candidate and candidate not in parts:
+                    parts.append(candidate)
+            if not parts:
+                body_lines = [line.strip() for line in body.splitlines() if line.strip()]
+                if body_lines:
+                    parts.append(body_lines[-1])
+            if not parts:
+                continue
+            prefix = "FAILED" if kind == "failure" else "ERROR"
+            lines.append(f"{prefix} {test_id} - {' | '.join(parts)}")
+    return _bounded_diagnostics(redactor.redact_text("\n".join(lines)))
+
+
 def _timeout_for_gate(limits: LimitTracker, stage: str) -> float:
     limits.check_wall_clock(stage)
     remaining = limits.remaining_wall_clock(stage)
@@ -239,6 +299,7 @@ def _gate_static_quality(
             for result in results
         ],
         "output_excerpt": combined_output[-_OUTPUT_EXCERPT_CHARS:],
+        "diagnostics": _static_failure_diagnostics(results, redactor),
         "cited_files": _cited_files(combined_output, workspace),
     }
     finished_at = utc_now()
@@ -269,6 +330,7 @@ def _parse_junit(junit_path: Path) -> dict[str, Any]:
             "skipped": 0,
             "test_names": [],
             "messages": "",
+            "failure_details": [],
         }
     suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
     if not suites and root.tag == "testsuites":
@@ -276,6 +338,7 @@ def _parse_junit(junit_path: Path) -> dict[str, Any]:
     total_tests = total_failures = total_errors = total_skipped = 0
     names: list[str] = []
     messages: list[str] = []
+    failure_details: list[dict[str, Any]] = []
     for suite in suites:
         total_tests += int(suite.attrib.get("tests", 0))
         total_failures += int(suite.attrib.get("failures", 0))
@@ -284,11 +347,22 @@ def _parse_junit(junit_path: Path) -> dict[str, Any]:
         for case in suite.findall("testcase"):
             classname = case.attrib.get("classname", "")
             name = case.attrib.get("name", "")
-            names.append(f"{classname}::{name}" if classname else name)
+            test_id = f"{classname}::{name}" if classname else name
+            names.append(test_id)
             for tag in ("failure", "error"):
                 for node in case.findall(tag):
-                    text = (node.attrib.get("message") or "") + "\n" + (node.text or "")
+                    raw_message = node.attrib.get("message") or ""
+                    raw_body = node.text or ""
+                    text = raw_message + "\n" + raw_body
                     messages.append(text)
+                    failure_details.append(
+                        {
+                            "test": test_id,
+                            "kind": tag,
+                            "message": raw_message.strip(),
+                            "body": raw_body.strip(),
+                        }
+                    )
     passed = max(0, total_tests - total_failures - total_errors - total_skipped)
     return {
         "parse_ok": True,
@@ -299,6 +373,7 @@ def _parse_junit(junit_path: Path) -> dict[str, Any]:
         "skipped": total_skipped,
         "test_names": names,
         "messages": "\n".join(messages),
+        "failure_details": failure_details,
     }
 
 
@@ -370,6 +445,7 @@ def _gate_pytest(
             "skipped": 0,
             "test_names": [],
             "messages": "",
+            "failure_details": [],
         }
     names = [str(item).lower() for item in junit_facts["test_names"]]
     contract_tests = sum(1 for item in names if "schema" in item or "contract" in item)
@@ -407,6 +483,7 @@ def _gate_pytest(
         "contract_schema_tests": contract_tests,
         "junit": junit_relative if junit_path.is_file() else None,
         "output_excerpt": result.output[-_OUTPUT_EXCERPT_CHARS:],
+        "diagnostics": _pytest_failure_diagnostics(junit_facts, redactor),
         "cited_files": _cited_files(combined_text, workspace),
     }
     return GateEvidence(

@@ -844,6 +844,16 @@ def resume_run(
                 )
                 metrics_finalized = True
             else:
+                failure_code = report.stop_reason or "gate_failed"
+                if report.stop_reason == "repeated_verifier_failure":
+                    error_message = (
+                        "repeated_verifier_failure: verifier gates repeated the same "
+                        "failure after repair"
+                    )
+                else:
+                    error_message = (
+                        "gate_failed: verifier gates remained failing after repair attempts"
+                    )
                 record_trace_event(
                     store,
                     run_id,
@@ -852,7 +862,7 @@ def resume_run(
                         "attempt": 1,
                         "event": "gate_result",
                         "status": "fail",
-                        "error_code": "gate_failed",
+                        "error_code": failure_code,
                     },
                     redactor=redactor,
                 )
@@ -863,7 +873,7 @@ def resume_run(
                     run_id,
                     status=verifier_transition.status,
                     next_stage=verifier_transition.next_stage,
-                    error_code="gate_failed",
+                    error_code=failure_code,
                 )
                 record_trace_event(
                     store,
@@ -873,7 +883,7 @@ def resume_run(
                         "attempt": 1,
                         "event": "transition",
                         "status": verifier_transition.status,
-                        "error_code": "gate_failed",
+                        "error_code": failure_code,
                     },
                     redactor=redactor,
                 )
@@ -881,7 +891,6 @@ def resume_run(
                 next_stage_value = verifier_transition.next_stage
                 exit_code = 1
                 record_run_outcome = "failed"
-                error_message = "gate_failed: verifier gates remained failing after repair attempts"
         except LimitExceeded as exc:
             metrics.record_limit_hit(exc.limit_name)
             record_trace_event(

@@ -34,6 +34,7 @@ class VerificationReport(BaseModel):
     status: Literal["pass", "fail"]
     gates: list[GateEvidence] = Field(default_factory=list)
     repair_attempts: int = Field(ge=0)
+    stop_reason: Literal["repeated_verifier_failure"] | None = None
     protected_hashes_unchanged: bool
 
 
