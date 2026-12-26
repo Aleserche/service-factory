@@ -20,7 +20,6 @@ from factory_harness.tools import (
     ToolRegistry,
     WorkspacePolicy,
     build_workspace_tool_registry,
-    paths_in_workspace,
     verify_protected_files,
 )
 
@@ -60,7 +59,7 @@ def builder_messages(
 ) -> list[ModelMessage]:
     """Builds initial builder context: plan, spec and workspace file manifest."""
 
-    files = paths_in_workspace(workspace, policy)
+    files = sorted(item.path for item in policy.protected_files)
     manifest_data = {
         "service_name": spec.service_name,
         "writable_globs": list(policy.writable_globs),
@@ -198,6 +197,7 @@ def _executor(
     limits: LimitTracker,
     metrics: HarnessMetrics,
     redactor: Redactor,
+    fault_controller: object | None = None,
 ) -> ToolExecutor:
     return ToolExecutor(
         registry=registry,
@@ -210,6 +210,7 @@ def _executor(
         workspace=workspace,
         policy=policy,
         allowlist=list(stage_config.tool_allowlist),
+        fault_controller=fault_controller,
     )
 
 
@@ -245,6 +246,7 @@ def run_builder_stage(
         limits=limits,
         metrics=metrics,
         redactor=redactor,
+        fault_controller=getattr(adapter, "fault_controller", None),
     )
     messages = builder_messages(
         spec=spec,
@@ -269,6 +271,8 @@ def run_builder_stage(
         base_messages=messages,
         registry=registry,
         executor=executor,
+        start_call_index=1,
+        start_tool_sequence=1,
     )
     verify_protected_files(workspace, policy)
     manifest = BuildManifest(
@@ -312,6 +316,7 @@ def run_repair_turn(
         limits=limits,
         metrics=metrics,
         redactor=redactor,
+        fault_controller=getattr(adapter, "fault_controller", None),
     )
     messages = repair_messages(
         failing_gates=failing_gates,

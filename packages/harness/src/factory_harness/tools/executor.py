@@ -59,6 +59,7 @@ class ToolExecutor:
     workspace: Path
     policy: WorkspacePolicy
     allowlist: list[str]
+    fault_controller: Any | None = None
 
     def execute(
         self,
@@ -118,6 +119,7 @@ class ToolExecutor:
                 model_call_index=model_call_index,
                 attempt=attempt,
                 started=started,
+                call_sequence=call_sequence,
             )
 
         row_id = self.store.start_tool_call(
@@ -144,6 +146,7 @@ class ToolExecutor:
             attempt=attempt,
             started=started,
             call_sequence=call_sequence,
+            was_existing=False,
         )
 
     def _handle_existing(
@@ -157,6 +160,7 @@ class ToolExecutor:
         model_call_index: int,
         attempt: int,
         started: float,
+        call_sequence: int,
     ) -> dict[str, Any]:
         status = str(existing.get("status"))
         if status == "committed":
@@ -208,7 +212,32 @@ class ToolExecutor:
                 model_call_index=model_call_index,
                 attempt=attempt,
                 started=started,
-                call_sequence=int(existing.get("id") or 0),
+                call_sequence=call_sequence,
+                was_existing=True,
+            )
+
+        if (
+            status == "failed"
+            and self.fault_controller is not None
+            and (self.fault_controller.is_retryable_error(str(existing.get("error_code") or "")))
+        ):
+            self._trace_call(
+                tool_name=tool_name,
+                idempotency_key=idempotency_key,
+                input_digest=input_digest,
+                attempt=attempt,
+                status="pending",
+            )
+            return self._run_handler(
+                row_id=int(existing["id"]),
+                spec_name=tool_name,
+                parsed=parsed,
+                idempotency_key=idempotency_key,
+                model_call_index=model_call_index,
+                attempt=attempt,
+                started=started,
+                call_sequence=call_sequence,
+                was_existing=True,
             )
 
         error_result = _stored_result(existing)
@@ -295,6 +324,7 @@ class ToolExecutor:
         attempt: int,
         started: float,
         call_sequence: int,
+        was_existing: bool,
     ) -> dict[str, Any]:
         del model_call_index
         spec = self.registry.spec_for_stage(spec_name, self.stage)
@@ -305,6 +335,31 @@ class ToolExecutor:
             policy=self.policy,
             call_sequence=call_sequence,
         )
+        if self.fault_controller is not None:
+            injected = self.fault_controller.before_tool_execute(
+                stage=self.stage,
+                tool_name=spec_name,
+                row_id=row_id,
+                was_existing=was_existing,
+            )
+            if injected is not None:
+                duration_s = time.monotonic() - started
+                error_result = self.redactor.redact_value(injected)
+                error_code = str(
+                    error_result.get("error", {}).get("code") or "injected_tool_failure"
+                )
+                self.store.fail_tool_call(row_id, error_code, error_result)
+                self.metrics.record_tool_call(self.stage, spec_name, "error", duration_s)
+                self._trace_result(
+                    tool_name=spec_name,
+                    idempotency_key=idempotency_key,
+                    attempt=attempt,
+                    status="error",
+                    duration_s=duration_s,
+                    result=error_result,
+                    error_code=error_code,
+                )
+                return error_result
         try:
             raw_result = spec.handler(context, parsed)
         except ProtectedFileViolation as exc:
@@ -357,7 +412,21 @@ class ToolExecutor:
         result = self.redactor.redact_value(raw_result)
         if not isinstance(result, dict):
             result = {"value": result}
+        if self.fault_controller is not None:
+            self.fault_controller.after_tool_side_effect(
+                stage=self.stage,
+                tool_name=spec_name,
+                row_id=row_id,
+                was_existing=was_existing,
+            )
         self.store.complete_tool_call(row_id, result)
+        if self.fault_controller is not None:
+            self.fault_controller.after_tool_commit(
+                stage=self.stage,
+                tool_name=spec_name,
+                row_id=row_id,
+                was_existing=was_existing,
+            )
         duration_s = time.monotonic() - started
         self.metrics.record_tool_call(self.stage, spec_name, "success", duration_s)
         self._trace_result(

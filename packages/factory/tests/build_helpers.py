@@ -240,6 +240,7 @@ def bounded_prom_check(prom_text: str, run_id: str, forbidden_content: tuple[str
         "mode",
         "decision",
         "tool",
+        "fault",
         "le",
     }
     for family in text_string_to_metric_families(prom_text):

@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Literal
 
+from factory_harness.faults import FaultController, FaultInjectingAdapter, load_fault_plan
 from factory_harness.limits import RunLimits, StageLimits
 from factory_harness.model import ModelAdapter, OpenAICompatibleAdapter, ScriptedAdapter
 from factory_harness.redaction import Redactor
@@ -306,20 +307,33 @@ def make_config_redactor(config: FactoryConfig) -> Redactor:
     return Redactor(secret_values=list(config.secret_values()))
 
 
+def _fault_plan_path(config: FactoryConfig) -> Path | None:
+    candidate = Path(config.scripted_fixtures_dir).parent / "faults" / f"{config.scenario}.yaml"
+    return candidate if candidate.is_file() else None
+
+
 def make_model_adapter(config: FactoryConfig) -> tuple[ModelAdapter, str]:
-    """Builds the configured model adapter and its bounded catalog name."""
+    """Builds the configured model adapter, wrapping it with a FaultPlan when one exists."""
     if config.model_mode == "scripted":
-        return ScriptedAdapter(config.scripted_fixtures_dir), "scripted"
-    if not config.model_alias:
-        raise ValueError(f"live model mode requires {ENV_LLM_MODEL}")
-    if not config.base_url:
-        raise ValueError(f"live model mode requires {ENV_LLM_BASE_URL}")
-    adapter = OpenAICompatibleAdapter(
-        base_url=config.base_url,
-        model=config.model_alias,
-        api_key=config.api_key or "",
-    )
-    return adapter, "openai_compatible"
+        adapter: ModelAdapter = ScriptedAdapter(config.scripted_fixtures_dir)
+        adapter_name = "scripted"
+    else:
+        if not config.model_alias:
+            raise ValueError(f"live model mode requires {ENV_LLM_MODEL}")
+        if not config.base_url:
+            raise ValueError(f"live model mode requires {ENV_LLM_BASE_URL}")
+        adapter = OpenAICompatibleAdapter(
+            base_url=config.base_url,
+            model=config.model_alias,
+            api_key=config.api_key or "",
+        )
+        adapter_name = "openai_compatible"
+    plan_path = _fault_plan_path(config)
+    if plan_path is not None:
+        return FaultInjectingAdapter(
+            adapter, FaultController(load_fault_plan(plan_path))
+        ), "fault_injecting"
+    return adapter, adapter_name
 
 
 __all__ = [

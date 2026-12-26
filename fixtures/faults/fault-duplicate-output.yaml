@@ -1,0 +1,6 @@
+version: "1"
+scenario: fault-duplicate-output
+model_faults:
+  - kind: duplicate_response
+    stage: builder
+    call_index: 2

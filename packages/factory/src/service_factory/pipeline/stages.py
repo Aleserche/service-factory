@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 import yaml
+from factory_harness.faults import bind_fault_controller
 from factory_harness.limits import LimitExceeded, LimitTracker
 from factory_harness.metrics.export import write_metrics_files
 from factory_harness.metrics.registry import HarnessMetrics
@@ -296,6 +297,13 @@ def run_validate(
         )
 
         metrics = HarnessMetrics()
+        bind_fault_controller(
+            adapter,
+            store=store,
+            run_id=run_id,
+            redactor=redactor,
+            metrics=metrics,
+        )
         limits = LimitTracker(config.limits)
         artifacts = ArtifactStore(run_dir, run_id, redactor)
         runner = BaselineRunner(
@@ -552,6 +560,13 @@ def run_pipeline(
         )
 
         metrics = HarnessMetrics()
+        bind_fault_controller(
+            adapter,
+            store=store,
+            run_id=run_id,
+            redactor=redactor,
+            metrics=metrics,
+        )
         limits = LimitTracker(config.limits)
         artifacts = ArtifactStore(run_dir, run_id, redactor)
         runner = BaselineRunner(

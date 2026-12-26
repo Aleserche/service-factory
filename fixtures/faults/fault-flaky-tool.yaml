@@ -1,0 +1,10 @@
+version: "1"
+scenario: fault-flaky-tool
+tool_faults:
+  - kind: transient_failure
+    stage: builder
+    tool: write_file
+    phase: before_execute
+    failures: 1
+    error_code: injected_tool_failure
+    message: injected transient write failure

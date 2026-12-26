@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from factory_harness.digests import sha256_bytes
+from factory_harness.faults import bind_fault_controller
 from factory_harness.limits import LimitExceeded, LimitTracker
 from factory_harness.metrics.export import merge_metric_summaries, merge_metrics_files
 from factory_harness.metrics.registry import HarnessMetrics
@@ -197,12 +198,13 @@ def validate_resume_inputs(
     """Validates run state, required artifacts and approval without mutating state."""
 
     run_row = store.get_run(run_id)
-    if (
-        run_row.get("status") != "approved_pending_builder"
-        or run_row.get("next_stage") != "builder"
-    ):
+    allowed_states = {
+        ("approved_pending_builder", "builder"),
+        ("running", "builder"),
+    }
+    if (run_row.get("status"), run_row.get("next_stage")) not in allowed_states:
         raise ResumeStateError(
-            "run must be approved_pending_builder with next_stage=builder, "
+            "run must be resumable at builder (approved_pending_builder or interrupted running), "
             f"got status={run_row.get('status')!r} next_stage={run_row.get('next_stage')!r}"
         )
     if str(run_row.get("mode")) != configured_mode:
@@ -326,6 +328,64 @@ def resume_run(
             return 2
 
         metrics = HarnessMetrics()
+        bind_fault_controller(
+            adapter,
+            store=store,
+            run_id=run_id,
+            redactor=redactor,
+            metrics=metrics,
+        )
+        existing_faults: dict[tuple[str, str], int] = {}
+        existing_metrics_path = run_dir / "metrics.json"
+        if existing_metrics_path.is_file():
+            try:
+                existing_metrics_doc = json.loads(existing_metrics_path.read_text(encoding="utf-8"))
+            except OSError, UnicodeDecodeError, json.JSONDecodeError:
+                existing_metrics_doc = {}
+            if isinstance(existing_metrics_doc, dict):
+                raw_metrics = existing_metrics_doc.get("harness_metrics")
+                if isinstance(raw_metrics, dict):
+                    raw_faults = raw_metrics.get("factory_harness_fault_injections_total")
+                    if isinstance(raw_faults, dict):
+                        for sample in raw_faults.get("samples") or []:
+                            if not isinstance(sample, dict):
+                                continue
+                            labels = sample.get("labels") or {}
+                            if not isinstance(labels, dict):
+                                continue
+                            if sample.get("name") != "factory_harness_fault_injections_total":
+                                continue
+                            existing_faults[
+                                (
+                                    str(labels.get("stage") or "other"),
+                                    str(labels.get("fault") or "other"),
+                                )
+                            ] = int(float(sample.get("value") or 0))
+        trace_faults: dict[tuple[str, str], int] = {}
+        for previous_event in store.list_trace_events(run_id):
+            if previous_event.get("event") == "fault":
+                key = (
+                    str(previous_event.get("stage") or "other"),
+                    str(previous_event.get("status") or "other"),
+                )
+                trace_faults[key] = trace_faults.get(key, 0) + 1
+        for (stage_key, fault_key), count in trace_faults.items():
+            for _ in range(max(0, count - existing_faults.get((stage_key, fault_key), 0))):
+                metrics.record_fault_injection(stage_key, fault_key)
+        resume_row = store.get_run(run_id)
+        resume_stage = str(resume_row.get("next_stage") or "builder")
+        metrics.record_checkpoint_resume(resume_stage)
+        record_trace_event(
+            store,
+            run_id,
+            {
+                "stage": resume_stage,
+                "attempt": 1,
+                "event": "resume",
+                "status": "resuming",
+            },
+            redactor=redactor,
+        )
         limits = LimitTracker(config.limits)
         artifacts = ArtifactStore(run_dir, run_id, redactor)
         runner = BaselineRunner(
@@ -370,16 +430,26 @@ def resume_run(
                 stage_outcome = outcome_value
 
         try:
-            render_result = render_workspace(
-                spec=spec,
-                plan=plan,
-                manifest=manifest,
-                run_dir=run_dir,
-                redactor=redactor,
-            )
-            workspace = render_result.workspace_root
-            policy = load_workspace_policy(workspace)
+            workspace = run_dir / "workspace" / spec.service_name
+            if workspace.is_dir():
+                policy = load_workspace_policy(workspace)
+            else:
+                render_result = render_workspace(
+                    spec=spec,
+                    plan=plan,
+                    manifest=manifest,
+                    run_dir=run_dir,
+                    redactor=redactor,
+                )
+                workspace = render_result.workspace_root
+                policy = load_workspace_policy(workspace)
 
+            store.update_run(
+                run_id,
+                status="running",
+                next_stage="builder",
+                error_code=None,
+            )
             stage_started_at = time.monotonic()
             runner.start_stage(builder_cfg, model_stage=True)
             stage_started = True
