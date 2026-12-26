@@ -145,6 +145,7 @@ def _assert_bounded_prom_labels(prom_text: str) -> None:
         "limit",
         "status",
         "mode",
+        "decision",
         "le",
     }
     for family in text_string_to_metric_families(prom_text):

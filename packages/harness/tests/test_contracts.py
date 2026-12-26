@@ -81,3 +81,34 @@ def test_gitignore_ignores_runs_and_venv() -> None:
     assert "runs/" in entries
     assert ".venv/" in entries
     assert "__pycache__/" in entries
+
+
+def test_digest_vectors_contract_shape() -> None:
+    document = json.loads(
+        (REPO_ROOT / "contracts" / "digest-vectors" / "pingpong.json").read_text(encoding="utf-8")
+    )
+    assert set(document) == {"schema_version", "vectors"}
+    assert document["schema_version"] == "1"
+    assert isinstance(document["vectors"], list)
+    assert {vector["name"] for vector in document["vectors"]} == {
+        "spec_digest",
+        "plan_digest",
+        "dod_digest",
+        "template_manifest_digest",
+    }
+    for vector in document["vectors"]:
+        assert set(vector) == {"name", "fixture", "digest"}
+        assert vector["digest"].startswith("sha256:")
+        assert len(vector["digest"]) == len("sha256:") + 64
+
+
+def test_harness_metrics_schema_includes_human_gate_statuses() -> None:
+    schema = json.loads(
+        (REPO_ROOT / "contracts" / "harness-metrics.schema.json").read_text(encoding="utf-8")
+    )
+    statuses = set(schema["properties"]["status"]["enum"])
+    assert {
+        "paused_for_approval",
+        "approved_pending_builder",
+        "rejected_by_human",
+    } <= statuses

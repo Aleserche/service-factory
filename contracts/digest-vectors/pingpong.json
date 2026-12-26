@@ -1,0 +1,25 @@
+{
+  "schema_version": "1",
+  "vectors": [
+    {
+      "name": "spec_digest",
+      "fixture": "specs/pingpong",
+      "digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8"
+    },
+    {
+      "name": "plan_digest",
+      "fixture": "fixtures/scripted/default/planner/1.json#structured.plan",
+      "digest": "sha256:a92abef9ef573360aa6e62ff759c733ba9a5574b23f08482ced969173f84fd0a"
+    },
+    {
+      "name": "dod_digest",
+      "fixture": "fixtures/scripted/default/planner/1.json#structured.dod_preview",
+      "digest": "sha256:feffaaa402465c4ec657112c021a71a6860f3aa5747c4093650be995688b6c29"
+    },
+    {
+      "name": "template_manifest_digest",
+      "fixture": "packages/factory/src/service_factory/golden_path/template_manifest.json",
+      "digest": "sha256:999908fe599d0c94e308bd0e5066590f7db7364c060c19b04e9a962e4ec3f9f6"
+    }
+  ]
+}

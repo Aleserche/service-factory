@@ -78,6 +78,9 @@ TOKEN_DIRECTION_LABEL_VALUES = (*TOKEN_DIRECTIONS, "other")
 CONTEXT_KINDS = ("selected", "available")
 CONTEXT_KIND_LABEL_VALUES = (*CONTEXT_KINDS, "other")
 
+DECISIONS = ("yes", "no")
+DECISION_LABEL_VALUES = (*DECISIONS, "other")
+
 
 def _family(
     short_name: str,
@@ -106,6 +109,8 @@ CHECKPOINTS_TOTAL = "checkpoints_total"
 CONTEXT_TOKENS = "context_tokens"
 CONTEXT_COMPACTIONS_TOTAL = "context_compactions_total"
 LIMIT_HITS_TOTAL = "limit_hits_total"
+HUMAN_GATE_PAUSE_DURATION_SECONDS = "human_gate_pause_duration_seconds"
+HUMAN_GATE_DECISIONS_TOTAL = "human_gate_decisions_total"
 RUN_DURATION_SECONDS = "run_duration_seconds"
 RUNS_TOTAL = "runs_total"
 
@@ -171,6 +176,19 @@ METRIC_FAMILIES: dict[str, MetricFamilySpec] = {
             "Limit hits by bounded limit name.",
         ),
         _family(
+            HUMAN_GATE_PAUSE_DURATION_SECONDS,
+            "gauge",
+            (),
+            "Current or last human gate pause duration in seconds.",
+            unit="seconds",
+        ),
+        _family(
+            HUMAN_GATE_DECISIONS_TOTAL,
+            "counter",
+            ("decision",),
+            "Human gate approval or rejection decisions by bounded decision.",
+        ),
+        _family(
             RUN_DURATION_SECONDS,
             "histogram",
             ("mode",),
@@ -198,6 +216,8 @@ REQUIRED_BASELINE_FAMILIES: tuple[str, ...] = (
     f"{PREFIX}{CONTEXT_TOKENS}",
     f"{PREFIX}{CONTEXT_COMPACTIONS_TOTAL}",
     f"{PREFIX}{LIMIT_HITS_TOTAL}",
+    f"{PREFIX}{HUMAN_GATE_PAUSE_DURATION_SECONDS}",
+    f"{PREFIX}{HUMAN_GATE_DECISIONS_TOTAL}",
     f"{PREFIX}{RUN_DURATION_SECONDS}",
     f"{PREFIX}{RUNS_TOTAL}",
 )
@@ -214,6 +234,8 @@ _STAGE_MODEL_FAMILIES: tuple[str, ...] = (
     f"{PREFIX}{CONTEXT_TOKENS}",
     f"{PREFIX}{CONTEXT_COMPACTIONS_TOTAL}",
     f"{PREFIX}{LIMIT_HITS_TOTAL}",
+    f"{PREFIX}{HUMAN_GATE_PAUSE_DURATION_SECONDS}",
+    f"{PREFIX}{HUMAN_GATE_DECISIONS_TOTAL}",
     f"{PREFIX}{RUN_DURATION_SECONDS}",
     f"{PREFIX}{RUNS_TOTAL}",
 )
@@ -225,6 +247,8 @@ STAGE_APPLICABLE_FAMILIES: dict[str, tuple[str, ...]] = {
         f"{PREFIX}{STAGE_RUNS_TOTAL}",
         f"{PREFIX}{STAGE_DURATION_SECONDS}",
         f"{PREFIX}{CHECKPOINTS_TOTAL}",
+        f"{PREFIX}{HUMAN_GATE_PAUSE_DURATION_SECONDS}",
+        f"{PREFIX}{HUMAN_GATE_DECISIONS_TOTAL}",
         f"{PREFIX}{RUN_DURATION_SECONDS}",
         f"{PREFIX}{RUNS_TOTAL}",
     ),

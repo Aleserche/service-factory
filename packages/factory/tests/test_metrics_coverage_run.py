@@ -54,6 +54,7 @@ def _assert_bounded_metric_labels(families: dict[str, list[dict[str, Any]]]) -> 
         "limit",
         "status",
         "mode",
+        "decision",
         "le",
     }
     allowed_values: dict[str, set[str]] = {
@@ -69,6 +70,7 @@ def _assert_bounded_metric_labels(families: dict[str, list[dict[str, Any]]]) -> 
         "limit": set(catalog.LIMIT_LABEL_VALUES),
         "status": set(catalog.MODEL_ERROR_STATUS_LABEL_VALUES),
         "mode": set(catalog.MODE_LABEL_VALUES),
+        "decision": set(catalog.DECISION_LABEL_VALUES),
     }
     for family_name, samples in families.items():
         for sample in samples:

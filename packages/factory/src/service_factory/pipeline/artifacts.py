@@ -8,6 +8,7 @@ ARTIFACT_VALIDATION_VERDICT = "validation_verdict"
 ARTIFACT_NORMALIZED_SPEC = "normalized_spec"
 ARTIFACT_PLAN = "plan"
 ARTIFACT_DOD_PREVIEW = "dod_preview"
+ARTIFACT_APPROVAL_RECORD = "approval_record"
 
 SEMANTIC_FINDING_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -47,9 +48,11 @@ ARTIFACT_TYPES: tuple[str, ...] = (
     ARTIFACT_NORMALIZED_SPEC,
     ARTIFACT_PLAN,
     ARTIFACT_DOD_PREVIEW,
+    ARTIFACT_APPROVAL_RECORD,
 )
 
 __all__ = [
+    "ARTIFACT_APPROVAL_RECORD",
     "ARTIFACT_DOD_PREVIEW",
     "ARTIFACT_NORMALIZED_SPEC",
     "ARTIFACT_PLAN",
