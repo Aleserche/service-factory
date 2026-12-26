@@ -23,7 +23,7 @@ from service_factory.spec.models import NormalizedSpec, ValidationFinding
 
 STAGE = "spec_gate"
 RULE_ID = "semantic_review"
-MAX_OUTPUT_TOKENS = 4096
+MAX_OUTPUT_TOKENS = 8192
 MAX_FILE_CHARS = 20_000
 MAX_TOTAL_CHARS = 60_000
 

@@ -24,7 +24,7 @@ from service_factory.planner.models import PLANNER_RESPONSE_SCHEMA, DoDPreview, 
 from service_factory.spec.models import NormalizedSpec
 
 STAGE = "planner"
-MAX_OUTPUT_TOKENS = 4096
+MAX_OUTPUT_TOKENS = 8192
 
 
 @dataclass(frozen=True)

@@ -15,5 +15,9 @@ Policy:
   directory, and the unit-test directory.
 - Never modify protected files, adapter wiring, infrastructure, or gate definitions;
   never weaken a test or gate to make it pass.
+- If gates give conflicting suggestions (for example a linter autofix that triggers a
+  type-check error), do not alternate between the suggested forms. Preserve the runtime
+  behavior and suppress the conflicting diagnostic narrowly with an inline `# noqa` or
+  `# type: ignore` on that specific line.
 - Return one or more tool calls per turn. Call `finish_stage` only after the failing
   behavior is fixed.

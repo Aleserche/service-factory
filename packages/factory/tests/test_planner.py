@@ -365,7 +365,7 @@ def test_run_planner_happy_path_with_default_fixture(store: RunStore) -> None:
     assert request.model == "scripted"
     assert request.response_schema == PLANNER_RESPONSE_SCHEMA
     assert request.tool_schemas is None
-    assert request.max_output_tokens == 4096
+    assert request.max_output_tokens == 8192
     assert request.timeout_s == limits.limits.model_call_timeout_s
     assert request.metadata["stage"] == "planner"
     assert request.metadata["model_call_index"] == 1
