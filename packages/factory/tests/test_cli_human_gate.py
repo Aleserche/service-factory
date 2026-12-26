@@ -516,7 +516,7 @@ def test_cli_approve_records_digest_bound_approval_and_merges_metrics(
         == 1.0
     )
     assert (
-        _metric_value(metrics_doc, "factory_harness_checkpoints_total", stage="human_gate") == 1.0
+        _metric_value(metrics_doc, "factory_harness_checkpoints_total", stage="human_gate") == 2.0
     )
     assert (
         _metric_value(
@@ -546,10 +546,18 @@ def test_cli_repeated_approve_then_reject_then_approve_refused(
 
     assert main(["approve", run_id, "--by", "Alice", "--note", "first"]) == 0
     capsys.readouterr()
+    after_first = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert (
+        _metric_value(after_first, "factory_harness_checkpoints_total", stage="human_gate") == 2.0
+    )
     assert main(["approve", run_id, "--by", "Bob", "--note", "second"]) == 0
     captured = capsys.readouterr()
     assert "status: approved_pending_builder" in captured.out
     assert "decision: yes" in captured.out
+    after_second = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert (
+        _metric_value(after_second, "factory_harness_checkpoints_total", stage="human_gate") == 3.0
+    )
 
     conn = _connect(run_dir)
     try:
@@ -599,6 +607,27 @@ def test_cli_repeated_approve_then_reject_then_approve_refused(
         )
         == 1.0
     )
+    assert metrics_doc["harness_metrics"]["factory_harness_runs_total"]["samples"] == [
+        {
+            "name": "factory_harness_runs_total",
+            "labels": {"mode": "scripted", "outcome": "rejected_by_human"},
+            "value": 1.0,
+        }
+    ]
+    duration_samples = metrics_doc["harness_metrics"]["factory_harness_run_duration_seconds"][
+        "samples"
+    ]
+    duration_counts = [
+        sample
+        for sample in duration_samples
+        if sample["name"] == "factory_harness_run_duration_seconds_count"
+    ]
+    assert len(duration_counts) == 1
+    assert duration_counts[0]["labels"] == {"mode": "scripted"}
+    assert float(duration_counts[0]["value"]) == 1.0
+    assert (
+        _metric_value(metrics_doc, "factory_harness_checkpoints_total", stage="human_gate") == 4.0
+    )
     assert (
         _metric_value(
             metrics_doc,
@@ -634,6 +663,20 @@ def test_cli_repeated_approve_then_reject_then_approve_refused(
     assert _artifact_relpaths(run_dir) == sorted(
         [*_PAUSE_ARTIFACTS, "human_gate/approval_record.json"]
     )
+
+    code = main(["reject", run_id, "--by", "Dave", "--note", "still too late"])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "approval_state_error" in captured.err
+    assert "Traceback" not in captured.err
+    conn = _connect(run_dir)
+    try:
+        assert _rows(conn, "SELECT * FROM runs")[0]["status"] == "rejected_by_human"
+        assert len(_rows(conn, "SELECT * FROM approvals")) == 3
+    finally:
+        conn.close()
+    assert (run_dir / "metrics.json").read_bytes() == before_metrics
+    assert (run_dir / "trace.jsonl").read_bytes() == before_trace
 
 
 def test_cli_reject_from_paused_ends_rejected_by_human(
@@ -1159,3 +1202,139 @@ def test_cli_approval_commands_never_construct_model_adapter(
             assert len(_rows(conn, "SELECT * FROM model_calls")) == 2
         finally:
             conn.close()
+
+
+def test_cli_approve_rejects_blank_approver_without_mutation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    runs_dir = _configure_scripted(monkeypatch, tmp_path)
+    run_dir, run_id = _pause_new_run(runs_dir, capsys, monkeypatch)
+    before = _state_snapshot(run_dir)
+
+    code = main(["approve", run_id, "--by", "   "])
+    captured = capsys.readouterr()
+    assert code != 0
+    assert "error:" in captured.err
+    assert "approver" in captured.err
+    assert "Traceback" not in captured.err
+    assert _state_snapshot(run_dir) == before
+
+    code = main(["reject", run_id, "--by", "   "])
+    captured = capsys.readouterr()
+    assert code != 0
+    assert "error:" in captured.err
+    assert "approver" in captured.err
+    assert "Traceback" not in captured.err
+    assert _state_snapshot(run_dir) == before
+
+
+def test_cli_approve_rejects_note_with_from_artifact_without_mutation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    runs_dir = _configure_scripted(monkeypatch, tmp_path)
+    run_dir, run_id = _pause_new_run(runs_dir, capsys, monkeypatch)
+    artifact_path = tmp_path / "replay.json"
+    _write_replay_artifact(artifact_path, run_dir, run_id)
+    before = _state_snapshot(run_dir)
+    secret = "supersecretTOKENvalue123"
+
+    code = main(
+        [
+            "approve",
+            run_id,
+            "--from-artifact",
+            str(artifact_path),
+            "--note",
+            f"Authorization: Bearer {secret}",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "error:" in captured.err
+    assert "--note" in captured.err
+    assert "--from-artifact" in captured.err
+    assert secret not in captured.err
+    assert "Traceback" not in captured.err
+    assert _state_snapshot(run_dir) == before
+
+
+def test_cli_approval_unknown_run_and_store_open_failure_are_redacted(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    runs_dir = _configure_scripted(monkeypatch, tmp_path)
+
+    code = main(["approve", "unknown-10.20.30.40", "--by", "Alice"])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "error:" in captured.err
+    assert "10.20.30.40" not in captured.err
+    assert "[REDACTED]" in captured.err
+    assert "Traceback" not in captured.err
+    assert captured.out == ""
+
+    bad_id = "bad-schema-run"
+    bad_dir = runs_dir / bad_id
+    bad_dir.mkdir(parents=True)
+    conn = sqlite3.connect(bad_dir / "state.sqlite3")
+    try:
+        conn.execute("PRAGMA user_version = 999")
+        conn.commit()
+    finally:
+        conn.close()
+    code = main(["approve", bad_id, "--by", "Alice"])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "error:" in captured.err
+    assert "unsupported RunStore schema version" in captured.err
+    assert "Traceback" not in captured.err
+    assert captured.out == ""
+
+
+def test_cli_approval_from_artifact_missing_or_malformed_does_not_mutate(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    runs_dir = _configure_scripted(monkeypatch, tmp_path)
+    run_dir, run_id = _pause_new_run(runs_dir, capsys, monkeypatch)
+    before = _state_snapshot(run_dir)
+
+    missing_path = tmp_path / "missing-approval.json"
+    code = main(["approve", run_id, "--from-artifact", str(missing_path)])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "error:" in captured.err
+    assert "Traceback" not in captured.err
+    assert _state_snapshot(run_dir) == before
+
+    malformed_path = tmp_path / "malformed-approval.json"
+    malformed_path.write_text("{not-json", encoding="utf-8")
+    code = main(["approve", run_id, "--from-artifact", str(malformed_path)])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "error:" in captured.err
+    assert "Traceback" not in captured.err
+    assert _state_snapshot(run_dir) == before
+
+    valid_path = tmp_path / "valid-approval.json"
+    _write_replay_artifact(valid_path, run_dir, run_id)
+    data = json.loads(valid_path.read_text(encoding="utf-8"))
+    data["approver"] = "   "
+    blank_path = tmp_path / "blank-approver.json"
+    blank_path.write_text(json.dumps(data), encoding="utf-8")
+    code = main(["approve", run_id, "--from-artifact", str(blank_path)])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "approval_replay_rejected" in captured.err
+    assert "Traceback" not in captured.err
+    assert _state_snapshot(run_dir) == before
+
+    with RunStore(run_dir / "state.sqlite3") as store:
+        assert store.get_run(run_id)["status"] == "paused_for_approval"
+        assert store.list_approvals(run_id) == []

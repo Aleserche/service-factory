@@ -288,11 +288,28 @@ def _assert_applicable_families_present(
         for family_name in catalog.applicable_families(stage):
             if not include_run_outcome and family_name in run_outcome_families:
                 continue
-            assert families.get(family_name), (stage, family_name)
-            assert metrics_doc["harness_metrics"].get(family_name, {}).get("samples"), (
-                stage,
-                family_name,
-            )
+            prom_samples = families.get(family_name) or []
+            doc_samples = metrics_doc["harness_metrics"].get(family_name, {}).get("samples") or []
+            assert prom_samples, (stage, family_name)
+            assert doc_samples, (stage, family_name)
+            if family_name in run_outcome_families:
+                assert any(sample["labels"].get("mode") for sample in prom_samples), (
+                    stage,
+                    family_name,
+                )
+                assert any(sample["labels"].get("mode") for sample in doc_samples), (
+                    stage,
+                    family_name,
+                )
+            elif "stage" in catalog.METRIC_FAMILIES[family_name].labels:
+                assert any(sample["labels"].get("stage") == stage for sample in prom_samples), (
+                    stage,
+                    family_name,
+                )
+                assert any(sample["labels"].get("stage") == stage for sample in doc_samples), (
+                    stage,
+                    family_name,
+                )
 
 
 def test_run_metrics_cover_e01_human_gate_and_terminal_families(

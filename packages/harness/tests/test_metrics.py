@@ -517,19 +517,25 @@ def test_merge_metrics_files_accumulates_and_redacts(tmp_path: Path) -> None:
     assert sample("factory_harness_human_gate_pause_duration_seconds") == 12.5
     assert sample("factory_harness_context_tokens", stage="spec_gate", kind="selected") == 999.0
     assert sample("factory_harness_context_tokens", stage="spec_gate", kind="available") == 4096.0
-    assert sample("factory_harness_runs_total", mode="scripted", outcome="completed") == 1.0
-    assert sample("factory_harness_runs_total", mode="scripted", outcome="rejected_by_human") == 1.0
+    runs_samples = families["factory_harness_runs_total"]["samples"]
+    assert runs_samples == [
+        {
+            "name": "factory_harness_runs_total",
+            "labels": {"mode": "scripted", "outcome": "rejected_by_human"},
+            "value": 1.0,
+        }
+    ]
     run_duration = families["factory_harness_run_duration_seconds"]["samples"]
     assert any(
         item["name"] == "factory_harness_run_duration_seconds_count"
         and item["labels"] == {"mode": "scripted"}
-        and item["value"] == 2.0
+        and item["value"] == 1.0
         for item in run_duration
     )
     assert any(
         item["name"] == "factory_harness_run_duration_seconds_sum"
         and item["labels"] == {"mode": "scripted"}
-        and item["value"] == 13.0
+        and item["value"] == 12.5
         for item in run_duration
     )
     assert "# TYPE factory_harness_stage_runs_total counter" in prom_text
@@ -560,6 +566,107 @@ def test_merge_metrics_files_accumulates_and_redacts(tmp_path: Path) -> None:
     assert preserved["gate_results"] == document["gate_results"]
     assert preserved["status"] == "approved_pending_builder"
     assert preserved["wall_clock_s"] == 6.0
+
+
+def test_merge_metrics_files_replaces_run_level_families_and_keeps_others_additive(
+    tmp_path: Path,
+) -> None:
+    run_dir = tmp_path / "runs" / RUN_ID
+    initial = HarnessMetrics()
+    initial.record_stage_started("spec_gate")
+    initial.record_checkpoint("spec_gate")
+    initial.record_stage_run("spec_gate", outcome="pass", duration_s=0.2)
+    initial.record_human_gate_decision("yes")
+    initial.record_run("scripted", outcome="completed", duration_s=5.0)
+    write_metrics_files(
+        run_dir,
+        run_id=RUN_ID,
+        mode="scripted",
+        factory_version=FACTORY_VERSION,
+        status="completed",
+        metrics=initial,
+        wall_clock_s=5.0,
+    )
+
+    second = HarnessMetrics()
+    second.record_stage_started("spec_gate")
+    second.record_checkpoint("spec_gate")
+    second.record_stage_run("spec_gate", outcome="pass", duration_s=0.3)
+    second.record_human_gate_decision("no")
+    second.record_run("scripted", outcome="rejected_by_human", duration_s=7.0)
+    merge_metrics_files(
+        run_dir,
+        new_metrics=second,
+        status="rejected_by_human",
+        wall_clock_s=7.0,
+    )
+
+    document = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    families = document["harness_metrics"]
+
+    def sample(family: str, **labels: str) -> float:
+        for item in families[family]["samples"]:
+            if item["labels"] == labels:
+                return float(item["value"])
+        raise AssertionError(f"sample not found: {family} {labels}")
+
+    # Run-level families reflect only the latest terminal snapshot.
+    assert families["factory_harness_runs_total"]["samples"] == [
+        {
+            "name": "factory_harness_runs_total",
+            "labels": {"mode": "scripted", "outcome": "rejected_by_human"},
+            "value": 1.0,
+        }
+    ]
+    duration_samples = families["factory_harness_run_duration_seconds"]["samples"]
+    assert any(
+        item["name"] == "factory_harness_run_duration_seconds_count"
+        and item["labels"] == {"mode": "scripted"}
+        and item["value"] == 1.0
+        for item in duration_samples
+    )
+    assert any(
+        item["name"] == "factory_harness_run_duration_seconds_sum"
+        and item["labels"] == {"mode": "scripted"}
+        and item["value"] == 7.0
+        for item in duration_samples
+    )
+    # Other counters and histograms remain additive.
+    assert sample("factory_harness_stage_runs_total", stage="spec_gate", outcome="pass") == 2.0
+    assert sample("factory_harness_checkpoints_total", stage="spec_gate") == 2.0
+    assert sample("factory_harness_human_gate_decisions_total", decision="yes") == 1.0
+    assert sample("factory_harness_human_gate_decisions_total", decision="no") == 1.0
+
+    third = HarnessMetrics()
+    third.record_run("scripted", outcome="approved_pending_builder", duration_s=2.0)
+    merge_metrics_files(
+        run_dir,
+        new_metrics=third,
+        status="approved_pending_builder",
+        wall_clock_s=2.0,
+    )
+    third_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    third_families = third_doc["harness_metrics"]
+    assert third_families["factory_harness_runs_total"]["samples"] == [
+        {
+            "name": "factory_harness_runs_total",
+            "labels": {"mode": "scripted", "outcome": "approved_pending_builder"},
+            "value": 1.0,
+        }
+    ]
+    third_duration = third_families["factory_harness_run_duration_seconds"]["samples"]
+    assert any(
+        item["name"] == "factory_harness_run_duration_seconds_count"
+        and item["labels"] == {"mode": "scripted"}
+        and item["value"] == 1.0
+        for item in third_duration
+    )
+    assert any(
+        item["name"] == "factory_harness_run_duration_seconds_sum"
+        and item["labels"] == {"mode": "scripted"}
+        and item["value"] == 2.0
+        for item in third_duration
+    )
 
 
 def test_merge_metrics_files_creates_document_with_fallbacks(tmp_path: Path) -> None:

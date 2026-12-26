@@ -76,11 +76,24 @@ class ApprovalArtifact(BaseModel):
     decided_at: str
     note: str = ""
 
+    @field_validator("approver")
+    @classmethod
+    def _validate_approver(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("approver must be non-blank")
+        return value
+
     @field_validator("decided_at")
     @classmethod
     def _validate_decided_at(cls, value: str) -> str:
         if not _RFC3339_Z_RE.fullmatch(value):
             raise ValueError("decided_at must be an RFC 3339 UTC timestamp ending in Z")
+        try:
+            _parse_timestamp(value)
+        except ValueError as exc:
+            raise ValueError(
+                "decided_at must be a valid RFC 3339 UTC timestamp ending in Z"
+            ) from exc
         return value
 
 
@@ -263,6 +276,8 @@ def _decide_run(
     redactor: Redactor,
     decided_at: str | None,
 ) -> ApprovalOutcome:
+    if not approver.strip():
+        raise ApprovalError("approver must be a non-empty name")
     run_row = run_store.get_run(run_id)
     allowed_statuses = {"paused_for_approval", "approved_pending_builder"}
     if run_row["status"] not in allowed_statuses:
@@ -424,7 +439,10 @@ def import_recorded_approval(
 ) -> ApprovalOutcome:
     """Imports a pre-recorded replay approval artifact bound to the current run."""
     redact = redactor or Redactor()
-    raw = Path(artifact_path).read_bytes()
+    try:
+        raw = Path(artifact_path).read_bytes()
+    except OSError as exc:
+        raise ApprovalReplayError("invalid replay approval artifact") from exc
     try:
         data = json.loads(raw.decode("utf-8"))
         artifact = ApprovalArtifact.model_validate(data)

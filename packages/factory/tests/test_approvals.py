@@ -13,9 +13,11 @@ from factory_harness.state.artifacts import ArtifactStore
 from factory_harness.state.store import RunStore
 from factory_harness.trace import write_trace_jsonl
 from factory_harness.version import FACTORY_VERSION
+from pydantic import ValidationError
 from service_factory.approvals import (
     ApprovalArtifact,
     ApprovalDigestMismatchError,
+    ApprovalError,
     ApprovalReplayError,
     ApprovalStateError,
     active_wall_seconds,
@@ -784,8 +786,83 @@ def test_import_recorded_approval_rejects_invalid_artifact(tmp_path: Path) -> No
                 missing_field,
                 redactor=Redactor(),
             )
+        with pytest.raises(ApprovalReplayError):
+            import_recorded_approval(
+                store,
+                run_dir,
+                RUN_ID,
+                tmp_path / "does-not-exist.json",
+                redactor=Redactor(),
+            )
         assert store.list_approvals(RUN_ID) == []
         assert store.get_run(RUN_ID)["status"] == "paused_for_approval"
+    finally:
+        store.close()
+
+
+def test_approval_artifact_rejects_invalid_timestamp_and_blank_approver(tmp_path: Path) -> None:
+    valid_values: dict[str, Any] = {
+        "spec_digest": PINGPONG_SPEC_DIGEST,
+        "plan_digest": PINGPONG_PLAN_DIGEST,
+        "dod_digest": PINGPONG_DOD_DIGEST,
+        "template_manifest_digest": MANIFEST_DIGEST,
+        "factory_version": FACTORY_VERSION,
+        "approver": "replay-bot",
+        "decided_at": "2026-12-26T12:03:00Z",
+        "note": "pre-recorded approval",
+    }
+    with pytest.raises(ValidationError):
+        ApprovalArtifact.model_validate({**valid_values, "decided_at": "2026-99-99T99:99:99Z"})
+    with pytest.raises(ValidationError):
+        ApprovalArtifact.model_validate({**valid_values, "approver": "   "})
+
+    valid_path = _artifact_file(tmp_path)
+    base = json.loads(valid_path.read_text(encoding="utf-8"))
+    store, run_dir = _build_run(tmp_path)
+    try:
+        for name, override in (
+            ("invalid-timestamp", {"decided_at": "2026-99-99T99:99:99Z"}),
+            ("blank-approver", {"approver": "   "}),
+        ):
+            bad_path = tmp_path / f"{name}.json"
+            bad_path.write_text(json.dumps({**base, **override}), encoding="utf-8")
+            with pytest.raises(ApprovalReplayError) as exc:
+                import_recorded_approval(
+                    store,
+                    run_dir,
+                    RUN_ID,
+                    bad_path,
+                    redactor=Redactor(),
+                )
+            assert exc.value.error_code == "approval_replay_rejected"
+        assert store.list_approvals(RUN_ID) == []
+        assert store.get_run(RUN_ID)["status"] == "paused_for_approval"
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize("action", [approve_run, reject_run])
+@pytest.mark.parametrize("approver", ["", "   ", "\t\n"])
+def test_approve_and_reject_require_non_blank_approver(
+    tmp_path: Path, action: Any, approver: str
+) -> None:
+    store, run_dir = _build_run(tmp_path)
+    try:
+        with pytest.raises(ApprovalError) as exc:
+            action(
+                store,
+                run_dir,
+                RUN_ID,
+                approver=approver,
+                redactor=Redactor(),
+            )
+        assert exc.value.error_code == "approval_error"
+        assert store.get_run(RUN_ID)["status"] == "paused_for_approval"
+        assert store.list_approvals(RUN_ID) == []
+        assert not any(
+            row["artifact_type"] == ARTIFACT_APPROVAL_RECORD for row in store.list_artifacts(RUN_ID)
+        )
+        assert not any(event["event"] == "approval" for event in store.list_trace_events(RUN_ID))
     finally:
         store.close()
 

@@ -9,7 +9,7 @@ from pathlib import Path
 from factory_harness.metrics.export import merge_metrics_files
 from factory_harness.metrics.registry import HarnessMetrics
 from factory_harness.redaction import Redactor
-from factory_harness.state.store import RunStore
+from factory_harness.state.store import RunStore, UnsupportedSchemaVersion
 from factory_harness.trace import write_trace_jsonl
 
 from service_factory.approvals import (
@@ -76,15 +76,24 @@ def _run_approval_command(args: argparse.Namespace, *, config: FactoryConfig) ->
     """Handles approve/reject/verify-approval without constructing a model adapter."""
     redactor = _redactor_for(config)
     run_id = str(args.run_id)
+    if args.command == "approve" and args.from_artifact and args.note:
+        print(
+            redactor.redact_text("error: --note cannot be combined with --from-artifact"),
+            file=sys.stderr,
+        )
+        return 2
     run_dir = Path(config.runs_dir) / run_id
     if not run_dir.is_dir() or not (run_dir / "state.sqlite3").is_file():
         print(redactor.redact_text(f"error: run not found: {run_id}"), file=sys.stderr)
         return 2
 
-    store = RunStore(run_dir / "state.sqlite3")
+    store: RunStore | None = None
     try:
         try:
+            store = RunStore(run_dir / "state.sqlite3")
             store.get_run(run_id)
+        except UnsupportedSchemaVersion:
+            raise
         except KeyError:
             print(redactor.redact_text(f"error: run not found: {run_id}"), file=sys.stderr)
             return 2
@@ -128,6 +137,7 @@ def _run_approval_command(args: argparse.Namespace, *, config: FactoryConfig) ->
             metrics = HarnessMetrics()
             metrics.set_human_gate_pause_duration(outcome.pause_duration_s)
             metrics.record_human_gate_decision(outcome.decision)
+            metrics.record_checkpoint("human_gate")
             metrics.record_run(outcome.mode, outcome.status, outcome.active_wall_s)
             merge_metrics_files(
                 run_dir,
@@ -156,8 +166,12 @@ def _run_approval_command(args: argparse.Namespace, *, config: FactoryConfig) ->
         except Exception as exc:
             print(redactor.redact_text(f"error: {exc}"), file=sys.stderr)
             return 1
+    except Exception as exc:
+        print(redactor.redact_text(f"error: {exc}"), file=sys.stderr)
+        return 1
     finally:
-        store.close()
+        if store is not None:
+            store.close()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -173,7 +187,12 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     if args.command in {"approve", "reject", "verify-approval"}:
-        return _run_approval_command(args, config=config)
+        try:
+            return _run_approval_command(args, config=config)
+        except Exception as exc:
+            redactor = _redactor_for(config)
+            print(redactor.redact_text(f"error: {exc}"), file=sys.stderr)
+            return 1
 
     if args.command == "validate":
         handler = run_validate

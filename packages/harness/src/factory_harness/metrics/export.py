@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 from typing import Any
 
+from factory_harness.metrics import catalog
 from factory_harness.metrics.registry import HarnessMetrics
 from factory_harness.redaction import Redactor
 from factory_harness.version import FACTORY_VERSION
@@ -119,6 +120,14 @@ def render_metrics_prom(summary: dict[str, Any]) -> str:
     return "\n".join(lines) + ("\n" if lines else "")
 
 
+_RUN_LEVEL_REPLACE_FAMILIES = frozenset(
+    {
+        f"{catalog.PREFIX}{catalog.RUNS_TOTAL}",
+        f"{catalog.PREFIX}{catalog.RUN_DURATION_SECONDS}",
+    }
+)
+
+
 def _sample_key(sample: dict[str, Any]) -> tuple[str, tuple[tuple[str, str], ...]]:
     labels = sample.get("labels", {}) or {}
     return (
@@ -127,7 +136,12 @@ def _sample_key(sample: dict[str, Any]) -> tuple[str, tuple[tuple[str, str], ...
     )
 
 
-def _merge_family(existing: dict[str, Any] | None, incoming: dict[str, Any]) -> dict[str, Any]:
+def _merge_family(
+    existing: dict[str, Any] | None,
+    incoming: dict[str, Any],
+    *,
+    replace: bool = False,
+) -> dict[str, Any]:
     if existing is None:
         merged = copy.deepcopy(incoming)
         merged["samples"] = sorted(merged.get("samples", []), key=_sample_key)
@@ -136,7 +150,9 @@ def _merge_family(existing: dict[str, Any] | None, incoming: dict[str, Any]) -> 
     family_type = existing.get("type") or incoming.get("type", "untyped")
     current_samples = copy.deepcopy(existing.get("samples", []))
     new_samples = incoming.get("samples", [])
-    if family_type == "gauge":
+    if replace:
+        merged_samples = sorted(copy.deepcopy(new_samples), key=_sample_key)
+    elif family_type == "gauge":
         by_key: dict[tuple[str, tuple[tuple[str, str], ...]], dict[str, Any]] = {
             _sample_key(sample): sample for sample in current_samples
         }
@@ -209,7 +225,8 @@ def merge_metrics_files(
         elif incoming is None:
             merged_metrics[family_name] = _merge_family(existing, {"type": existing.get("type")})
         else:
-            merged_metrics[family_name] = _merge_family(existing, incoming)
+            replace = family_name in _RUN_LEVEL_REPLACE_FAMILIES and bool(incoming.get("samples"))
+            merged_metrics[family_name] = _merge_family(existing, incoming, replace=replace)
 
     document["harness_metrics"] = merged_metrics
     document["status"] = status
