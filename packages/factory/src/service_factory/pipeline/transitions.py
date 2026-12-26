@@ -20,19 +20,27 @@ def transition_after_spec_gate(*, rejected: bool) -> Transition:
     return Transition(next_stage="planner", status="running")
 
 
-def transition_after_planner(*, failed: bool) -> Transition:
+def transition_after_planner(*, failed: bool = False) -> Transition:
     """Returns the transition after the planner stage.
 
-    In story 1.2 a valid planner result stops at the human-gate boundary with
-    the run still ``running`` (no approval row or pause state yet).
+    A valid planner result pauses at the non-LLM human gate with status
+    ``paused_for_approval`` until a human decision is recorded.
     """
     if failed:
         return Transition(next_stage=None, status="plan_failed")
-    return Transition(next_stage="human_gate", status="running")
+    return Transition(next_stage="human_gate", status="paused_for_approval")
+
+
+def transition_after_approval(*, approved: bool) -> Transition:
+    """Returns the transition after a human approval decision."""
+    if approved:
+        return Transition(next_stage="builder", status="approved_pending_builder")
+    return Transition(next_stage=None, status="rejected_by_human")
 
 
 __all__ = [
     "Transition",
+    "transition_after_approval",
     "transition_after_planner",
     "transition_after_spec_gate",
 ]

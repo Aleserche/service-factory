@@ -491,3 +491,111 @@ def test_trace_events_append_and_list_exact_fields(tmp_path: Path) -> None:
             store.append_trace_event(RUN_ID, {"stage": "spec_gate"})
     finally:
         store.close()
+
+
+def test_approval_records_list_latest_and_fields(tmp_path: Path) -> None:
+    store = _new_store(tmp_path)
+    try:
+        assert store.list_approvals(RUN_ID) == []
+        assert store.latest_approval(RUN_ID) is None
+        first_id = store.record_approval(
+            RUN_ID,
+            decision="no",
+            spec_digest="sha256:" + "1" * 64,
+            plan_digest="sha256:" + "2" * 64,
+            dod_digest="sha256:" + "3" * 64,
+            template_manifest_digest="sha256:" + "4" * 64,
+            factory_version="0.1.0",
+            approver="alice",
+            decided_at="2026-12-25T12:05:00Z",
+            note="first decision",
+        )
+        second_id = store.record_approval(
+            RUN_ID,
+            decision="yes",
+            spec_digest="sha256:" + "5" * 64,
+            plan_digest="sha256:" + "6" * 64,
+            dod_digest="sha256:" + "7" * 64,
+            template_manifest_digest="sha256:" + "8" * 64,
+            factory_version="0.1.0",
+            approver="bob",
+            decided_at="2026-12-25T12:06:00Z",
+            source_artifact_digest="sha256:" + "9" * 64,
+        )
+        assert first_id < second_id
+        rows = store.list_approvals(RUN_ID)
+        assert [row["id"] for row in rows] == [first_id, second_id]
+        assert [row["decision"] for row in rows] == ["no", "yes"]
+        assert rows[0]["spec_digest"] == "sha256:" + "1" * 64
+        assert rows[0]["plan_digest"] == "sha256:" + "2" * 64
+        assert rows[0]["dod_digest"] == "sha256:" + "3" * 64
+        assert rows[0]["template_manifest_digest"] == "sha256:" + "4" * 64
+        assert rows[0]["factory_version"] == "0.1.0"
+        assert rows[0]["approver"] == "alice"
+        assert rows[0]["decided_at"] == "2026-12-25T12:05:00Z"
+        assert rows[0]["note"] == "first decision"
+        assert rows[0]["source_artifact_digest"] is None
+        assert rows[1]["note"] == ""
+        assert rows[1]["source_artifact_digest"] == "sha256:" + "9" * 64
+        for row in rows:
+            assert row["run_id"] == RUN_ID
+            assert str(row["created_at"]).endswith("Z")
+        latest = store.latest_approval(RUN_ID)
+        assert latest is not None
+        assert latest["id"] == second_id
+        assert latest["approver"] == "bob"
+        assert store.list_approvals("missing-run") == []
+        assert store.latest_approval("missing-run") is None
+    finally:
+        store.close()
+
+
+def test_list_artifacts_returns_rows_ordered_by_id(tmp_path: Path) -> None:
+    store = _new_store(tmp_path)
+    try:
+        assert store.list_artifacts(RUN_ID) == []
+        store.commit_step(
+            RUN_ID,
+            stage="spec_gate",
+            step="validation",
+            counters={},
+            model_call_index=0,
+            artifacts=[_meta("validation_verdict"), _meta("normalized_spec", sha=SHA_B)],
+        )
+        planner_meta = ArtifactMeta(
+            run_id=RUN_ID,
+            stage="planner",
+            artifact_type="plan",
+            path="artifacts/planner/plan.json",
+            sha256=SHA_A,
+        )
+        store.commit_step(
+            RUN_ID,
+            stage="planner",
+            step="stage_result",
+            counters={},
+            model_call_index=1,
+            artifacts=[planner_meta],
+        )
+        rows = store.list_artifacts(RUN_ID)
+        assert [(row["stage"], row["artifact_type"]) for row in rows] == [
+            ("spec_gate", "validation_verdict"),
+            ("spec_gate", "normalized_spec"),
+            ("planner", "plan"),
+        ]
+        assert [row["id"] for row in rows] == sorted(row["id"] for row in rows)
+        assert rows[1]["sha256"] == SHA_B
+        assert rows[2]["path"] == "artifacts/planner/plan.json"
+        # Upserting the same artifact updates in place instead of adding a row.
+        store.record_artifact(
+            RUN_ID,
+            "planner",
+            "plan",
+            "artifacts/planner/plan.json",
+            SHA_B,
+        )
+        updated = store.list_artifacts(RUN_ID)
+        assert len(updated) == 3
+        assert updated[2]["sha256"] == SHA_B
+    finally:
+        store.close()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import secrets
 import sys
@@ -25,6 +26,7 @@ from factory_harness.redaction import Redactor
 from factory_harness.runner import BaselineRunner
 from factory_harness.stage_config import StageConfig
 from factory_harness.state.artifacts import ArtifactStore
+from factory_harness.state.envelope import utc_now
 from factory_harness.state.store import RunStore
 from factory_harness.trace import record_trace_event, write_trace_jsonl
 from factory_harness.version import FACTORY_VERSION
@@ -524,6 +526,7 @@ def run_pipeline(
         stage_configs = load_stage_configs(config.limits)
         spec_cfg = stage_configs[_STAGE]
         planner_cfg = stage_configs["planner"]
+        human_cfg = stage_configs["human_gate"]
     except Exception as exc:
         print(redactor.redact_text(f"error: {exc}"), file=err_stream)
         return 2
@@ -698,18 +701,56 @@ def run_pipeline(
                     },
                     redactor=redactor,
                 )
+                gate_results.append({"stage": current_stage, "status": "pass"})
+                finish_current_stage("pass")
+
+                # Planner success pauses at the non-LLM human gate. The run exits
+                # without further model or side-effectful tool calls until a
+                # digest-bound human approval is recorded by the approval CLI.
                 planner_transition = transition_after_planner(failed=False)
+                current_stage = "human_gate"
+                stage_started_at = time.monotonic()
+                stage_outcome = None
+                runner.start_stage(human_cfg, model_stage=False)
+                stage_started = True
+
+                paused_at = utc_now()
+                raw_run_config = json.loads(store.get_run(run_id)["config_json"])
+                run_config = raw_run_config if isinstance(raw_run_config, dict) else {}
+                run_config["paused_at"] = paused_at
                 store.update_run(
                     run_id,
                     status=planner_transition.status,
                     next_stage=planner_transition.next_stage,
+                    config=run_config,
                 )
                 run_status = planner_transition.status
                 next_stage_value = planner_transition.next_stage
-                gate_results.append({"stage": current_stage, "status": "pass"})
+
+                record_trace_event(
+                    store,
+                    run_id,
+                    {
+                        "stage": current_stage,
+                        "attempt": 1,
+                        "event": "transition",
+                        "status": planner_transition.status,
+                    },
+                    redactor=redactor,
+                )
+                runner.commit_artifacts(
+                    current_stage,
+                    [],
+                    counters=limits.counters(current_stage),
+                    model_call_index=0,
+                    step="paused_for_approval",
+                )
+                metrics.set_human_gate_pause_duration(0.0)
+                gate_results.append({"stage": current_stage, "status": planner_transition.status})
                 finish_current_stage("pass")
-                # Intentionally omit record_run here: boundary success leaves the run
-                # non-terminal (status "running") until story 1.3 adds the pause state.
+
+                # Intentionally omit record_run here: a paused run is non-terminal
+                # until a human approval or rejection is recorded through the CLI.
                 exit_code = 0
         except LimitExceeded as exc:
             metrics.record_limit_hit(exc.limit_name)

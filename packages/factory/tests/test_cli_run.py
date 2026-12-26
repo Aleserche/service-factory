@@ -145,6 +145,7 @@ def _assert_bounded_prom_labels(prom_text: str) -> None:
         "limit",
         "status",
         "mode",
+        "decision",
         "le",
     }
     for family in text_string_to_metric_families(prom_text):
@@ -186,13 +187,15 @@ def test_cli_run_scripted_boundary_succeeds(
     conn = _connect(run_dir)
     try:
         run = _rows(conn, "SELECT * FROM runs")[0]
-        assert run["status"] == "running"
+        assert run["status"] == "paused_for_approval"
         assert run["next_stage"] == "human_gate"
         assert run["spec_digest"] == PINGPONG_SPEC_DIGEST
         assert run["error_code"] is None
         config_json = json.loads(run["config_json"])
         assert "api_key" not in config_json
         assert "base_url" not in config_json
+        assert isinstance(config_json.get("paused_at"), str)
+        assert config_json["paused_at"].endswith("Z")
 
         artifacts = _rows(conn, "SELECT * FROM artifacts ORDER BY id")
         assert [(row["stage"], row["artifact_type"]) for row in artifacts] == [
@@ -236,9 +239,14 @@ def test_cli_run_scripted_boundary_succeeds(
         assert [(row["stage"], row["model_call_index"]) for row in checkpoints] == [
             ("spec_gate", 1),
             ("planner", 1),
+            ("human_gate", 0),
         ]
         assert checkpoints[0]["artifact_type"] == "validation_verdict"
         assert checkpoints[1]["artifact_type"] == "plan"
+        assert checkpoints[2]["step"] == "paused_for_approval"
+        assert checkpoints[2]["artifact_type"] is None
+        assert checkpoints[2]["artifact_path"] is None
+        assert checkpoints[2]["artifact_sha256"] is None
 
         calls = _rows(conn, "SELECT * FROM model_calls ORDER BY id")
         assert [(row["stage"], row["model_call_index"]) for row in calls] == [
@@ -255,29 +263,40 @@ def test_cli_run_scripted_boundary_succeeds(
 
     assert not (run_dir / "workspace").exists()
     assert not (run_dir / "artifacts" / "spec_gate" / "paused_for_approval.json").exists()
+    assert not (run_dir / "artifacts" / "human_gate" / "approval_record.json").exists()
 
     trace_text = (run_dir / "trace.jsonl").read_text(encoding="utf-8")
-    assert "paused_for_approval" not in trace_text
+    assert "paused_for_approval" in trace_text
     trace_rows = [json.loads(line) for line in trace_text.splitlines() if line.strip()]
     for row in trace_rows:
         assert tuple(row) == TRACE_FIELDS
     for stage in ("spec_gate", "planner"):
         events = {row["event"] for row in trace_rows if row["stage"] == stage}
         assert {"stage_started", "model_request", "model_response", "gate_result"} <= events
+    human_events = [row for row in trace_rows if row["stage"] == "human_gate"]
+    assert {row["event"] for row in human_events} == {
+        "stage_started",
+        "transition",
+        "gate_result",
+    }
+    transition_event = next(row for row in human_events if row["event"] == "transition")
+    assert transition_event["status"] == "paused_for_approval"
+    assert all(row["event"] not in {"model_request", "model_response"} for row in human_events)
     assert "untrusted data" not in trace_text
     assert '"messages"' not in trace_text
     assert "publish_pong" not in trace_text
     assert "pingpong.pongs.v1" not in trace_text
 
     metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
-    assert metrics_doc["status"] == "running"
+    assert metrics_doc["status"] == "paused_for_approval"
     assert metrics_doc["run_id"] == run_id
     assert metrics_doc["mode"] == "scripted"
     assert metrics_doc["gate_results"] == [
         {"stage": "spec_gate", "status": "pass"},
         {"stage": "planner", "status": "pass"},
+        {"stage": "human_gate", "status": "paused_for_approval"},
     ]
-    # Boundary success is intentionally non-terminal: no run-level outcome yet.
+    # Pause is intentionally non-terminal: no run-level outcome yet.
     assert (
         metrics_doc["harness_metrics"].get("factory_harness_runs_total", {"samples": []})["samples"]
         == []
@@ -287,6 +306,39 @@ def test_cli_run_scripted_boundary_succeeds(
             "samples"
         ]
         == []
+    )
+    assert (
+        _metric_value(
+            metrics_doc,
+            "factory_harness_human_gate_pause_duration_seconds",
+        )
+        == 0.0
+    )
+    for decision in ("yes", "no"):
+        assert (
+            _metric_value(
+                metrics_doc,
+                "factory_harness_human_gate_decisions_total",
+                decision=decision,
+            )
+            == 0.0
+        )
+    assert (
+        _metric_value(
+            metrics_doc,
+            "factory_harness_stage_runs_total",
+            stage="human_gate",
+            outcome="pass",
+        )
+        == 1.0
+    )
+    assert (
+        _metric_value(
+            metrics_doc,
+            "factory_harness_checkpoints_total",
+            stage="human_gate",
+        )
+        == 1.0
     )
 
     metrics_prom = (run_dir / "metrics.prom").read_text(encoding="utf-8")
@@ -302,9 +354,13 @@ def test_cli_run_scripted_boundary_succeeds(
         "factory_harness_checkpoints_total",
         "factory_harness_context_compactions_total",
         "factory_harness_limit_hits_total",
+        "factory_harness_human_gate_pause_duration_seconds",
+        "factory_harness_human_gate_decisions_total",
     ):
         assert family_name in metrics_prom, family_name
     assert 'stage="planner"' in metrics_prom
+    assert 'stage="human_gate"' in metrics_prom
+    assert 'decision="yes"' in metrics_prom
     assert (
         _metric_value(
             metrics_doc,
@@ -327,7 +383,7 @@ def test_cli_run_scripted_boundary_succeeds(
     _assert_no_run_content_in_prom(metrics_prom, run_id)
 
     assert run_id in captured.out
-    assert "status: running" in captured.out
+    assert "status: paused_for_approval" in captured.out
     assert "next_stage: human_gate" in captured.out
 
 
@@ -355,7 +411,7 @@ def test_cli_run_coverage_invalid_retry_then_boundary(
     conn = _connect(run_dir)
     try:
         run = _rows(conn, "SELECT * FROM runs")[0]
-        assert run["status"] == "running"
+        assert run["status"] == "paused_for_approval"
         assert run["next_stage"] == "human_gate"
         calls = _rows(conn, "SELECT * FROM model_calls ORDER BY id")
         planner_calls = [row for row in calls if row["stage"] == "planner"]
@@ -365,6 +421,7 @@ def test_cli_run_coverage_invalid_retry_then_boundary(
         assert [(row["stage"], row["model_call_index"]) for row in checkpoints] == [
             ("spec_gate", 1),
             ("planner", 2),
+            ("human_gate", 0),
         ]
         artifacts = {
             row["artifact_type"]: row for row in _rows(conn, "SELECT * FROM artifacts ORDER BY id")

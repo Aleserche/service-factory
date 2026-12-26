@@ -384,6 +384,85 @@ class RunStore:
             )
         return dict(row) if row is not None else None
 
+    def list_artifacts(self, run_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = (
+                self._connection()
+                .execute(
+                    "SELECT * FROM artifacts WHERE run_id = ? ORDER BY id ASC",
+                    (run_id,),
+                )
+                .fetchall()
+            )
+        return [dict(row) for row in rows]
+
+    # -- approvals ----------------------------------------------------------
+    def record_approval(
+        self,
+        run_id: str,
+        *,
+        decision: str,
+        spec_digest: str,
+        plan_digest: str,
+        dod_digest: str,
+        template_manifest_digest: str,
+        factory_version: str,
+        approver: str,
+        decided_at: str,
+        note: str = "",
+        source_artifact_digest: str | None = None,
+    ) -> int:
+        created_at = utc_now()
+        with self._lock, self._connection() as conn:
+            cursor = conn.execute(
+                """
+                INSERT INTO approvals (
+                    run_id, decision, spec_digest, plan_digest, dod_digest,
+                    template_manifest_digest, factory_version, approver, decided_at,
+                    note, source_artifact_digest, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    run_id,
+                    decision,
+                    spec_digest,
+                    plan_digest,
+                    dod_digest,
+                    template_manifest_digest,
+                    factory_version,
+                    approver,
+                    decided_at,
+                    note,
+                    source_artifact_digest,
+                    created_at,
+                ),
+            )
+            return int(cursor.lastrowid)
+
+    def list_approvals(self, run_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = (
+                self._connection()
+                .execute(
+                    "SELECT * FROM approvals WHERE run_id = ? ORDER BY id ASC",
+                    (run_id,),
+                )
+                .fetchall()
+            )
+        return [dict(row) for row in rows]
+
+    def latest_approval(self, run_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = (
+                self._connection()
+                .execute(
+                    "SELECT * FROM approvals WHERE run_id = ? ORDER BY id DESC LIMIT 1",
+                    (run_id,),
+                )
+                .fetchone()
+            )
+        return dict(row) if row is not None else None
+
     # -- model calls --------------------------------------------------------
     def start_model_call(
         self,

@@ -103,6 +103,21 @@ class HarnessMetrics:
             ("limit",),
             registry=self.registry,
         )
+        self.human_gate_pause_duration_seconds = Gauge(
+            f"{catalog.PREFIX}{catalog.HUMAN_GATE_PAUSE_DURATION_SECONDS}",
+            catalog.METRIC_FAMILIES[
+                f"{catalog.PREFIX}{catalog.HUMAN_GATE_PAUSE_DURATION_SECONDS}"
+            ].description,
+            registry=self.registry,
+        )
+        self.human_gate_decisions_total = Counter(
+            f"{catalog.PREFIX}{catalog.HUMAN_GATE_DECISIONS_TOTAL}",
+            catalog.METRIC_FAMILIES[
+                f"{catalog.PREFIX}{catalog.HUMAN_GATE_DECISIONS_TOTAL}"
+            ].description,
+            ("decision",),
+            registry=self.registry,
+        )
         self.run_duration_seconds = Histogram(
             f"{catalog.PREFIX}{catalog.RUN_DURATION_SECONDS}",
             catalog.METRIC_FAMILIES[f"{catalog.PREFIX}{catalog.RUN_DURATION_SECONDS}"].description,
@@ -119,11 +134,15 @@ class HarnessMetrics:
         # Bounded families emit zero-valued samples so coverage presence is checkable.
         for limit_name in catalog.LIMIT_LABEL_VALUES:
             self.limit_hits_total.labels(limit=limit_name).inc(0)
+        for decision in catalog.DECISIONS:
+            self.human_gate_decisions_total.labels(decision=decision).inc(0)
 
     def ensure_stage(self, stage: str, *, model_stage: bool = True) -> str:
         """Creates zero-valued samples for bounded stage families; returns label value."""
         stage_label = _normalize(stage, catalog.STAGE_LABEL_VALUES)
         self.checkpoints_total.labels(stage=stage_label).inc(0)
+        if stage == "human_gate":
+            self.human_gate_pause_duration_seconds.set(0)
         if model_stage:
             self.model_schema_retries_total.labels(stage=stage_label).inc(0)
             for code in catalog.MODEL_ERROR_STATUS_LABEL_VALUES:
@@ -198,6 +217,13 @@ class HarnessMetrics:
     def record_limit_hit(self, limit: str) -> None:
         limit_label = _normalize(limit, catalog.LIMIT_LABEL_VALUES)
         self.limit_hits_total.labels(limit=limit_label).inc()
+
+    def set_human_gate_pause_duration(self, seconds: float) -> None:
+        self.human_gate_pause_duration_seconds.set(max(0.0, float(seconds)))
+
+    def record_human_gate_decision(self, decision: str) -> None:
+        decision_label = _normalize(decision, catalog.DECISION_LABEL_VALUES)
+        self.human_gate_decisions_total.labels(decision=decision_label).inc()
 
     def record_run(self, mode: str, outcome: str, duration_s: float) -> None:
         mode_label = _normalize(mode, catalog.MODE_LABEL_VALUES)
