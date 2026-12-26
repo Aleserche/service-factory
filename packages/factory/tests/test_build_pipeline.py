@@ -1114,14 +1114,38 @@ def test_gate_environment_excludes_factory_secrets(
     assert env["PYTHONDONTWRITEBYTECODE"] == "1"
 
 
+@pytest.mark.parametrize("protocol", ["SASL_PLAINTEXT", "SASL_SSL", "SSL", "TLS"])
 def test_gate_environment_hides_sasl_external_kafka_bootstrap(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, protocol: str
 ) -> None:
     monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", "broker.factory.test:30092")
-    monkeypatch.setenv("KAFKA_SECURITY_PROTOCOL", "SASL_PLAINTEXT")
+    monkeypatch.setenv("KAFKA_SECURITY_PROTOCOL", protocol)
     env = gate_environment(tmp_path / "workspace")
     assert "KAFKA_BOOTSTRAP_SERVERS" not in env
     assert all(not key.startswith("KAFKA_") for key in env)
+
+
+def test_gate_environment_keeps_plaintext_kafka_bootstrap(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:19092")
+    monkeypatch.setenv("KAFKA_SECURITY_PROTOCOL", "PLAINTEXT")
+    env = gate_environment(tmp_path / "workspace")
+    assert env["KAFKA_BOOTSTRAP_SERVERS"] == "127.0.0.1:19092"
+    assert all(not key.startswith("KAFKA_") for key in env if key != "KAFKA_BOOTSTRAP_SERVERS")
+
+
+def test_gate_environment_hides_bootstrap_and_sasl_credentials(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", "broker.factory.test:30092")
+    monkeypatch.setenv("KAFKA_SASL_MECHANISM", "SCRAM-SHA-512")
+    monkeypatch.setenv("KAFKA_SASL_USERNAME", "factory-user")
+    monkeypatch.setenv("KAFKA_SASL_PASSWORD", "kafka-secret-password-value")
+    env = gate_environment(tmp_path / "workspace")
+    assert "KAFKA_BOOTSTRAP_SERVERS" not in env
+    assert all(not key.startswith("KAFKA_") for key in env)
+    assert "kafka-secret-password-value" not in env.values()
 
 
 def test_builder_limits_stop_with_limit_exceeded_and_preserve_workspace(

@@ -10,6 +10,7 @@ import re
 import tempfile
 import time
 import uuid
+from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
@@ -317,6 +318,18 @@ class KubernetesTarget:
             display=display,
         )
 
+    def _iter_json_text(self, value: Any) -> Iterator[str]:
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                if isinstance(key, str):
+                    yield key
+                yield from self._iter_json_text(item)
+        elif isinstance(value, list):
+            for item in value:
+                yield from self._iter_json_text(item)
+
     def _release_values_text(self, build: BuildImageResult) -> str:
         service_name = self.spec.service_name
         configmap_path = self.workspace / "deploy" / "k8s" / "configmap.yaml"
@@ -356,6 +369,13 @@ class KubernetesTarget:
         # turning dashboard keys such as `y` into booleans when values are merged.
         text = json.dumps(values, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
         findings = scan_sensitive_text(text)
+        if not findings:
+            # JSON escapes newlines/quotes, so also scan decoded keys and string
+            # values to keep multiline sensitive/private content fail-closed.
+            for item in self._iter_json_text(values):
+                findings = scan_sensitive_text(item)
+                if findings:
+                    break
         if findings:
             raise ValueError("release values contain sensitive or private content")
         return text
@@ -722,16 +742,17 @@ class KubernetesTarget:
                     if isinstance(raw_revisions, list)
                     else []
                 )
-                if isinstance(raw_revision, str):
-                    sync_revision = raw_revision
-                elif sync_revisions:
-                    sync_revision = sync_revisions[0]
+                if sync_revisions:
+                    # Multi-source Applications expose status.sync.revisions; the list is
+                    # authoritative and the matched commit is exported for G7 evidence.
+                    matched_revision = release_commit in sync_revisions
+                    sync_match = bool(sync_status == "Synced" and matched_revision)
+                    sync_revision = release_commit if matched_revision else sync_revisions[0]
                 else:
-                    sync_revision = None
-                sync_match = bool(
-                    sync_status == "Synced"
-                    and (sync_revision == release_commit or release_commit in sync_revisions)
-                )
+                    legacy_revision = raw_revision if isinstance(raw_revision, str) else None
+                    matched_revision = legacy_revision == release_commit
+                    sync_match = bool(sync_status == "Synced" and matched_revision)
+                    sync_revision = release_commit if matched_revision else legacy_revision
                 argo_healthy = health_status == "Healthy"
             except argo_module.ArgoClientError as exc:
                 last_error = f"argocd: {exc}"

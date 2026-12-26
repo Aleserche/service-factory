@@ -161,7 +161,8 @@ def _argo_stub(
     sync_status: str = "Synced",
     health_status: str = "Healthy",
     expected_token: str = ARGOCD_TOKEN,
-    revisions_only: bool = False,
+    revisions_fn: Callable[[], list[str]] | None = None,
+    include_revision: bool = True,
 ):
     requests: list[dict[str, Any]] = []
 
@@ -179,10 +180,9 @@ def _argo_stub(
                 self.end_headers()
                 return
             sync_payload: dict[str, Any] = {"status": sync_status}
-            if revisions_only:
-                revision = revision_fn()
-                sync_payload["revisions"] = [revision, revision]
-            else:
+            if revisions_fn is not None:
+                sync_payload["revisions"] = revisions_fn()
+            if include_revision:
                 sync_payload["revision"] = revision_fn()
             body = json.dumps(
                 {
@@ -707,7 +707,14 @@ def test_kubernetes_target_full_release_stage_builds_gitops_pushes_and_runs_chec
     image_output = next(item for item in argv if item.startswith("type=image"))
     assert image_output == f"type=image,name={REGISTRY}/pingpong:{expected_tag},push=true"
     assert "--metadata-file" in argv
-    assert "--frontend" in argv and "dockerfile.v0" in argv
+    assert "--frontend" in argv
+    assert argv[argv.index("--frontend") + 1] == "dockerfile.v0"
+    assert "dockerfile.v1" not in argv
+    build_log = (run_dir / "evidence" / "attempt-0" / "G6-container_build.log").read_text(
+        encoding="utf-8"
+    )
+    assert "dockerfile.v0" in build_log
+    assert "dockerfile.v1" not in build_log
 
     forbidden_values = (
         GITOPS_TOKEN,
@@ -763,7 +770,11 @@ def test_kubernetes_target_wait_ready_accepts_argo_multi_source_revisions(
     health_thread.start()
     health_port = int(health_server.server_address[1])
     try:
-        with _argo_stub(revision_fn=lambda: commit, revisions_only=True) as (argo_url, _requests):
+        with _argo_stub(
+            revision_fn=lambda: commit,
+            revisions_fn=lambda: ["0.1.0", commit],
+            include_revision=False,
+        ) as (argo_url, _requests):
             config = _lab_config(
                 tmp_path=tmp_path,
                 gitops_repo=work,
@@ -797,6 +808,64 @@ def test_kubernetes_target_wait_ready_accepts_argo_multi_source_revisions(
         health_server.shutdown()
         health_server.server_close()
         health_thread.join(timeout=5)
+
+
+def test_kubernetes_target_wait_ready_rejects_mismatched_multi_source_revisions(
+    tmp_path: Path,
+) -> None:
+    workspace, spec = _render_workspace(
+        PINGPONG_DIR,
+        tmp_path / "run",
+        REPO_ROOT / "fixtures" / "scripted" / "default" / "planner" / "1.json",
+    )
+    work, _remote = _init_gitops_repo(tmp_path)
+    buildctl_bin, _build_log = _make_buildctl_stub(tmp_path)
+    commit = _run_git(work, "rev-parse", "HEAD").stdout.strip()
+    build = BuildImageResult(ok=True, image_digest=BUILD_DIGEST, image_tag="sha-test")
+    deploy = DeployResult(
+        ok=True,
+        target_kind="kubernetes",
+        facts={"release_commit": commit, "deploy_ok": True},
+    )
+    cases = [
+        ("missing_commit", lambda: ["wrong"], False, "Synced"),
+        ("list_authoritative", lambda: ["wrong"], True, "Synced"),
+        ("out_of_sync", lambda: [commit], False, "OutOfSync"),
+    ]
+    for case_name, revisions_fn, include_revision, sync_status in cases:
+        with _argo_stub(
+            revision_fn=lambda: commit,
+            revisions_fn=revisions_fn,
+            include_revision=include_revision,
+            sync_status=sync_status,
+        ) as (argo_url, _requests):
+            config = _lab_config(
+                tmp_path=tmp_path,
+                gitops_repo=work,
+                argocd_url=argo_url,
+                buildctl_bin=buildctl_bin,
+                kafka_bootstrap="127.0.0.1:1",
+                kubeconfig=tmp_path / "kubeconfig",
+                wait_ready_timeout_s=0.3,
+            )
+            target = KubernetesTarget(
+                config=config,
+                workspace=workspace,
+                run_dir=tmp_path / f"run-{case_name}",
+                run_id="run-1",
+                spec=spec,
+                limits=LimitTracker(RunLimits(smoke_timeout_s=0.3)),
+                redactor=Redactor(secret_values=list(config.secret_values())),
+                kubectl_client=_FakeKubectlClient(
+                    port=1,
+                    digest=BUILD_DIGEST,
+                    workspace_holder={"workspace": workspace, "service": "pingpong"},
+                ),
+            )
+            ready = target.wait_ready(build, deploy)
+            assert ready.ok is False, case_name
+            assert ready.facts["sync_revision_match"] is False, case_name
+            target.cleanup()
 
 
 def test_kubernetes_target_wait_ready_rejects_revision_digest_replicas_and_health(
@@ -926,6 +995,22 @@ def test_kubernetes_target_deploy_fails_closed_on_dirty_clone_sensitive_values_o
     private = target.deploy(build)
     assert private.ok is False
     assert "sensitive" in private.facts["error"]
+    configmap_path.write_text(original_configmap, encoding="utf-8")
+
+    configmap = yaml.safe_load(original_configmap)
+    configmap["data"]["PINGPONG_LOG_LEVEL"] = "line1\npassword=supersecretvalue"
+    configmap_path.write_text(yaml.safe_dump(configmap), encoding="utf-8")
+    multiline_secret = target.deploy(build)
+    assert multiline_secret.ok is False
+    assert "sensitive" in multiline_secret.facts["error"]
+    configmap_path.write_text(original_configmap, encoding="utf-8")
+
+    configmap = yaml.safe_load(original_configmap)
+    configmap["data"]["PINGPONG_LOG_LEVEL"] = "line1\nfoo.internal"
+    configmap_path.write_text(yaml.safe_dump(configmap), encoding="utf-8")
+    multiline_private = target.deploy(build)
+    assert multiline_private.ok is False
+    assert "sensitive" in multiline_private.facts["error"]
     configmap_path.write_text(original_configmap, encoding="utf-8")
 
     malformed = target.deploy(
@@ -1126,7 +1211,14 @@ def test_resumed_pipeline_with_kubernetes_target_writes_passing_kubernetes_repor
     workspace_holder: dict[str, Any] = {"service": "pingpong"}
     with (
         _pingpong_app_server(kafka_bootstrap) as (_url, _state, app_port),
-        _argo_stub(revision_fn=lambda: _run_git(work, "rev-parse", "HEAD").stdout.strip()) as (
+        _argo_stub(
+            revision_fn=lambda: _run_git(work, "rev-parse", "HEAD").stdout.strip(),
+            revisions_fn=lambda: [
+                "0.1.0",
+                _run_git(work, "rev-parse", "HEAD").stdout.strip(),
+            ],
+            include_revision=False,
+        ) as (
             argo_url,
             _requests,
         ),
