@@ -80,9 +80,11 @@ route (or defines it when TOML providers exist) as a comma-separated
 
 Blank route overrides fail closed. Routing is configured when provider/route
 tables are present in TOML or any non-blank `FACTORY_MODEL_ROUTE_*` override is
-set; explicit routing suppresses legacy `FACTORY_LLM_PROVIDER`,
-`FACTORY_LLM_MODEL`, `FACTORY_LLM_BASE_URL` and `FACTORY_LLM_API_KEY` values.
-A non-blank route override without TOML providers fails closed.
+set; explicit routing suppresses the legacy provider-selection variables
+`FACTORY_LLM_PROVIDER`, `FACTORY_LLM_MODEL` and `FACTORY_LLM_BASE_URL`.
+`FACTORY_LLM_API_KEY` remains the default `api_key_env` for
+`openai_compatible` providers unless `api_key_env` is explicitly set on the
+provider. A non-blank route override without TOML providers fails closed.
 
 Legacy single-provider live mode uses `FACTORY_LLM_PROVIDER` (default
 `openai_compatible`), `FACTORY_LLM_MODEL`, `FACTORY_LLM_BASE_URL` and
