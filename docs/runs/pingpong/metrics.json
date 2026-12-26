@@ -1245,7 +1245,7 @@
             "stage": "builder"
           },
           "name": "factory_harness_model_call_duration_seconds_sum",
-          "value": 0.0004368360387161374
+          "value": 0.000274038000497967
         },
         {
           "labels": {
@@ -1253,7 +1253,7 @@
             "stage": "planner"
           },
           "name": "factory_harness_model_call_duration_seconds_sum",
-          "value": 0.00021561101311817765
+          "value": 0.00015010597417131066
         },
         {
           "labels": {
@@ -1261,7 +1261,7 @@
             "stage": "spec_gate"
           },
           "name": "factory_harness_model_call_duration_seconds_sum",
-          "value": 0.00024163501802831888
+          "value": 9.283097460865974e-05
         },
         {
           "labels": {
@@ -1989,7 +1989,7 @@
             "mode": "scripted"
           },
           "name": "factory_harness_run_duration_seconds_sum",
-          "value": 33.099231975967996
+          "value": 28.05081505601993
         }
       ],
       "type": "histogram"
@@ -2199,7 +2199,7 @@
             "stage": "human_gate"
           },
           "name": "factory_harness_stage_duration_seconds_bucket",
-          "value": 0.0
+          "value": 1.0
         },
         {
           "labels": {
@@ -2247,7 +2247,7 @@
             "stage": "dod_report"
           },
           "name": "factory_harness_stage_duration_seconds_bucket",
-          "value": 0.0
+          "value": 1.0
         },
         {
           "labels": {
@@ -2255,7 +2255,7 @@
             "stage": "human_gate"
           },
           "name": "factory_harness_stage_duration_seconds_bucket",
-          "value": 0.0
+          "value": 1.0
         },
         {
           "labels": {
@@ -2263,7 +2263,7 @@
             "stage": "planner"
           },
           "name": "factory_harness_stage_duration_seconds_bucket",
-          "value": 0.0
+          "value": 1.0
         },
         {
           "labels": {
@@ -2303,7 +2303,7 @@
             "stage": "dod_report"
           },
           "name": "factory_harness_stage_duration_seconds_bucket",
-          "value": 0.0
+          "value": 1.0
         },
         {
           "labels": {
@@ -2319,20 +2319,12 @@
             "stage": "planner"
           },
           "name": "factory_harness_stage_duration_seconds_bucket",
-          "value": 0.0
+          "value": 1.0
         },
         {
           "labels": {
             "le": "0.075",
             "stage": "release_verify"
-          },
-          "name": "factory_harness_stage_duration_seconds_bucket",
-          "value": 0.0
-        },
-        {
-          "labels": {
-            "le": "0.075",
-            "stage": "spec_gate"
           },
           "name": "factory_harness_stage_duration_seconds_bucket",
           "value": 0.0
@@ -2340,6 +2332,14 @@
         {
           "labels": {
             "le": "0.075",
+            "stage": "spec_gate"
+          },
+          "name": "factory_harness_stage_duration_seconds_bucket",
+          "value": 1.0
+        },
+        {
+          "labels": {
+            "le": "0.075",
             "stage": "verifier_repair"
           },
           "name": "factory_harness_stage_duration_seconds_bucket",
@@ -2359,7 +2359,7 @@
             "stage": "dod_report"
           },
           "name": "factory_harness_stage_duration_seconds_bucket",
-          "value": 0.0
+          "value": 1.0
         },
         {
           "labels": {
@@ -2375,7 +2375,7 @@
             "stage": "planner"
           },
           "name": "factory_harness_stage_duration_seconds_bucket",
-          "value": 0.0
+          "value": 1.0
         },
         {
           "labels": {
@@ -2391,7 +2391,7 @@
             "stage": "spec_gate"
           },
           "name": "factory_harness_stage_duration_seconds_bucket",
-          "value": 0.0
+          "value": 1.0
         },
         {
           "labels": {
@@ -2463,7 +2463,7 @@
             "stage": "builder"
           },
           "name": "factory_harness_stage_duration_seconds_bucket",
-          "value": 0.0
+          "value": 1.0
         },
         {
           "labels": {
@@ -2519,7 +2519,7 @@
             "stage": "builder"
           },
           "name": "factory_harness_stage_duration_seconds_bucket",
-          "value": 0.0
+          "value": 1.0
         },
         {
           "labels": {
@@ -2903,49 +2903,49 @@
             "stage": "builder"
           },
           "name": "factory_harness_stage_duration_seconds_sum",
-          "value": 0.8011164029594511
+          "value": 0.26151910197222605
         },
         {
           "labels": {
             "stage": "dod_report"
           },
           "name": "factory_harness_stage_duration_seconds_sum",
-          "value": 0.14238933398155496
+          "value": 0.04410723299952224
         },
         {
           "labels": {
             "stage": "human_gate"
           },
           "name": "factory_harness_stage_duration_seconds_sum",
-          "value": 0.07494979497278109
+          "value": 0.02270669798599556
         },
         {
           "labels": {
             "stage": "planner"
           },
           "name": "factory_harness_stage_duration_seconds_sum",
-          "value": 0.11841827898751944
+          "value": 0.041355690045747906
         },
         {
           "labels": {
             "stage": "release_verify"
           },
           "name": "factory_harness_stage_duration_seconds_sum",
-          "value": 27.467356423963793
+          "value": 22.760102215979714
         },
         {
           "labels": {
             "stage": "spec_gate"
           },
           "name": "factory_harness_stage_duration_seconds_sum",
-          "value": 0.14250899601029232
+          "value": 0.054245187959168106
         },
         {
           "labels": {
             "stage": "verifier_repair"
           },
           "name": "factory_harness_stage_duration_seconds_sum",
-          "value": 4.449646315013524
+          "value": 4.875523146009073
         }
       ],
       "type": "histogram"
@@ -3290,7 +3290,7 @@
             "tool": "finish_stage"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 0.0
+          "value": 1.0
         },
         {
           "labels": {
@@ -3326,7 +3326,7 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 0.0
+          "value": 7.0
         },
         {
           "labels": {
@@ -3380,7 +3380,7 @@
             "tool": "finish_stage"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 0.0
+          "value": 1.0
         },
         {
           "labels": {
@@ -3416,7 +3416,7 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 0.0
+          "value": 7.0
         },
         {
           "labels": {
@@ -4449,7 +4449,7 @@
             "tool": "finish_stage"
           },
           "name": "factory_harness_tool_call_duration_seconds_sum",
-          "value": 0.05698268301784992
+          "value": 0.0174626269727014
         },
         {
           "labels": {
@@ -4481,7 +4481,7 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_sum",
-          "value": 0.3881993380491622
+          "value": 0.12351361993933097
         },
         {
           "labels": {
@@ -4984,8 +4984,8 @@
   },
   "manual_edits": 0,
   "mode": "scripted",
-  "run_id": "20261226T085945Z-pingpong-378c77",
+  "run_id": "20261226T092509Z-pingpong-0e62d9",
   "schema_version": "1",
   "status": "completed",
-  "wall_clock_s": 33.099
+  "wall_clock_s": 28.051
 }

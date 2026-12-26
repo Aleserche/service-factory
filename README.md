@@ -33,8 +33,10 @@ make demo
 
 `make demo` runs the deterministic scripted PingPong pipeline against `LocalTarget`:
 it generates the service, runs G1–G9 (spec, approval, lint/types, unit/integration tests,
-container build, local deploy, HTTP + Kafka smoke and observability), writes the run
-report, trace and metrics, and publishes sanitized copies to `docs/runs/pingpong/`.
+container build, local deploy, HTTP + Kafka smoke and observability), and writes the run
+report, trace and metrics under `runs/<run_id>/`. It does not modify committed files.
+`make publish-pingpong` runs the same demo and regenerates the sanitized committed
+evidence under `docs/runs/pingpong/`.
 
 - The demo imports the committed replay approval `approvals/pingpong-demo.json`, which is
   bound to the deterministic spec, plan, DoD preview, template manifest and factory
@@ -42,7 +44,8 @@ report, trace and metrics, and publishes sanitized copies to `docs/runs/pingpong
   with `make record-demo-approval`.
 - The demo fixture is rejected for live-mode runs; live runs always need a fresh human
   approval.
-- A run that fails any gate or records manual edits exits non-zero and is not published.
+- A run that fails any gate or records manual edits exits non-zero; publication also
+  refuses such reports.
 
 Each run writes under `runs/<run_id>/`:
 
@@ -56,13 +59,8 @@ Each run writes under `runs/<run_id>/`:
 
 ## Published evidence
 
-Sanitized run evidence is committed under `docs/runs/`:
-
-| Path | Evidence |
-| --- | --- |
-| `docs/runs/pingpong/` | Scripted PingPong LocalTarget demo: report, DoD checklist, trace, metrics |
-| `docs/runs/faults/` | Fault-injection suite: per-scenario runs plus aggregate metrics and trace summary |
-| `docs/runs/consecutive/` | Five consecutive unattended runs: per-run evidence plus aggregate metrics and trace summary |
+Sanitized run evidence is committed under `docs/runs/pingpong/` (report, DoD checklist,
+trace, metrics). Regenerate it from a fresh local demo with `make publish-pingpong`.
 
 Raw `runs/` stays local and gitignored. Published copies pass the redaction boundary and
 contain no credentials, tokens, kubeconfig material or private addresses.
@@ -71,9 +69,10 @@ contain no credentials, tokens, kubeconfig material or private addresses.
 
 | Command | Purpose |
 | --- | --- |
-| `make demo` | Offline scripted PingPong demo with LocalTarget and publication |
+| `make demo` | Offline scripted PingPong demo with LocalTarget (writes `runs/<run_id>/`) |
+| `make publish-pingpong` | Run the demo and replace committed sanitized `docs/runs/pingpong/` |
 | `make check` | Format, lint, type check, import-architecture boundary, rejection corpus, service-agnostic scans and test suite |
-| `make eval` | Docker-backed evaluation gate: demo, echo-chain, fault suite 3/3, metrics coverage, five consecutive runs, publication regeneration and published-tree scan |
+| `make eval` | Docker-backed evaluation gate: demo, echo-chain, fault suite 3/3, metrics coverage and five consecutive runs |
 | `make record-demo-approval` | Recompute and rewrite `approvals/pingpong-demo.json` from the deterministic PingPong digests |
 | `make test` | Run the full pytest suite |
 | `make format` / `make lint` / `make lock` | Format, lint, refresh `uv.lock` |
@@ -143,8 +142,8 @@ The repository is self-contained and publish-ready. To publish it:
      published DoD/metrics evidence.
    ```
 
-3. Run `make check` and `make eval` (locally or via the included GitHub Actions workflow)
-   and confirm the published-tree scan is clean.
+3. Run `make check` and `make eval` locally and confirm `make publish-pingpong` produces
+   clean sanitized evidence.
 
 ## Repository layout
 

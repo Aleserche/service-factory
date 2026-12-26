@@ -9,6 +9,7 @@ import io
 import os
 import re
 import socket
+import subprocess
 import sys
 import time
 from collections.abc import Iterator
@@ -25,7 +26,6 @@ from service_factory.publication import (
     publish_run_snapshot,
     require_clean_published_tree,
 )
-from testcontainers.core.container import DockerContainer
 
 DEMO_SPEC = Path("specs") / "pingpong"
 DEMO_APPROVAL = Path("approvals") / "pingpong-demo.json"
@@ -82,8 +82,9 @@ def _broker_ready(bootstrap: str) -> bool:
     return len(metadata.brokers) > 0
 
 
-def _start_kafka() -> tuple[DockerContainer, str]:
+def _start_kafka() -> tuple[str, str]:
     port = _free_port()
+    name = f"sf-demo-kafka-{os.getpid()}-{port}"
     environment = {
         "KAFKA_NODE_ID": "1",
         "KAFKA_PROCESS_ROLES": "broker,controller",
@@ -101,33 +102,47 @@ def _start_kafka() -> tuple[DockerContainer, str]:
         "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "true",
         "KAFKA_LOG_DIRS": "/var/lib/kafka/data",
     }
-    container = DockerContainer("apache/kafka:4.3.2").with_bind_ports(9092, port)
+    command = [
+        "docker",
+        "run",
+        "-d",
+        "--rm",
+        "--name",
+        name,
+        "-p",
+        f"127.0.0.1:{port}:9092",
+    ]
     for key, value in environment.items():
-        container = container.with_env(key, value)
-    container.start()
+        command.extend(["-e", f"{key}={value}"])
+    command.append("apache/kafka:4.3.2")
+    started = subprocess.run(command, capture_output=True, text=True, check=False)
+    if started.returncode != 0:
+        detail = (started.stderr or started.stdout).strip().splitlines()
+        message = detail[-1] if detail else f"exit {started.returncode}"
+        raise DemoError(f"failed to start local Kafka container: {message}")
     bootstrap = f"127.0.0.1:{port}"
     deadline = time.monotonic() + 60.0
     try:
         while time.monotonic() < deadline:
             try:
                 if _broker_ready(bootstrap):
-                    return container, bootstrap
+                    return name, bootstrap
             except Exception:
                 pass
             time.sleep(0.5)
         raise TimeoutError("Kafka broker did not become ready")
     except Exception:
-        container.stop()
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False)
         raise
 
 
 @contextlib.contextmanager
 def _kafka_broker() -> Iterator[str]:
-    container, bootstrap = _start_kafka()
+    container_name, bootstrap = _start_kafka()
     try:
         yield bootstrap
     finally:
-        container.stop()
+        subprocess.run(["docker", "rm", "-f", container_name], capture_output=True, check=False)
 
 
 def _configure_offline_env(repo_root: Path, *, kafka_bootstrap: str | None = None) -> None:
@@ -206,7 +221,7 @@ def run_demo(
     repo_root: Path,
     *,
     kafka_bootstrap: str | None = None,
-    publish: bool = True,
+    publish: bool = False,
 ) -> dict[str, Any]:
     """Runs the offline demo against LocalTarget and publishes sanitized evidence."""
     repo_root = repo_root.resolve()
@@ -277,6 +292,11 @@ def main(argv: list[str] | None = None) -> int:
         help="fixed RFC 3339 UTC approval timestamp used with --record-approval",
     )
     parser.add_argument(
+        "--publish",
+        action="store_true",
+        help="replace committed docs/runs/pingpong with sanitized copies of this run",
+    )
+    parser.add_argument(
         "--kafka-bootstrap",
         help="optional existing localhost Kafka bootstrap for debugging; "
         "by default a container is started",
@@ -288,7 +308,7 @@ def main(argv: list[str] | None = None) -> int:
             target = record_demo_approval(repo_root, decided_at=args.decided_at)
             print(f"recorded approval fixture: {target.relative_to(repo_root)}")
             return 0
-        result = run_demo(repo_root, kafka_bootstrap=args.kafka_bootstrap)
+        result = run_demo(repo_root, kafka_bootstrap=args.kafka_bootstrap, publish=args.publish)
     except Exception as exc:
         redactor = Redactor()
         print(redactor.redact_text(f"error: {exc}"), file=sys.stderr)
@@ -297,7 +317,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"run_id: {result['run_id']}")
     print(f"overall: {report.get('overall')}")
     print(f"gates: {len(report.get('gates') or [])} passed")
-    print(f"published: {DEMO_PUBLISHED.as_posix()}")
+    print(f"run_dir: {result['run_dir']}")
+    if args.publish:
+        print(f"published: {DEMO_PUBLISHED.as_posix()}")
     return 0
 
 
