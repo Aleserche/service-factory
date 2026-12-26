@@ -215,7 +215,7 @@ class KubernetesTarget:
         registry = str(self.config.registry).rstrip("/")
         image_ref = f"{registry}/{self.spec.service_name}:{tag}"
         display = (
-            "buildctl --addr [BUILDKIT_ADDR] build --frontend dockerfile.v1 "
+            "buildctl --addr [BUILDKIT_ADDR] build --frontend dockerfile.v0 "
             f"--output type=image,name=[REGISTRY]/{self.spec.service_name}:{tag},push=true"
         )
         digest: str | None = None
@@ -229,7 +229,7 @@ class KubernetesTarget:
                 str(self.config.buildkit_addr),
                 "build",
                 "--frontend",
-                "dockerfile.v1",
+                "dockerfile.v0",
                 "--local",
                 f"context={self.workspace}",
                 "--local",
@@ -352,7 +352,9 @@ class KubernetesTarget:
             "config": dict(sorted(config.items())),
             "dashboard": dashboard,
         }
-        text = yaml.safe_dump(values, sort_keys=True, allow_unicode=True)
+        # JSON is valid YAML 1.2/1.1 and avoids YAML 1.1 parsers (Helm/go-yaml)
+        # turning dashboard keys such as `y` into booleans when values are merged.
+        text = json.dumps(values, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
         findings = scan_sensitive_text(text)
         if findings:
             raise ValueError("release values contain sensitive or private content")
@@ -692,6 +694,7 @@ class KubernetesTarget:
         sync_status = ""
         health_status = ""
         sync_revision: str | None = None
+        sync_revisions: list[str] = []
         sync_match = False
         argo_healthy = False
         running_image_digest: str | None = None
@@ -713,8 +716,22 @@ class KubernetesTarget:
                 sync_status = str(sync.get("status") or "") if isinstance(sync, dict) else ""
                 health_status = str(health.get("status") or "") if isinstance(health, dict) else ""
                 raw_revision = sync.get("revision") if isinstance(sync, dict) else None
-                sync_revision = raw_revision if isinstance(raw_revision, str) else None
-                sync_match = bool(sync_status == "Synced" and sync_revision == release_commit)
+                raw_revisions = sync.get("revisions") if isinstance(sync, dict) else None
+                sync_revisions = (
+                    [item for item in raw_revisions if isinstance(item, str)]
+                    if isinstance(raw_revisions, list)
+                    else []
+                )
+                if isinstance(raw_revision, str):
+                    sync_revision = raw_revision
+                elif sync_revisions:
+                    sync_revision = sync_revisions[0]
+                else:
+                    sync_revision = None
+                sync_match = bool(
+                    sync_status == "Synced"
+                    and (sync_revision == release_commit or release_commit in sync_revisions)
+                )
                 argo_healthy = health_status == "Healthy"
             except argo_module.ArgoClientError as exc:
                 last_error = f"argocd: {exc}"

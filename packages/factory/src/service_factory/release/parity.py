@@ -333,7 +333,7 @@ def render_shared_chart(chart_dir: Path, values: dict[str, Any]) -> dict[str, di
     if helm_bin:
         with tempfile.TemporaryDirectory(prefix="factory-parity-helm-") as temp_dir:
             values_file = Path(temp_dir) / "values.yaml"
-            values_file.write_text(yaml.safe_dump(values, sort_keys=True), encoding="utf-8")
+            values_file.write_text(json.dumps(values, indent=2, sort_keys=True), encoding="utf-8")
             completed = subprocess.run(
                 [helm_bin, "template", "parity", str(chart_dir), "-f", str(values_file)],
                 capture_output=True,

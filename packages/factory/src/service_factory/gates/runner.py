@@ -34,6 +34,13 @@ class CommandResult:
     timed_out: bool
 
 
+_SASL_GATE_ENV_KEYS: tuple[str, ...] = (
+    "KAFKA_SECURITY_PROTOCOL",
+    "KAFKA_SASL_MECHANISM",
+    "KAFKA_SASL_USERNAME",
+    "KAFKA_SASL_PASSWORD",
+)
+
 _ALLOWED_GATE_ENV_KEYS: tuple[str, ...] = (
     "PATH",
     "HOME",
@@ -56,6 +63,12 @@ def _environment(workspace: Path) -> dict[str, str]:
     """Builds a minimal gate subprocess environment without factory secrets."""
 
     env = {key: os.environ[key] for key in _ALLOWED_GATE_ENV_KEYS if key in os.environ}
+    # The generated integration harness only wires a plaintext broker from
+    # KAFKA_BOOTSTRAP_SERVERS. When the factory's external Kafka uses SASL,
+    # omit it so the integration gate starts its local plaintext testcontainer
+    # instead of failing against an authenticated listener.
+    if any(os.environ.get(key, "").strip() for key in _SASL_GATE_ENV_KEYS):
+        env.pop("KAFKA_BOOTSTRAP_SERVERS", None)
     existing = env.get("PYTHONPATH")
     source_path = str(workspace / "src")
     env["PYTHONPATH"] = f"{source_path}{os.pathsep}{existing}" if existing else source_path

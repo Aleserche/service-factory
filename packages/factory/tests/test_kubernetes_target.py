@@ -161,6 +161,7 @@ def _argo_stub(
     sync_status: str = "Synced",
     health_status: str = "Healthy",
     expected_token: str = ARGOCD_TOKEN,
+    revisions_only: bool = False,
 ):
     requests: list[dict[str, Any]] = []
 
@@ -177,11 +178,17 @@ def _argo_stub(
                 self.send_response(401)
                 self.end_headers()
                 return
+            sync_payload: dict[str, Any] = {"status": sync_status}
+            if revisions_only:
+                revision = revision_fn()
+                sync_payload["revisions"] = [revision, revision]
+            else:
+                sync_payload["revision"] = revision_fn()
             body = json.dumps(
                 {
                     "metadata": {"name": "pingpong-test"},
                     "status": {
-                        "sync": {"status": sync_status, "revision": revision_fn()},
+                        "sync": sync_payload,
                         "health": {"status": health_status},
                     },
                 }
@@ -650,6 +657,8 @@ def test_kubernetes_target_full_release_stage_builds_gitops_pushes_and_runs_chec
         encoding="utf-8"
     )
     values = yaml.safe_load(values_text)
+    assert values_text.lstrip().startswith("{")
+    assert json.loads(values_text) == values
     assert set(values) == {"serviceName", "image", "config", "dashboard"}
     assert values["serviceName"] == "pingpong"
     assert set(values["image"]) == {"tag", "digest"}
@@ -698,7 +707,7 @@ def test_kubernetes_target_full_release_stage_builds_gitops_pushes_and_runs_chec
     image_output = next(item for item in argv if item.startswith("type=image"))
     assert image_output == f"type=image,name={REGISTRY}/pingpong:{expected_tag},push=true"
     assert "--metadata-file" in argv
-    assert "--frontend" in argv and "dockerfile.v1" in argv
+    assert "--frontend" in argv and "dockerfile.v0" in argv
 
     forbidden_values = (
         GITOPS_TOKEN,
@@ -719,6 +728,75 @@ def test_kubernetes_target_full_release_stage_builds_gitops_pushes_and_runs_chec
         for forbidden in forbidden_values:
             assert forbidden not in text, (relative, forbidden)
         assert scan_sensitive_text(text) == [], relative
+
+
+def test_kubernetes_target_wait_ready_accepts_argo_multi_source_revisions(
+    tmp_path: Path,
+) -> None:
+    workspace, spec = _render_workspace(
+        PINGPONG_DIR,
+        tmp_path / "run",
+        REPO_ROOT / "fixtures" / "scripted" / "default" / "planner" / "1.json",
+    )
+    work, _remote = _init_gitops_repo(tmp_path)
+    buildctl_bin, _build_log = _make_buildctl_stub(tmp_path)
+    commit = _run_git(work, "rev-parse", "HEAD").stdout.strip()
+    build = BuildImageResult(ok=True, image_digest=BUILD_DIGEST, image_tag="sha-test")
+    deploy = DeployResult(
+        ok=True,
+        target_kind="kubernetes",
+        facts={"release_commit": commit, "deploy_ok": True},
+    )
+
+    class HealthHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"status":"ok"}')
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            return
+
+    health_server = ThreadingHTTPServer(("127.0.0.1", 0), HealthHandler)
+    health_thread = threading.Thread(target=health_server.serve_forever, daemon=True)
+    health_thread.start()
+    health_port = int(health_server.server_address[1])
+    try:
+        with _argo_stub(revision_fn=lambda: commit, revisions_only=True) as (argo_url, _requests):
+            config = _lab_config(
+                tmp_path=tmp_path,
+                gitops_repo=work,
+                argocd_url=argo_url,
+                buildctl_bin=buildctl_bin,
+                kafka_bootstrap="127.0.0.1:1",
+                kubeconfig=tmp_path / "kubeconfig",
+                wait_ready_timeout_s=2.0,
+            )
+            fake_kubectl = _FakeKubectlClient(
+                port=health_port,
+                digest=BUILD_DIGEST,
+                workspace_holder={"workspace": workspace, "service": "pingpong"},
+            )
+            target = KubernetesTarget(
+                config=config,
+                workspace=workspace,
+                run_dir=tmp_path / "run-revisions",
+                run_id="run-1",
+                spec=spec,
+                limits=LimitTracker(RunLimits(smoke_timeout_s=2.0)),
+                redactor=Redactor(secret_values=list(config.secret_values())),
+                kubectl_client=fake_kubectl,
+            )
+            ready = target.wait_ready(build, deploy)
+            assert ready.ok is True
+            assert ready.facts["sync_revision_match"] is True
+            assert ready.facts["sync_revision"] == commit
+            target.cleanup()
+    finally:
+        health_server.shutdown()
+        health_server.server_close()
+        health_thread.join(timeout=5)
 
 
 def test_kubernetes_target_wait_ready_rejects_revision_digest_replicas_and_health(
@@ -1291,7 +1369,7 @@ def test_deploy_works_with_non_default_branch_and_remote(tmp_path: Path) -> None
     )
     assert result.ok is True
     remote_files = _run_git(remote, "show", "develop:apps/factory/pingpong-test/values.yaml")
-    assert "serviceName: pingpong" in remote_files.stdout
+    assert yaml.safe_load(remote_files.stdout)["serviceName"] == "pingpong"
 
 
 def test_command_result_keeps_stdout_separate_from_stderr_warnings() -> None:
