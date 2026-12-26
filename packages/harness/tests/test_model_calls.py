@@ -666,6 +666,7 @@ def test_model_response_is_redacted_before_persisting(store: RunStore) -> None:
         redactor=redactor,
     )
 
+    assert result.response.content is not None
     assert secret in result.response.content
     raw_db = store.path.read_bytes()
     wal_path = store.path.with_name(store.path.name + "-wal")

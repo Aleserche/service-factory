@@ -192,6 +192,7 @@ def merge_metrics_files(
     metrics_prom_path = run_path / "metrics.prom"
     redact = redactor or Redactor()
 
+    document: dict[str, Any]
     if metrics_json_path.is_file():
         document = json.loads(metrics_json_path.read_text(encoding="utf-8"))
         if run_id is not None:
@@ -210,8 +211,8 @@ def merge_metrics_files(
             "manual_edits": 0,
         }
 
-    existing_metrics = document.get("harness_metrics", {}) or {}
-    incoming_metrics = new_metrics.snapshot_summary()
+    existing_metrics: dict[str, Any] = document.get("harness_metrics", {}) or {}
+    incoming_metrics: dict[str, Any] = new_metrics.snapshot_summary()
     family_names = sorted(set(existing_metrics) | set(incoming_metrics))
     merged_metrics: dict[str, Any] = {}
     for family_name in family_names:

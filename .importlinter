@@ -1,0 +1,12 @@
+[importlinter]
+root_packages =
+    factory_harness
+    service_factory
+
+[importlinter:contract:harness-does-not-import-factory]
+name = factory_harness does not import service_factory
+type = forbidden
+source_modules =
+    factory_harness
+forbidden_modules =
+    service_factory

@@ -238,7 +238,7 @@ class HarnessMetrics:
         """Returns a JSON-serializable summary of all metric families and samples."""
         families: dict[str, Any] = {}
         for metric in self.registry.collect():
-            samples = [
+            samples: list[dict[str, Any]] = [
                 {
                     "name": sample.name,
                     "labels": {str(key): str(value) for key, value in sample.labels.items()},

@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import json
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -23,7 +23,7 @@ def _stub_server(
     *,
     status: int = 200,
     raw_body: bytes | None = None,
-) -> Iterator[tuple[str, list[dict[str, Any]]]]:
+) -> Generator[tuple[str, list[dict[str, Any]]]]:
     captured: list[dict[str, Any]] = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -55,7 +55,8 @@ def _stub_server(
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        host, port = server.server_address
+        address = server.server_address
+        host, port = str(address[0]), int(address[1])
         yield f"http://{host}:{port}/v1/", captured
     finally:
         server.shutdown()
@@ -279,7 +280,7 @@ def test_openai_compatible_passes_request_timeout_to_client() -> None:
         base_url="http://stub.invalid/v1/",
         model="configured-alias",
         api_key="dummy-key",
-        client=_FakeClient(),  # type: ignore[arg-type]
+        client=cast(httpx.Client, _FakeClient()),
     )
     response = adapter.complete(_request(timeout_s=4.25))
 
@@ -307,7 +308,7 @@ def test_openai_compatible_type_error_is_not_retried_without_timeout() -> None:
         base_url="http://stub.invalid/v1/",
         model="configured-alias",
         api_key="dummy-key",
-        client=_RejectingClient(),  # type: ignore[arg-type]
+        client=cast(httpx.Client, _RejectingClient()),
     )
     with pytest.raises(TypeError, match="timeout"):
         adapter.complete(_request(timeout_s=4.25))

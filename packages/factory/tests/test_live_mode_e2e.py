@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -42,7 +42,7 @@ def _structured(name: str) -> dict[str, Any]:
 
 
 @contextmanager
-def _live_stub() -> Iterator[tuple[str, list[dict[str, Any]]]]:
+def _live_stub() -> Generator[tuple[str, list[dict[str, Any]]]]:
     spec_gate = _structured("spec_gate")
     planner = _structured("planner")
     calls: list[dict[str, Any]] = []
@@ -91,7 +91,8 @@ def _live_stub() -> Iterator[tuple[str, list[dict[str, Any]]]]:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        host, port = server.server_address
+        address = server.server_address
+        host, port = str(address[0]), int(address[1])
         yield f"http://{host}:{port}/v1", calls
     finally:
         server.shutdown()

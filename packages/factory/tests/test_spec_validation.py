@@ -519,7 +519,9 @@ def test_schema_property_names_do_not_trigger_secret_scan(tmp_path: Path) -> Non
 
     assert result.errors == []
     assert result.spec is not None
-    properties = result.spec.api[0].responses[0].body_schema["properties"]
+    body_schema = result.spec.api[0].responses[0].body_schema
+    assert body_schema is not None
+    properties = body_schema["properties"]
     assert {"token", "password", "api_key"} <= set(properties)
 
 

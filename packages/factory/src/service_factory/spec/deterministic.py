@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Set
 from pathlib import Path
 from typing import Any, Literal
 
@@ -648,7 +649,7 @@ def _parse_operation(
 def _validate_openapi(
     path: Path,
     rel: str,
-    allowed_methods: set[str],
+    allowed_methods: Set[str],
     texts: dict[str, str],
 ) -> tuple[list[ValidationFinding], list[ApiOperation]]:
     findings: list[ValidationFinding] = []

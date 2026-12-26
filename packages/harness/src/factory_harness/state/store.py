@@ -366,6 +366,7 @@ class RunStore:
                     now,
                 ),
             )
+            assert cursor.lastrowid is not None
             checkpoint_id = int(cursor.lastrowid)
             for meta in artifact_list:
                 self._upsert_artifact(conn, run_id, meta, created_at=now)
@@ -437,6 +438,7 @@ class RunStore:
                     created_at,
                 ),
             )
+            assert cursor.lastrowid is not None
             return int(cursor.lastrowid)
 
     def list_approvals(self, run_id: str) -> list[dict[str, Any]]:
@@ -502,6 +504,7 @@ class RunStore:
                     now,
                 ),
             )
+            assert cursor.lastrowid is not None
             call_id = int(cursor.lastrowid)
         return call_id, next_index
 
@@ -643,6 +646,7 @@ class RunStore:
                     values["payload_digest"],
                 ),
             )
+            assert cursor.lastrowid is not None
             return int(cursor.lastrowid)
 
     def list_trace_events(self, run_id: str) -> list[dict[str, Any]]:

@@ -12,6 +12,7 @@ HARNESS_DIRS = (
 
 def _imports_service_factory(path: Path) -> list[str]:
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    location = path.relative_to(REPO_ROOT) if path.is_relative_to(REPO_ROOT) else path
     violations: list[str] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -22,7 +23,8 @@ def _imports_service_factory(path: Path) -> list[str]:
             modules = []
         for module in modules:
             if module == "service_factory" or module.startswith("service_factory."):
-                violations.append(f"{path.relative_to(REPO_ROOT)}:{node.lineno}:{module}")
+                lineno = getattr(node, "lineno", 0)
+                violations.append(f"{location}:{lineno}:{module}")
     return violations
 
 
@@ -32,3 +34,11 @@ def test_harness_never_imports_service_factory() -> None:
         for path in sorted(directory.rglob("*.py")):
             violations.extend(_imports_service_factory(path))
     assert violations == []
+
+
+def test_harness_import_scanner_rejects_service_factory_import(tmp_path: Path) -> None:
+    candidate = tmp_path / "bad_harness_module.py"
+    candidate.write_text("from service_factory.cli import main\n", encoding="utf-8")
+    violations = _imports_service_factory(candidate)
+    assert len(violations) == 1
+    assert violations[0].endswith(":1:service_factory.cli")

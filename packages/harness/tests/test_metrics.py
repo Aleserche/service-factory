@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from factory_harness import FACTORY_VERSION
 from factory_harness.metrics import catalog
@@ -35,8 +36,8 @@ def _record_scripted_spec_gate_run(metrics: HarnessMetrics) -> None:
     metrics.record_run("scripted", outcome="completed", duration_s=0.15)
 
 
-def _parsed_families(prom_text: str) -> dict[str, dict[str, object]]:
-    families: dict[str, dict[str, object]] = {}
+def _parsed_families(prom_text: str) -> dict[str, dict[str, Any]]:
+    families: dict[str, dict[str, Any]] = {}
     for family in text_string_to_metric_families(prom_text):
         name = f"{family.name}_total" if family.type == "counter" else family.name
         samples = [
@@ -51,7 +52,7 @@ def _parsed_families(prom_text: str) -> dict[str, dict[str, object]]:
     return families
 
 
-def _sample_value(families: dict[str, dict[str, object]], family_name: str, **labels: str) -> float:
+def _sample_value(families: dict[str, dict[str, Any]], family_name: str, **labels: str) -> float:
     samples = families[family_name]["samples"]
     assert isinstance(samples, list)
     for sample in samples:

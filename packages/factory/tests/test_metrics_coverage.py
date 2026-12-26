@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 from factory_harness.metrics import catalog
@@ -161,8 +162,8 @@ def _write_fixture(fixtures_dir: Path, scenario: str, index: int, structured: ob
     path.write_text(json.dumps(payload), encoding="utf-8")
 
 
-def _parsed_families(prom_text: str) -> dict[str, list[object]]:
-    families: dict[str, list[object]] = {}
+def _parsed_families(prom_text: str) -> dict[str, list[dict[str, Any]]]:
+    families: dict[str, list[dict[str, Any]]] = {}
     for family in text_string_to_metric_families(prom_text):
         name = f"{family.name}_total" if family.type == "counter" else family.name
         families[name] = [
@@ -172,14 +173,16 @@ def _parsed_families(prom_text: str) -> dict[str, list[object]]:
     return families
 
 
-def _sample_value(families: dict[str, list[object]], family_name: str, **labels: str) -> float:
+def _sample_value(
+    families: dict[str, list[dict[str, Any]]], family_name: str, **labels: str
+) -> float:
     for sample in families.get(family_name, []):
         if sample["labels"] == labels:
             return float(sample["value"])
     raise AssertionError(f"sample not found: {family_name} {labels}")
 
 
-def _assert_bounded_metric_labels(families: dict[str, list[object]]) -> None:
+def _assert_bounded_metric_labels(families: dict[str, list[dict[str, Any]]]) -> None:
     allowed_keys = {
         "stage",
         "outcome",

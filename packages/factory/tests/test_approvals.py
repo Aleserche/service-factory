@@ -322,7 +322,9 @@ def test_repeated_approve_keeps_approved_pending_builder(tmp_path: Path) -> None
         assert [row["decision"] for row in approvals] == ["yes", "yes"]
         assert [row["approver"] for row in approvals] == ["alice", "bob"]
         assert approvals[1]["id"] == second.record["id"]
-        assert store.latest_approval(RUN_ID)["approver"] == "bob"
+        latest = store.latest_approval(RUN_ID)
+        assert latest is not None
+        assert latest["approver"] == "bob"
         run_row = store.get_run(RUN_ID)
         assert run_row["status"] == "approved_pending_builder"
         assert run_row["next_stage"] == "builder"

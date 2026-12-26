@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Literal
 
@@ -25,7 +26,8 @@ ENV_LLM_API_KEY = "FACTORY_LLM_API_KEY"
 ENV_RUNS_DIR = "FACTORY_RUNS_DIR"
 ENV_SCRIPTED_FIXTURES_DIR = "FACTORY_SCRIPTED_FIXTURES_DIR"
 
-_MODEL_MODES = ("scripted", "live")
+_ModelMode = Literal["scripted", "live"]
+_MODEL_MODES: tuple[_ModelMode, ...] = ("scripted", "live")
 
 
 class FactoryConfig(BaseModel):
@@ -81,7 +83,7 @@ def _limits_from_toml(data: dict[str, Any]) -> RunLimits:
     return RunLimits.model_validate(merged)
 
 
-def _model_from_toml(data: dict[str, Any]) -> tuple[str, str]:
+def _model_from_toml(data: dict[str, Any]) -> tuple[_ModelMode, str]:
     raw_model = data.get("model", {})
     if not isinstance(raw_model, dict):
         raise ValueError("[model] must be a table")
@@ -91,10 +93,10 @@ def _model_from_toml(data: dict[str, Any]) -> tuple[str, str]:
     scenario = raw_model.get("scenario", DEFAULT_SCENARIO)
     if not isinstance(scenario, str) or not scenario.strip():
         raise ValueError("model.scenario must be a non-empty string")
-    return str(mode), scenario.strip()
+    return mode, scenario.strip()
 
 
-def _env_path(env: dict[str, str], name: str, default: str) -> Path:
+def _env_path(env: Mapping[str, str], name: str, default: str) -> Path:
     value = env.get(name)
     if value is None:
         return Path(default)
@@ -127,9 +129,10 @@ def load_config(config_path: str | Path | None = None) -> FactoryConfig:
     mode_env = env.get(ENV_MODEL_MODE)
     if mode_env is not None:
         normalized_mode = mode_env.strip()
-        if normalized_mode not in _MODEL_MODES:
+        if normalized_mode == "scripted" or normalized_mode == "live":
+            mode = normalized_mode
+        else:
             raise ValueError(f"{ENV_MODEL_MODE} must be 'scripted' or 'live'")
-        mode = normalized_mode
 
     scenario_env = env.get(ENV_SCENARIO)
     if scenario_env is not None:

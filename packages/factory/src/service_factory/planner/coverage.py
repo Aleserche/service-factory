@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable, Hashable
 
 from service_factory.planner.models import PlannerOutput
 from service_factory.spec.models import NormalizedSpec
@@ -19,11 +20,11 @@ class PlanCoverageError(ValueError):
         super().__init__(message)
 
 
-def _compare_multiset(
-    expected: Counter[object],
-    actual: Counter[object],
+def _compare_multiset[Key: Hashable](
+    expected: Counter[Key],
+    actual: Counter[Key],
     *,
-    describe,
+    describe: Callable[[Key], str],
     missing_label: str,
     extra_label: str,
     duplicate_label: str,
