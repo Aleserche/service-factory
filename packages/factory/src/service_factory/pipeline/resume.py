@@ -30,7 +30,7 @@ from service_factory.approvals import (
     ApprovalDigestMismatchError,
     verify_recorded_approval,
 )
-from service_factory.config import FactoryConfig, make_model_adapter
+from service_factory.config import FactoryConfig, make_config_redactor, make_model_adapter
 from service_factory.gates.reporter import (
     assemble_gates,
     build_run_report,
@@ -61,6 +61,7 @@ from service_factory.pipeline.release import (
     ReleaseTargetUnavailable,
     make_release_target,
     run_release_stage,
+    unavailable_release_result,
 )
 from service_factory.pipeline.transitions import (
     transition_after_builder,
@@ -244,7 +245,7 @@ def validate_resume_inputs(
 
 
 def _configured_redactor(config: FactoryConfig) -> Redactor:
-    return Redactor(secret_values=[config.api_key] if config.api_key else [])
+    return make_config_redactor(config)
 
 
 def _safe_run_id(run_id: str) -> bool:
@@ -504,25 +505,37 @@ def resume_run(
                 runner.start_stage(release_cfg, model_stage=False)
                 stage_started = True
                 target = None
+                target_unavailable_code: str | None = None
+                target_unavailable_message = ""
                 try:
-                    target = make_release_target(
-                        config=config,
-                        workspace=workspace,
-                        run_dir=run_dir,
-                        run_id=run_id,
-                        spec=spec,
-                        limits=limits,
-                        redactor=redactor,
-                    )
-                    release_stage_result = run_release_stage(
-                        workspace=workspace,
-                        run_dir=run_dir,
-                        run_id=run_id,
-                        spec=spec,
-                        target=target,
-                        redactor=redactor,
-                        limits=limits,
-                    )
+                    try:
+                        target = make_release_target(
+                            config=config,
+                            workspace=workspace,
+                            run_dir=run_dir,
+                            run_id=run_id,
+                            spec=spec,
+                            limits=limits,
+                            redactor=redactor,
+                        )
+                        release_stage_result = run_release_stage(
+                            workspace=workspace,
+                            run_dir=run_dir,
+                            run_id=run_id,
+                            spec=spec,
+                            target=target,
+                            redactor=redactor,
+                            limits=limits,
+                        )
+                    except ReleaseTargetUnavailable as exc:
+                        target_unavailable_code = "target_unavailable"
+                        target_unavailable_message = redactor.redact_text(str(exc))
+                        release_stage_result = unavailable_release_result(
+                            spec=spec,
+                            target_kind=config.target_kind,
+                            message=target_unavailable_message,
+                            redactor=redactor,
+                        )
                 finally:
                     cleanup = getattr(target, "cleanup", None) if target is not None else None
                     if callable(cleanup):
@@ -602,10 +615,15 @@ def resume_run(
                 run_status = report_transition.status
                 next_stage_value = report_transition.next_stage
                 exit_code = 0 if overall == "pass" else 1
+                report_error_code: str | None = None
                 if overall != "pass":
-                    error_message = (
-                        "gate_failed: one or more required DoD gates failed or are missing"
-                    )
+                    report_error_code = target_unavailable_code or "gate_failed"
+                    if target_unavailable_code:
+                        error_message = f"target_unavailable: {target_unavailable_message}"
+                    else:
+                        error_message = (
+                            "gate_failed: one or more required DoD gates failed or are missing"
+                        )
                 dod_duration = time.monotonic() - stage_started_at
                 total_wall_now = base_wall + limits.active_wall_clock()
                 existing_summary: dict[str, Any] = {}
@@ -684,7 +702,7 @@ def resume_run(
                     run_id,
                     status=run_status,
                     next_stage=None,
-                    error_code=None if overall == "pass" else "gate_failed",
+                    error_code=report_error_code,
                 )
                 finish_current_stage(report_outcome, duration_s=dod_duration)
                 metrics.record_run(config.model_mode, report_transition.status, total_wall_now)
@@ -710,7 +728,7 @@ def resume_run(
                         "attempt": 1,
                         "event": "transition",
                         "status": report_transition.status,
-                        "error_code": None if overall == "pass" else "gate_failed",
+                        "error_code": report_error_code,
                     },
                     redactor=redactor,
                 )

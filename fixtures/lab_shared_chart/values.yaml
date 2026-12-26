@@ -1,0 +1,7 @@
+serviceName: ""
+image:
+  repository: ""
+  tag: ""
+  digest: ""
+config: {}
+dashboard: {}

@@ -9,6 +9,47 @@ import pytest
 from confluent_kafka.admin import AdminClient
 from testcontainers.core.container import DockerContainer
 
+ENV_KEYS: tuple[str, ...] = (
+    "FACTORY_CONFIG",
+    "FACTORY_MODEL_MODE",
+    "FACTORY_SCENARIO",
+    "FACTORY_LLM_MODEL",
+    "FACTORY_LLM_BASE_URL",
+    "FACTORY_LLM_API_KEY",
+    "FACTORY_RUNS_DIR",
+    "FACTORY_SCRIPTED_FIXTURES_DIR",
+    "FACTORY_TARGET",
+    "FACTORY_GITOPS_REPO",
+    "FACTORY_GITOPS_BRANCH",
+    "FACTORY_GITOPS_REMOTE",
+    "FACTORY_GITOPS_TOKEN",
+    "FACTORY_GITOPS_USER",
+    "FACTORY_REGISTRY",
+    "FACTORY_BUILDKIT_ADDR",
+    "FACTORY_BUILDCTL_BIN",
+    "FACTORY_KUBECTL_BIN",
+    "FACTORY_KUBECONFIG",
+    "FACTORY_ARGOCD_URL",
+    "FACTORY_ARGOCD_TOKEN",
+    "FACTORY_ARGOCD_APP",
+    "FACTORY_ARGOCD_VERIFY_TLS",
+    "FACTORY_WAIT_READY_TIMEOUT_S",
+    "FACTORY_SHARED_CHART_DIR",
+    "KAFKA_BOOTSTRAP_SERVERS",
+    "KAFKA_SECURITY_PROTOCOL",
+    "KAFKA_SASL_MECHANISM",
+    "KAFKA_SASL_USERNAME",
+    "KAFKA_SASL_PASSWORD",
+)
+
+
+@pytest.fixture(autouse=True)
+def _shared_factory_env_cleanup(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Clears ambient factory/lab/Kafka env while staying cwd-neutral."""
+
+    for key in ENV_KEYS:
+        monkeypatch.delenv(key, raising=False)
+
 
 def _free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:

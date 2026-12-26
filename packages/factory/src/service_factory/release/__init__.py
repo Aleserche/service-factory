@@ -7,6 +7,7 @@ from service_factory.release.target import (
     ObservabilityResult,
     ReadyResult,
     ReleaseTarget,
+    ReleaseTargetUnavailable,
     SmokeCheckResult,
     SmokeResult,
 )
@@ -18,6 +19,7 @@ __all__ = [
     "ReadyResult",
     "ReleaseEvidence",
     "ReleaseTarget",
+    "ReleaseTargetUnavailable",
     "SmokeCheckResult",
     "SmokeResult",
 ]

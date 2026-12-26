@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://service-factory.local/contracts/release-values.schema.json",
+  "title": "Service Factory GitOps release values",
+  "description": "Non-secret release values written under apps/factory/<service>-test/values.yaml. The lab-owned shared chart and values supply registry repository, namespace and Secret references.",
+  "type": "object",
+  "required": ["serviceName", "image", "config", "dashboard"],
+  "additionalProperties": false,
+  "properties": {
+    "serviceName": {
+      "type": "string",
+      "pattern": "^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?$"
+    },
+    "image": {
+      "type": "object",
+      "required": ["tag", "digest"],
+      "additionalProperties": false,
+      "properties": {
+        "tag": {
+          "type": "string",
+          "pattern": "^sha-[0-9a-f]{64}$"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "config": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Z0-9][A-Z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "dashboard": {
+      "type": "object"
+    }
+  }
+}
