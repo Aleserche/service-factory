@@ -123,6 +123,8 @@ CHECKPOINTS_TOTAL = "checkpoints_total"
 CHECKPOINT_RESUMES_TOTAL = "checkpoint_resumes_total"
 CONTEXT_TOKENS = "context_tokens"
 CONTEXT_COMPACTIONS_TOTAL = "context_compactions_total"
+CONTEXT_SELECTION_EVENTS_TOTAL = "context_selection_events_total"
+CONTEXT_BUDGET_UTILIZATION = "context_budget_utilization"
 LIMIT_HITS_TOTAL = "limit_hits_total"
 HUMAN_GATE_PAUSE_DURATION_SECONDS = "human_gate_pause_duration_seconds"
 HUMAN_GATE_DECISIONS_TOTAL = "human_gate_decisions_total"
@@ -195,6 +197,18 @@ METRIC_FAMILIES: dict[str, MetricFamilySpec] = {
             "counter",
             ("stage",),
             "Context compactions per stage.",
+        ),
+        _family(
+            CONTEXT_SELECTION_EVENTS_TOTAL,
+            "counter",
+            ("stage",),
+            "Context selection events per stage.",
+        ),
+        _family(
+            CONTEXT_BUDGET_UTILIZATION,
+            "gauge",
+            ("stage",),
+            "Context budget utilization ratio (selected/available) per stage.",
         ),
         _family(
             LIMIT_HITS_TOTAL,
@@ -277,8 +291,11 @@ REQUIRED_BASELINE_FAMILIES: tuple[str, ...] = (
     f"{PREFIX}{MODEL_SCHEMA_RETRIES_TOTAL}",
     f"{PREFIX}{MODEL_ERRORS_TOTAL}",
     f"{PREFIX}{CHECKPOINTS_TOTAL}",
+    f"{PREFIX}{CHECKPOINT_RESUMES_TOTAL}",
     f"{PREFIX}{CONTEXT_TOKENS}",
     f"{PREFIX}{CONTEXT_COMPACTIONS_TOTAL}",
+    f"{PREFIX}{CONTEXT_SELECTION_EVENTS_TOTAL}",
+    f"{PREFIX}{CONTEXT_BUDGET_UTILIZATION}",
     f"{PREFIX}{LIMIT_HITS_TOTAL}",
     f"{PREFIX}{HUMAN_GATE_PAUSE_DURATION_SECONDS}",
     f"{PREFIX}{HUMAN_GATE_DECISIONS_TOTAL}",
@@ -295,8 +312,11 @@ _STAGE_MODEL_FAMILIES: tuple[str, ...] = (
     f"{PREFIX}{MODEL_SCHEMA_RETRIES_TOTAL}",
     f"{PREFIX}{MODEL_ERRORS_TOTAL}",
     f"{PREFIX}{CHECKPOINTS_TOTAL}",
+    f"{PREFIX}{CHECKPOINT_RESUMES_TOTAL}",
     f"{PREFIX}{CONTEXT_TOKENS}",
     f"{PREFIX}{CONTEXT_COMPACTIONS_TOTAL}",
+    f"{PREFIX}{CONTEXT_SELECTION_EVENTS_TOTAL}",
+    f"{PREFIX}{CONTEXT_BUDGET_UTILIZATION}",
     f"{PREFIX}{LIMIT_HITS_TOTAL}",
     f"{PREFIX}{HUMAN_GATE_PAUSE_DURATION_SECONDS}",
     f"{PREFIX}{HUMAN_GATE_DECISIONS_TOTAL}",
@@ -311,6 +331,8 @@ _STAGE_TOOL_FAMILIES: tuple[str, ...] = (
     f"{PREFIX}{PENDING_RECONCILIATIONS_TOTAL}",
 )
 
+_STAGE_FAULT_FAMILIES: tuple[str, ...] = (f"{PREFIX}{FAULT_INJECTIONS_TOTAL}",)
+
 STAGE_APPLICABLE_FAMILIES: dict[str, tuple[str, ...]] = {
     "spec_gate": _STAGE_MODEL_FAMILIES,
     "planner": _STAGE_MODEL_FAMILIES,
@@ -318,21 +340,24 @@ STAGE_APPLICABLE_FAMILIES: dict[str, tuple[str, ...]] = {
         f"{PREFIX}{STAGE_RUNS_TOTAL}",
         f"{PREFIX}{STAGE_DURATION_SECONDS}",
         f"{PREFIX}{CHECKPOINTS_TOTAL}",
+        f"{PREFIX}{CHECKPOINT_RESUMES_TOTAL}",
         f"{PREFIX}{HUMAN_GATE_PAUSE_DURATION_SECONDS}",
         f"{PREFIX}{HUMAN_GATE_DECISIONS_TOTAL}",
         f"{PREFIX}{RUN_DURATION_SECONDS}",
         f"{PREFIX}{RUNS_TOTAL}",
     ),
-    "builder": (*_STAGE_MODEL_FAMILIES, *_STAGE_TOOL_FAMILIES),
+    "builder": (*_STAGE_MODEL_FAMILIES, *_STAGE_TOOL_FAMILIES, *_STAGE_FAULT_FAMILIES),
     "verifier_repair": (
         *_STAGE_MODEL_FAMILIES,
         *_STAGE_TOOL_FAMILIES,
         f"{PREFIX}{REPAIR_ATTEMPTS_TOTAL}",
+        *_STAGE_FAULT_FAMILIES,
     ),
     "release_verify": (
         f"{PREFIX}{STAGE_RUNS_TOTAL}",
         f"{PREFIX}{STAGE_DURATION_SECONDS}",
         f"{PREFIX}{CHECKPOINTS_TOTAL}",
+        f"{PREFIX}{CHECKPOINT_RESUMES_TOTAL}",
         f"{PREFIX}{LIMIT_HITS_TOTAL}",
         f"{PREFIX}{RUN_DURATION_SECONDS}",
         f"{PREFIX}{RUNS_TOTAL}",
@@ -341,6 +366,7 @@ STAGE_APPLICABLE_FAMILIES: dict[str, tuple[str, ...]] = {
         f"{PREFIX}{STAGE_RUNS_TOTAL}",
         f"{PREFIX}{STAGE_DURATION_SECONDS}",
         f"{PREFIX}{CHECKPOINTS_TOTAL}",
+        f"{PREFIX}{CHECKPOINT_RESUMES_TOTAL}",
         f"{PREFIX}{LIMIT_HITS_TOTAL}",
         f"{PREFIX}{RUN_DURATION_SECONDS}",
         f"{PREFIX}{RUNS_TOTAL}",

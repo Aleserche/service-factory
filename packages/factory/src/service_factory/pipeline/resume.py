@@ -29,6 +29,7 @@ from factory_harness.version import FACTORY_VERSION
 
 from service_factory.approvals import (
     ApprovalDigestMismatchError,
+    pause_duration_seconds,
     verify_recorded_approval,
 )
 from service_factory.config import (
@@ -335,6 +336,37 @@ def resume_run(
             return 2
 
         metrics = HarnessMetrics()
+        preserved_pause_s = 0.0
+        existing_pause_metrics_path = run_dir / "metrics.json"
+        if existing_pause_metrics_path.is_file():
+            try:
+                pause_doc = json.loads(existing_pause_metrics_path.read_text(encoding="utf-8"))
+            except OSError, UnicodeDecodeError, json.JSONDecodeError:
+                pause_doc = {}
+            if isinstance(pause_doc, dict):
+                raw_metrics = pause_doc.get("harness_metrics")
+                if isinstance(raw_metrics, dict):
+                    pause_family = raw_metrics.get(
+                        "factory_harness_human_gate_pause_duration_seconds"
+                    )
+                    if isinstance(pause_family, dict):
+                        for sample in pause_family.get("samples") or []:
+                            if isinstance(sample, dict) and not sample.get("labels"):
+                                preserved_pause_s = max(
+                                    preserved_pause_s, float(sample.get("value") or 0.0)
+                                )
+        if preserved_pause_s <= 0.0:
+            pause_run_row = store.get_run(run_id)
+            pause_approval = store.latest_approval(run_id)
+            if (
+                isinstance(pause_approval, dict)
+                and pause_approval.get("decision") == "yes"
+                and isinstance(pause_approval.get("decided_at"), str)
+            ):
+                preserved_pause_s = pause_duration_seconds(
+                    pause_run_row, str(pause_approval["decided_at"])
+                )
+        metrics.set_human_gate_pause_duration(preserved_pause_s)
         bind_fault_controller(
             adapter,
             store=store,
@@ -716,6 +748,7 @@ def resume_run(
                             existing_summary = raw_summary
                 base_summary = merge_metric_summaries(existing_summary, metrics.snapshot_summary())
                 delta_metrics = HarnessMetrics()
+                delta_metrics.set_human_gate_pause_duration(preserved_pause_s)
                 delta_metrics.record_stage_run("dod_report", report_outcome, dod_duration)
                 delta_metrics.record_checkpoint("dod_report")
                 delta_metrics.record_run(

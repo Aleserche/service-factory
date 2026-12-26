@@ -336,6 +336,7 @@ def run_validate(
             manifest = load_template_manifest()
             stage_started_at = time.monotonic()
             runner.start_stage(spec_cfg)
+            metrics.ensure_model_families(_STAGE, adapter_name)
             stage_started = True
             selected = estimate_context_tokens(folder)
             available = (
@@ -343,7 +344,7 @@ def run_validate(
                 if spec_cfg.limits.max_tokens is not None
                 else config.limits.max_tokens
             )
-            metrics.set_context_tokens(stage, selected=selected, available=available)
+            metrics.record_context_selection(stage, selected=selected, available=available)
 
             outcome = run_spec_gate_body(
                 spec_folder=folder,
@@ -615,6 +616,7 @@ def run_pipeline(
 
             stage_started_at = time.monotonic()
             runner.start_stage(spec_cfg)
+            metrics.ensure_model_families(_STAGE, adapter_name)
             stage_started = True
             selected = estimate_context_tokens(folder)
             available = (
@@ -622,7 +624,7 @@ def run_pipeline(
                 if spec_cfg.limits.max_tokens is not None
                 else config.limits.max_tokens
             )
-            metrics.set_context_tokens(current_stage, selected=selected, available=available)
+            metrics.record_context_selection(current_stage, selected=selected, available=available)
 
             outcome = run_spec_gate_body(
                 spec_folder=folder,
@@ -673,6 +675,7 @@ def run_pipeline(
                 # finalize it with spec_gate's stale "pass" outcome.
                 stage_outcome = None
                 runner.start_stage(planner_cfg)
+                metrics.ensure_model_families("planner", adapter_name)
                 stage_started = True
                 selected_tokens = len(normalized_spec.model_dump_json()) // 4
                 available_tokens = (
@@ -680,7 +683,7 @@ def run_pipeline(
                     if planner_cfg.limits.max_tokens is not None
                     else config.limits.max_tokens
                 )
-                metrics.set_context_tokens(
+                metrics.record_context_selection(
                     current_stage,
                     selected=selected_tokens,
                     available=available_tokens,

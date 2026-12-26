@@ -20,8 +20,8 @@ class ModelFault(BaseModel):
 
     @model_validator(mode="after")
     def _check_target(self) -> ModelFault:
-        if self.stage not in catalog.MODEL_STAGES:
-            raise ValueError(f"unknown model stage: {self.stage}")
+        if self.stage not in {"builder", "verifier_repair"}:
+            raise ValueError(f"unknown fault-instrumented model stage: {self.stage}")
         return self
 
 

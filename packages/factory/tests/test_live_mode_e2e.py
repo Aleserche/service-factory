@@ -186,11 +186,12 @@ def test_live_openai_compatible_mode_runs_validate_run_and_approval_end_to_end(
     assert {
         (sample["labels"]["stage"], sample["labels"]["adapter"], sample["labels"]["outcome"])
         for sample in samples
+        if sample["value"] > 0.0
     } == {
         ("spec_gate", "openai_compatible", "success"),
         ("planner", "openai_compatible", "success"),
     }
-    assert all(sample["value"] == 1.0 for sample in samples)
+    assert all(sample["value"] in {0.0, 1.0} for sample in samples)
     assert (run_dir / "metrics.prom").is_file()
 
     trace_rows = [
