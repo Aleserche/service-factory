@@ -105,15 +105,49 @@ Fault scenarios add deterministic `FaultPlan` files under `fixtures/faults/` for
 injection (including real process exit and resume), duplicate model output and flaky
 tools. Select a scenario with `FACTORY_SCENARIO=<scenario>`.
 
-**Live mode** uses the OpenAI-compatible adapter. Set at least:
+**Live mode** supports two provider kinds and optional per-stage routing:
+
+- `openai_compatible` calls an arbitrary OpenAI-compatible Chat Completions
+  endpoint (`base_url` required; empty key allowed for local servers when no
+  explicit `api_key_env` is set).
+- `opencode` calls the OpenCode Go endpoint by default, sends the required
+  `service-factory/<version>` `User-Agent` and deterministic per-run
+  `x-opencode-session` headers, strips a leading `opencode-go/` model prefix,
+  and requires an active `OPENCODE_API_KEY` (or configured `api_key_env`).
+
+Existing single-provider live mode still works with:
 
 ```bash
 export FACTORY_MODEL_MODE=live
-export FACTORY_LLM_MODEL=...
-export FACTORY_LLM_BASE_URL=...
-export FACTORY_LLM_API_KEY=...
+export FACTORY_LLM_MODEL=<model-id>
+export FACTORY_LLM_BASE_URL=<base-url>
+export FACTORY_LLM_API_KEY=<your-key>
 uv run factory run specs/echo-chain
 ```
+
+To select OpenCode Go for legacy single-provider live mode, set
+`FACTORY_LLM_PROVIDER=opencode`, `FACTORY_LLM_MODEL=<model-id>` and
+`OPENCODE_API_KEY=<your-key>` (the Go base URL is the default; an optional
+`FACTORY_LLM_BASE_URL` overrides it).
+
+For stage-aware routing, define providers and per-stage default/ordered fallback
+chains in `config/factory.toml` (or with the `FACTORY_MODEL_ROUTE_*` overrides)
+and configure providers with environment-variable names, never literal keys.
+A routed call tries the next target only when a target is unavailable; schema
+errors are retried by the model-call path and never trigger fallback. The stage
+route chain is part of the model request identity, so route changes invalidate
+committed response reuse on fresh and resumed runs. Run configuration stores
+only provider kinds and route chains, never base URLs or keys. See
+[`docs/model-routing.md`](docs/model-routing.md) for the full configuration
+reference, fallback semantics, OpenCode Go header/session behavior and metrics
+labels.
+
+**Key ownership:** provide your own OpenCode Go/Console or OpenAI-compatible
+key through the environment. Never commit keys or put them in TOML. Do not use
+this factory as a shared gateway for third-party keys, resell or share
+credentials, or attempt to obtain OpenCode free-model access through an API key
+(OpenCode serves free chat models only inside its own client and restricts
+Go/Console keys to your own internal use under its Terms of Use).
 
 Live mode requires fresh approval via `--by`, never the demo replay fixture. The
 Kubernetes release target additionally needs environment configuration for the registry,

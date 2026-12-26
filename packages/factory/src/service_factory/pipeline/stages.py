@@ -114,12 +114,15 @@ def _new_run_id(runs_dir: Path, service_name: str) -> str:
 
 def _safe_run_config(config: FactoryConfig) -> dict[str, Any]:
     """Non-secret run configuration subset persisted in the RunStore."""
-    return {
+    snapshot: dict[str, Any] = {
         "model_mode": config.model_mode,
         "scenario": config.scenario,
         "limits": config.limits.model_dump(mode="json"),
         "factory_version": FACTORY_VERSION,
     }
+    if config.routing_configured:
+        snapshot["routing"] = config.routing_snapshot()
+    return snapshot
 
 
 def run_spec_gate_body(
@@ -354,7 +357,7 @@ def run_validate(
                 adapter=adapter,
                 adapter_name=adapter_name,
                 scenario=config.scenario,
-                model_alias=config.model_alias,
+                model_alias=config.model_alias_for_stage(_STAGE),
                 limits=limits,
                 metrics=metrics,
                 stage_config=spec_cfg,
@@ -634,7 +637,7 @@ def run_pipeline(
                 adapter=adapter,
                 adapter_name=adapter_name,
                 scenario=config.scenario,
-                model_alias=config.model_alias,
+                model_alias=config.model_alias_for_stage(_STAGE),
                 limits=limits,
                 metrics=metrics,
                 stage_config=spec_cfg,
@@ -699,7 +702,7 @@ def run_pipeline(
                     limits=limits,
                     metrics=metrics,
                     stage_config=planner_cfg,
-                    model_alias=config.model_alias,
+                    model_alias=config.model_alias_for_stage("planner"),
                     manifest=manifest,
                     redactor=redactor,
                 )

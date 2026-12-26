@@ -13,6 +13,7 @@ from factory_harness.model.protocol import (
     ModelUnavailableError,
     ScriptedFixtureMissing,
 )
+from factory_harness.model.routing import RoutingAdapter
 from factory_harness.model.scripted import ScriptedAdapter
 
 __all__ = [
@@ -26,6 +27,7 @@ __all__ = [
     "OpenAICompatibleAdapter",
     "OPENCODE_DEFAULT_BASE_URL",
     "OpenCodeAdapter",
+    "RoutingAdapter",
     "ScriptedAdapter",
     "ScriptedFixtureMissing",
     "StructuredCallResult",

@@ -16,6 +16,7 @@ from factory_harness.model import (
     ModelAdapter,
     OpenAICompatibleAdapter,
     OpenCodeAdapter,
+    RoutingAdapter,
     ScriptedAdapter,
 )
 from factory_harness.redaction import Redactor
@@ -143,6 +144,32 @@ class FactoryConfig(BaseModel):
     def routing_configured(self) -> bool:
         """Whether explicit provider/route routing is configured."""
         return bool(self.providers or self.routes)
+
+    def stage_route(self, stage: str) -> tuple[str, ...] | None:
+        """Returns the effective ordered route chain for a stage, else default."""
+        targets = self.routes.get(stage)
+        if targets is None:
+            targets = self.routes.get("default")
+        return tuple(targets) if targets is not None else None
+
+    def model_alias_for_stage(self, stage: str) -> str:
+        """Returns canonical model identity passed to stage model requests."""
+        if self.model_mode == "scripted" or not self.routing_configured:
+            return self.model_alias
+        targets = self.stage_route(stage)
+        if targets is None:
+            raise ValueError(
+                "live routing is missing routes for stage "
+                f"{stage!r} and no default route is configured"
+            )
+        return ">".join(targets)
+
+    def routing_snapshot(self) -> dict[str, Any]:
+        """Returns non-secret provider kinds and stage route chains for run config."""
+        return {
+            "providers": {name: provider.kind for name, provider in sorted(self.providers.items())},
+            "routes": {key: list(self.routes[key]) for key in sorted(self.routes)},
+        }
 
     def secret_values(self) -> tuple[str, ...]:
         """Returns configured secret/private values that must be redacted from outputs."""
@@ -625,10 +652,32 @@ def make_model_adapter(config: FactoryConfig) -> tuple[ModelAdapter, str]:
     if plan_path is not None:
         raise ValueError("fault_plan_invalid: fault injection requires scripted model mode")
     if config.providers or config.routes:
-        raise ValueError(
-            "routed live model execution requires the stage routing adapter; "
-            "routing configuration is validated at load time"
-        )
+        adapters: dict[str, ModelAdapter] = {}
+        referenced = {
+            target.split("/", 1)[0]
+            for targets in config.routes.values()
+            for target in targets
+            if "/" in target
+        }
+        for name in sorted(referenced):
+            provider = config.providers.get(name)
+            if provider is None:
+                raise ValueError(f"route references undefined provider {name!r}")
+            if provider.kind == "opencode":
+                adapters[name] = OpenCodeAdapter(
+                    base_url=provider.base_url or OPENCODE_DEFAULT_BASE_URL,
+                    model="",
+                    api_key=provider.api_key or "",
+                )
+            else:
+                if not provider.base_url:
+                    raise ValueError(f"provider {name!r} requires base_url")
+                adapters[name] = OpenAICompatibleAdapter(
+                    base_url=provider.base_url,
+                    model="",
+                    api_key=provider.api_key or "",
+                )
+        return RoutingAdapter(config.routes, adapters), "router"
     if not config.model_alias:
         raise ValueError(f"live model mode requires {ENV_LLM_MODEL}")
     if config.model_provider == "opencode":

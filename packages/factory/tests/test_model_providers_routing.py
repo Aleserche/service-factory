@@ -436,6 +436,63 @@ default = []
     assert "status: pass" in captured.out
 
 
+def test_model_alias_for_stage_covers_scripted_legacy_and_routed_modes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scripted_path = _write_config(
+        tmp_path / "scripted.toml",
+        '[model]\nmode = "scripted"\nscenario = "default"\n',
+    )
+    scripted = load_config(scripted_path)
+    assert scripted.model_alias_for_stage("spec_gate") == "scripted"
+    assert scripted.model_alias_for_stage("builder") == "scripted"
+    assert scripted.routing_snapshot() == {"providers": {}, "routes": {}}
+
+    legacy_path = _write_config(
+        tmp_path / "legacy.toml",
+        '[model]\nmode = "scripted"\nscenario = "default"\n',
+    )
+    monkeypatch.setenv("FACTORY_MODEL_MODE", "live")
+    monkeypatch.setenv("FACTORY_LLM_MODEL", "legacy-alias")
+    monkeypatch.setenv("FACTORY_LLM_BASE_URL", "http://localhost:9000/v1")
+    legacy = load_config(legacy_path)
+    assert legacy.model_alias_for_stage("spec_gate") == "legacy-alias"
+    assert legacy.model_alias_for_stage("builder") == "legacy-alias"
+    for key in (
+        "FACTORY_MODEL_MODE",
+        "FACTORY_LLM_MODEL",
+        "FACTORY_LLM_BASE_URL",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    monkeypatch.setenv("OPENCODE_API_KEY", "opencode-secret")
+    routed_path = _write_config(
+        tmp_path / "routed.toml",
+        _live_body(
+            f"{_go_provider()}\n\n{_local_provider()}",
+            "[model.routes]\n"
+            'default = ["go/default-model"]\n'
+            'spec_gate = ["go/spec-a", "local/spec-b"]\n'
+            'builder = ["local/build-a", "go/build-b", "local/build-c"]\n',
+        ),
+    )
+    routed = load_config(routed_path)
+    assert routed.model_alias_for_stage("spec_gate") == "go/spec-a>local/spec-b"
+    assert routed.model_alias_for_stage("builder") == ("local/build-a>go/build-b>local/build-c")
+    assert routed.model_alias_for_stage("planner") == "go/default-model"
+    snapshot = routed.routing_snapshot()
+    assert snapshot["providers"] == {"go": "opencode", "local": "openai_compatible"}
+    assert snapshot["routes"]["builder"] == [
+        "local/build-a",
+        "go/build-b",
+        "local/build-c",
+    ]
+    assert "base_url" not in str(snapshot)
+    assert "http://" not in str(snapshot)
+    assert "opencode-secret" not in str(snapshot)
+    assert "api_key_env" not in str(snapshot)
+
+
 def test_scripted_mode_still_rejects_structural_table_type_errors(
     tmp_path: Path,
 ) -> None:
@@ -633,17 +690,21 @@ def test_route_override_without_providers_rejected_naming_undefined_provider(
     assert "legacy-secret" not in str(exc.value)
 
 
-def test_make_model_adapter_routed_config_requires_stage_routing_adapter(
+def test_make_model_adapter_routed_config_builds_routing_adapter(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from factory_harness.model import RoutingAdapter
+
     config_path = _write_config(
         tmp_path / "factory.toml",
         _live_body(_go_provider(), _default_route(["go/model"])),
     )
     monkeypatch.setenv("OPENCODE_API_KEY", "opencode-secret")
     config = load_config(config_path)
-    with pytest.raises(ValueError, match="routing"):
-        make_model_adapter(config)
+    adapter, name = make_model_adapter(config)
+    assert isinstance(adapter, RoutingAdapter)
+    assert name == "router"
+    assert adapter.routes["default"] == ("go/model",)
 
 
 @contextmanager
