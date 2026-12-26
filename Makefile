@@ -1,4 +1,4 @@
-.PHONY: check test format lint lock
+.PHONY: check test format lint lock demo publish-pingpong eval record-demo-approval
 
 check:
 	uv run ruff format --check .
@@ -18,3 +18,15 @@ lint:
 
 lock:
 	uv lock
+
+demo:
+	uv run python scripts/demo.py
+
+publish-pingpong:
+	uv run python scripts/demo.py --publish
+
+eval:
+	uv run python scripts/eval.py
+
+record-demo-approval:
+	uv run python scripts/demo.py --record-approval

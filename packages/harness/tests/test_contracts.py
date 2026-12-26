@@ -78,7 +78,7 @@ def test_gitignore_ignores_runs_and_venv() -> None:
         for line in (REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.strip().startswith("#")
     }
-    assert "runs/" in entries
+    assert "/runs/" in entries
     assert ".venv/" in entries
     assert "__pycache__/" in entries
 
