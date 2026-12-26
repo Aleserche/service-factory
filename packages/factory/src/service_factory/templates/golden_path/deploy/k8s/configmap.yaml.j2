@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ service_name }}-config
+  labels:
+    app.kubernetes.io/name: {{ service_name }}
+    app.kubernetes.io/component: api
+data:
+  {{ service_env_prefix }}_API_HOST: "0.0.0.0"
+  {{ service_env_prefix }}_API_PORT: "8000"
+  {{ service_env_prefix }}_LOG_LEVEL: "INFO"

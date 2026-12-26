@@ -81,6 +81,11 @@ CONTEXT_KIND_LABEL_VALUES = (*CONTEXT_KINDS, "other")
 DECISIONS = ("yes", "no")
 DECISION_LABEL_VALUES = (*DECISIONS, "other")
 
+TOOLS = ("list_files", "read_file", "write_file", "finish_stage")
+TOOL_LABEL_VALUES = (*TOOLS, "other")
+TOOL_OUTCOMES = ("success", "error", "rejected", "duplicate")
+TOOL_OUTCOME_LABEL_VALUES = (*TOOL_OUTCOMES, "other")
+
 
 def _family(
     short_name: str,
@@ -111,6 +116,11 @@ CONTEXT_COMPACTIONS_TOTAL = "context_compactions_total"
 LIMIT_HITS_TOTAL = "limit_hits_total"
 HUMAN_GATE_PAUSE_DURATION_SECONDS = "human_gate_pause_duration_seconds"
 HUMAN_GATE_DECISIONS_TOTAL = "human_gate_decisions_total"
+TOOL_CALLS_TOTAL = "tool_calls_total"
+TOOL_CALL_DURATION_SECONDS = "tool_call_duration_seconds"
+DUPLICATE_SUPPRESSIONS_TOTAL = "duplicate_suppressions_total"
+PENDING_RECONCILIATIONS_TOTAL = "pending_reconciliations_total"
+REPAIR_ATTEMPTS_TOTAL = "repair_attempts_total"
 RUN_DURATION_SECONDS = "run_duration_seconds"
 RUNS_TOTAL = "runs_total"
 
@@ -189,6 +199,37 @@ METRIC_FAMILIES: dict[str, MetricFamilySpec] = {
             "Human gate approval or rejection decisions by bounded decision.",
         ),
         _family(
+            TOOL_CALLS_TOTAL,
+            "counter",
+            ("stage", "tool", "outcome"),
+            "Tool calls by stage, tool and bounded outcome.",
+        ),
+        _family(
+            TOOL_CALL_DURATION_SECONDS,
+            "histogram",
+            ("stage", "tool"),
+            "Tool call duration in seconds.",
+            unit="seconds",
+        ),
+        _family(
+            DUPLICATE_SUPPRESSIONS_TOTAL,
+            "counter",
+            ("stage", "tool"),
+            "Duplicate tool calls suppressed by stage and tool.",
+        ),
+        _family(
+            PENDING_RECONCILIATIONS_TOTAL,
+            "counter",
+            ("stage", "tool"),
+            "Pending tool-call reconciliations by stage and tool.",
+        ),
+        _family(
+            REPAIR_ATTEMPTS_TOTAL,
+            "counter",
+            ("stage",),
+            "Repair attempts per stage.",
+        ),
+        _family(
             RUN_DURATION_SECONDS,
             "histogram",
             ("mode",),
@@ -240,6 +281,13 @@ _STAGE_MODEL_FAMILIES: tuple[str, ...] = (
     f"{PREFIX}{RUNS_TOTAL}",
 )
 
+_STAGE_TOOL_FAMILIES: tuple[str, ...] = (
+    f"{PREFIX}{TOOL_CALLS_TOTAL}",
+    f"{PREFIX}{TOOL_CALL_DURATION_SECONDS}",
+    f"{PREFIX}{DUPLICATE_SUPPRESSIONS_TOTAL}",
+    f"{PREFIX}{PENDING_RECONCILIATIONS_TOTAL}",
+)
+
 STAGE_APPLICABLE_FAMILIES: dict[str, tuple[str, ...]] = {
     "spec_gate": _STAGE_MODEL_FAMILIES,
     "planner": _STAGE_MODEL_FAMILIES,
@@ -252,8 +300,12 @@ STAGE_APPLICABLE_FAMILIES: dict[str, tuple[str, ...]] = {
         f"{PREFIX}{RUN_DURATION_SECONDS}",
         f"{PREFIX}{RUNS_TOTAL}",
     ),
-    "builder": _STAGE_MODEL_FAMILIES,
-    "verifier_repair": _STAGE_MODEL_FAMILIES,
+    "builder": (*_STAGE_MODEL_FAMILIES, *_STAGE_TOOL_FAMILIES),
+    "verifier_repair": (
+        *_STAGE_MODEL_FAMILIES,
+        *_STAGE_TOOL_FAMILIES,
+        f"{PREFIX}{REPAIR_ATTEMPTS_TOTAL}",
+    ),
     "release_verify": (
         f"{PREFIX}{STAGE_RUNS_TOTAL}",
         f"{PREFIX}{STAGE_DURATION_SECONDS}",

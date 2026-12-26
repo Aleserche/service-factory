@@ -1,0 +1,25 @@
+{
+  "schema_version": "1",
+  "vectors": [
+    {
+      "name": "spec_digest",
+      "fixture": "specs/echo-chain",
+      "digest": "sha256:e9675c76610e9daabdeef68baf5b9b737cda7aa0a406a31727803891d1ccaade"
+    },
+    {
+      "name": "plan_digest",
+      "fixture": "fixtures/scripted/echo-chain/planner/1.json#structured.plan",
+      "digest": "sha256:227edae9fd64de89b7aa1878e24f3393971ccb349c312d0520ce1f0c061457cf"
+    },
+    {
+      "name": "dod_digest",
+      "fixture": "fixtures/scripted/echo-chain/planner/1.json#structured.dod_preview",
+      "digest": "sha256:0b7451bd94c8dedd9ac1d198f2c8e2f3c1edd1e6245ddd14db3e083de5de0054"
+    },
+    {
+      "name": "template_manifest_digest",
+      "fixture": "packages/factory/src/service_factory/golden_path/template_manifest.json",
+      "digest": "sha256:f7a4753637917fca4d3f688d334ce3907cc499660208536c8222d00b119f7806"
+    }
+  ]
+}

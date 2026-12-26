@@ -1,0 +1,33 @@
+# {{ service_name }} architecture
+
+{{ purpose }}
+
+## Layers
+
+The service is a single uv project with a hexagonal (ports and adapters) layout under `src/{{ package }}/`:
+
+- `domain/` — pure domain entities, value objects and invariants with no framework or I/O dependencies.
+- `application/` — generated contracts in `contracts.py` (command and result dataclasses, handler protocols and the event publisher port) plus use-case implementations under `use_cases/`.
+- `adapters/inbound/` — HTTP adapter: Pydantic request/response models and FastAPI routes generated from the OpenAPI contract.
+- `adapters/outbound/` — Kafka adapter: producer and consumer built on `confluent-kafka`.
+- `infrastructure/` — settings (`pydantic-settings`), structured JSON logging (`structlog`), Prometheus metrics (`prometheus-client`) and problem errors.
+- `bootstrap/` — FastAPI application factory, RFC 9457 `application/problem+json` handlers, `/health/live`, `/health/ready` and `/metrics`.
+- `entrypoints/` — process and CLI entrypoints: `python -m {{ package }}.entrypoints.api`{% if consumed_events %} and `python -m {{ package }}.entrypoints.consumer`{% endif %}.
+
+Dependencies point inward: adapters and infrastructure depend on application contracts and domain types, while the domain layer depends on no other service layer.
+
+## Contracts
+
+`src/{{ package }}/application/contracts.py` is generated deterministically from the spec and is protected from builder edits. It defines the commands, results, handler protocols and event publisher port that route and consumer wiring use. Use cases implement those fixed signatures; HTTP handlers and Kafka consumers only translate transport payloads into commands and results.
+
+## Events
+
+Kafka records use the JSON envelope `{event_id, event_type, schema_version, source, occurred_at, data}`. `event_id` is a UUID string, `occurred_at` is an RFC 3339 UTC timestamp, and `data` conforms to the declared event payload schema. Records are keyed by the contract's key field.
+
+## Observability
+
+- `GET /health/live` — liveness probe.
+- `GET /health/ready` — readiness probe with a Kafka connectivity check.
+- `GET /metrics` — Prometheus exposition including `http_requests_total`, `http_request_duration_seconds`, `events_produced_total` and `events_consumed_total`.
+
+Logs are JSON lines on stdout written with structlog. Settings, broker endpoints, SASL credentials and other secrets are never logged; configuration is loaded only from the environment or a local `.env` file.

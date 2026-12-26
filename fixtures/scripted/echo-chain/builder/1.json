@@ -1,0 +1,81 @@
+{
+  "content": null,
+  "structured": null,
+  "tool_calls": [
+    {
+      "id": "call_1",
+      "type": "function",
+      "function": {
+        "name": "write_file",
+        "arguments": "{\"path\": \"src/echo_chain/domain/__init__.py\", \"content\": \"\\\"\\\"\\\"Domain layer.\\\"\\\"\\\"\\n\"}"
+      }
+    },
+    {
+      "id": "call_2",
+      "type": "function",
+      "function": {
+        "name": "write_file",
+        "arguments": "{\"path\": \"src/echo_chain/domain/echo.py\", \"content\": \"\\\"\\\"\\\"Pure text-length rule.\\\"\\\"\\\"\\n\\nfrom __future__ import annotations\\n\\n\\ndef text_length(text: str) -> int:\\n    \\\"\\\"\\\"Return the number of characters in the text.\\\"\\\"\\\"\\n    return len(text)\\n\"}"
+      }
+    },
+    {
+      "id": "call_3",
+      "type": "function",
+      "function": {
+        "name": "write_file",
+        "arguments": "{\"path\": \"src/echo_chain/application/use_cases/__init__.py\", \"content\": \"\\\"\\\"\\\"Application use cases.\\\"\\\"\\\"\\n\"}"
+      }
+    },
+    {
+      "id": "call_4",
+      "type": "function",
+      "function": {
+        "name": "write_file",
+        "arguments": "{\"path\": \"src/echo_chain/application/use_cases/accept_echo/__init__.py\", \"content\": \"\\\"\\\"\\\"Accept-echo use case.\\\"\\\"\\\"\\n\"}"
+      }
+    },
+    {
+      "id": "call_5",
+      "type": "function",
+      "function": {
+        "name": "write_file",
+        "arguments": "{\"path\": \"src/echo_chain/application/use_cases/accept_echo/handler.py\", \"content\": \"\\\"\\\"\\\"Use case that accepts text and publishes a request event.\\\"\\\"\\\"\\n\\nfrom __future__ import annotations\\n\\nfrom datetime import UTC, datetime\\nfrom uuid import uuid4\\n\\nfrom echo_chain.application.contracts import (\\n    AcceptEchoCommand,\\n    AcceptEchoResult,\\n    EchoRequestedData,\\n    EventPublisher,\\n)\\n\\n\\ndef _utc_now() -> str:\\n    return datetime.now(UTC).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\\n\\n\\nclass AcceptEchoHandler:\\n    \\\"\\\"\\\"Accept text, publish one request event, then return accepted.\\\"\\\"\\\"\\n\\n    def __init__(self, publisher: EventPublisher) -> None:\\n        self._publisher = publisher\\n\\n    def handle(self, command: AcceptEchoCommand) -> AcceptEchoResult:\\n        echo_id = str(uuid4())\\n        self._publisher.publish_echo_requested(\\n            EchoRequestedData(\\n                echo_id=echo_id,\\n                text=command.text,\\n                requested_at=_utc_now(),\\n            ),\\n            key=echo_id,\\n        )\\n        return AcceptEchoResult(echo_id=echo_id, status=\\\"accepted\\\")\\n\"}"
+      }
+    },
+    {
+      "id": "call_6",
+      "type": "function",
+      "function": {
+        "name": "write_file",
+        "arguments": "{\"path\": \"src/echo_chain/application/use_cases/handle_echo_requested/__init__.py\", \"content\": \"\\\"\\\"\\\"Handle-request use case.\\\"\\\"\\\"\\n\"}"
+      }
+    },
+    {
+      "id": "call_7",
+      "type": "function",
+      "function": {
+        "name": "write_file",
+        "arguments": "{\"path\": \"src/echo_chain/application/use_cases/handle_echo_requested/handler.py\", \"content\": \"\\\"\\\"\\\"Consumer use case that publishes a completion event with text length.\\\"\\\"\\\"\\n\\nfrom __future__ import annotations\\n\\nfrom datetime import UTC, datetime\\n\\nfrom echo_chain.application.contracts import (\\n    EchoCompletedData,\\n    EchoRequestedData,\\n    EventPublisher,\\n)\\nfrom echo_chain.domain.echo import text_length\\n\\n\\ndef _utc_now() -> str:\\n    return datetime.now(UTC).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\\n\\n\\nclass HandleEchoRequestedHandler:\\n    \\\"\\\"\\\"Publish a completion event with the computed text length.\\\"\\\"\\\"\\n\\n    def __init__(self, publisher: EventPublisher) -> None:\\n        self._publisher = publisher\\n\\n    def handle(self, event: EchoRequestedData) -> None:\\n        self._publisher.publish_echo_completed(\\n            EchoCompletedData(\\n                echo_id=event.echo_id,\\n                text=event.text,\\n                length=text_length(event.text),\\n                completed_at=_utc_now(),\\n            ),\\n            key=event.echo_id,\\n        )\\n\"}"
+      }
+    },
+    {
+      "id": "call_8",
+      "type": "function",
+      "function": {
+        "name": "write_file",
+        "arguments": "{\"path\": \"tests/unit/test_echo.py\", \"content\": \"from __future__ import annotations\\n\\nfrom echo_chain.domain.echo import text_length\\n\\n\\ndef test_text_length_counts_characters() -> None:\\n    assert text_length(\\\"hello echo\\\") == 10\\n    assert text_length(\\\"\\\") == 0\\n\"}"
+      }
+    },
+    {
+      "id": "call_9",
+      "type": "function",
+      "function": {
+        "name": "write_file",
+        "arguments": "{\"path\": \"tests/unit/test_echo_handlers.py\", \"content\": \"from __future__ import annotations\\n\\nfrom echo_chain.application.contracts import (\\n    AcceptEchoCommand,\\n    EchoCompletedData,\\n    EchoRequestedData,\\n)\\nfrom echo_chain.application.use_cases.accept_echo.handler import AcceptEchoHandler\\nfrom echo_chain.application.use_cases.handle_echo_requested.handler import (\\n    HandleEchoRequestedHandler,\\n)\\n\\n\\nclass _FakePublisher:\\n    def __init__(self) -> None:\\n        self.requested: list[tuple[EchoRequestedData, str]] = []\\n        self.completed: list[tuple[EchoCompletedData, str]] = []\\n\\n    def publish_echo_requested(self, data: EchoRequestedData, *, key: str) -> None:\\n        self.requested.append((data, key))\\n\\n    def publish_echo_completed(self, data: EchoCompletedData, *, key: str) -> None:\\n        self.completed.append((data, key))\\n\\n\\ndef test_accept_echo_publishes_request_event() -> None:\\n    publisher = _FakePublisher()\\n    result = AcceptEchoHandler(publisher).handle(AcceptEchoCommand(text=\\\"hello echo\\\"))\\n    assert result.status == \\\"accepted\\\"\\n    assert result.echo_id\\n    assert len(publisher.requested) == 1\\n    data, key = publisher.requested[0]\\n    assert key == result.echo_id\\n    assert data.echo_id == result.echo_id\\n    assert data.text == \\\"hello echo\\\"\\n    assert data.requested_at.endswith(\\\"Z\\\")\\n\\n\\ndef test_consumer_publishes_completed_event_with_length() -> None:\\n    publisher = _FakePublisher()\\n    event = EchoRequestedData(\\n        echo_id=\\\"00000000-0000-4000-8000-000000000001\\\",\\n        text=\\\"hello echo\\\",\\n        requested_at=\\\"2026-01-01T00:00:00Z\\\",\\n    )\\n    HandleEchoRequestedHandler(publisher).handle(event)\\n    assert len(publisher.completed) == 1\\n    data, key = publisher.completed[0]\\n    assert key == event.echo_id\\n    assert data.echo_id == event.echo_id\\n    assert data.text == event.text\\n    assert data.length == 10\\n    assert data.completed_at.endswith(\\\"Z\\\")\\n\"}"
+      }
+    }
+  ],
+  "tokens_in": 400,
+  "tokens_out": 200,
+  "finish_reason": "tool_calls"
+}

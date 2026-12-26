@@ -1,0 +1,16 @@
+"""Problem-detail error type for RFC 9457 responses."""
+
+from dataclasses import dataclass
+
+
+@dataclass(slots=True)
+class ProblemError(Exception):
+    """An application error rendered as an `application/problem+json` response."""
+
+    status_code: int
+    code: str
+    title: str
+    detail: str
+
+    def __str__(self) -> str:
+        return f"{self.code}: {self.detail}"

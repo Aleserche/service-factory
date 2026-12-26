@@ -1,0 +1,50 @@
+SHELL := bash
+UV ?= uv
+.DEFAULT_GOAL := help
+
+.PHONY: help setup format-check lint typecheck unit integration check run-api{% if consumed_events %} run-consumer{% endif %} clean
+
+help:
+	@echo "Targets:"
+	@echo "  setup         Install runtime and development dependencies"
+	@echo "  format-check  Verify formatting with ruff"
+	@echo "  lint          Lint with ruff"
+	@echo "  typecheck     Type-check with ty"
+	@echo "  unit          Run unit tests"
+	@echo "  integration   Run integration tests (Docker or KAFKA_BOOTSTRAP_SERVERS)"
+	@echo "  check         Run format-check, lint, typecheck, unit and integration"
+	@echo "  run-api       Run the HTTP API with uvicorn"
+{% if consumed_events %}	@echo "  run-consumer  Run the Kafka consumer process"
+{% endif %}	@echo "  clean         Remove caches and build artifacts"
+
+setup:
+	$(UV) sync --all-groups
+
+format-check:
+	$(UV) run ruff format --check .
+
+lint:
+	$(UV) run ruff check .
+
+typecheck:
+	$(UV) run ty check src tests
+
+unit:
+	$(UV) run pytest tests/unit
+
+integration:
+	$(UV) run pytest tests/integration
+
+check: format-check lint typecheck unit integration
+
+run-api:
+	$(UV) run python -m {{ package }}.entrypoints.api
+
+{% if consumed_events %}
+run-consumer:
+	$(UV) run python -m {{ package }}.entrypoints.consumer
+
+{% endif %}
+clean:
+	rm -rf .pytest_cache .ruff_cache .mypy_cache dist build *.egg-info
+	find src tests -type d -name __pycache__ -prune -exec rm -rf {} +

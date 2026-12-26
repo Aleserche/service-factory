@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from factory_harness.digests import canonical_json, sha256_bytes
 from factory_harness.limits import LimitExceeded, LimitTracker, RunLimits, StageLimits
+from factory_harness.metrics import catalog
 from factory_harness.metrics.registry import HarnessMetrics
 from factory_harness.redaction import Redactor
 from factory_harness.runner import BaselineRunner
@@ -309,3 +310,43 @@ def test_latest_model_call_index_tracks_max_per_stage(env: RunnerEnv) -> None:
     assert env.runner.latest_model_call_index("spec_gate") == 2
     assert env.runner.latest_model_call_index("planner") == 1
     assert env.runner.latest_model_call_index("human_gate") == 0
+
+
+def test_start_stage_builder_and_verifier_emit_zero_tool_samples(env: RunnerEnv) -> None:
+    env.runner.start_stage(_stage_config("builder"))
+    builder_summary = env.metrics.snapshot_summary()
+    tool_call_samples = builder_summary["factory_harness_tool_calls_total"]["samples"]
+    assert {
+        (
+            sample["labels"]["stage"],
+            sample["labels"]["tool"],
+            sample["labels"]["outcome"],
+            sample["value"],
+        )
+        for sample in tool_call_samples
+    } == {
+        ("builder", tool, outcome, 0.0)
+        for tool in catalog.TOOL_LABEL_VALUES
+        for outcome in catalog.TOOL_OUTCOME_LABEL_VALUES
+    }
+    assert builder_summary["factory_harness_repair_attempts_total"]["samples"] == []
+    assert builder_summary["factory_harness_model_calls_total"]["samples"] == []
+    duration_counts = [
+        sample
+        for sample in builder_summary["factory_harness_tool_call_duration_seconds"]["samples"]
+        if sample["name"].endswith("_count")
+    ]
+    assert {
+        (sample["labels"]["stage"], sample["labels"]["tool"], sample["value"])
+        for sample in duration_counts
+    } == {("builder", tool, 0.0) for tool in catalog.TOOL_LABEL_VALUES}
+
+    env.runner.start_stage(_stage_config("verifier_repair"))
+    verifier_summary = env.metrics.snapshot_summary()
+    repair_samples = verifier_summary["factory_harness_repair_attempts_total"]["samples"]
+    assert any(
+        sample["labels"] == {"stage": "verifier_repair"} and sample["value"] == 0.0
+        for sample in repair_samples
+    )
+    assert verifier_summary["factory_harness_model_calls_total"]["samples"] == []
+    assert env.store.list_trace_events(RUN_ID)[-1]["stage"] == "verifier_repair"

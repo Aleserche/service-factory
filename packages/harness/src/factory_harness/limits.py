@@ -35,6 +35,20 @@ def _default_stages() -> dict[str, StageLimits]:
         "spec_gate": StageLimits(max_calls=3, max_tokens=20_000, max_wall_clock_s=120),
         "planner": StageLimits(max_calls=4, max_tokens=30_000, max_wall_clock_s=180),
         "human_gate": StageLimits(wait_exempt=True),
+        "builder": StageLimits(
+            max_calls=20,
+            max_tool_calls=80,
+            max_tokens=80_000,
+            max_wall_clock_s=600,
+        ),
+        "verifier_repair": StageLimits(
+            max_calls=15,
+            max_tool_calls=40,
+            max_tokens=40_000,
+            max_wall_clock_s=600,
+        ),
+        "release_verify": StageLimits(max_wall_clock_s=600),
+        "dod_report": StageLimits(max_wall_clock_s=30),
     }
 
 

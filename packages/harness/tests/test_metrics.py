@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 from factory_harness import FACTORY_VERSION
 from factory_harness.metrics import catalog
 from factory_harness.metrics.export import (
@@ -182,13 +183,15 @@ def test_metrics_prom_labels_are_bounded() -> None:
         "status",
         "mode",
         "decision",
+        "tool",
         "le",
     }
     allowed_values: dict[str, set[str]] = {
         "stage": set(catalog.STAGE_LABEL_VALUES),
         "outcome": set(catalog.FLOW_OUTCOME_LABEL_VALUES)
         | set(catalog.RUN_OUTCOME_LABEL_VALUES)
-        | set(catalog.MODEL_CALL_OUTCOME_LABEL_VALUES),
+        | set(catalog.MODEL_CALL_OUTCOME_LABEL_VALUES)
+        | set(catalog.TOOL_OUTCOME_LABEL_VALUES),
         "adapter": set(catalog.ADAPTER_LABEL_VALUES),
         "direction": set(catalog.TOKEN_DIRECTION_LABEL_VALUES),
         "kind": set(catalog.CONTEXT_KIND_LABEL_VALUES),
@@ -196,6 +199,7 @@ def test_metrics_prom_labels_are_bounded() -> None:
         "status": set(catalog.MODEL_ERROR_STATUS_LABEL_VALUES),
         "mode": set(catalog.MODE_LABEL_VALUES),
         "decision": set(catalog.DECISION_LABEL_VALUES),
+        "tool": set(catalog.TOOL_LABEL_VALUES),
     }
     for family in families.values():
         for sample in family["samples"]:
@@ -297,7 +301,7 @@ def test_build_metrics_document_validates_against_schema_shape() -> None:
     assert schema["additionalProperties"] is False
     assert document["mode"] in schema["properties"]["mode"]["enum"]
     assert document["status"] in schema["properties"]["status"]["enum"]
-    for family in document["harness_metrics"].values():
+    for family_name, family in document["harness_metrics"].items():
         assert set(family) == {"type", "samples"}
         assert (
             family["type"]
@@ -305,7 +309,8 @@ def test_build_metrics_document_validates_against_schema_shape() -> None:
                 "type"
             ]["enum"]
         )
-        assert family["samples"]
+        if family_name in catalog.REQUIRED_BASELINE_FAMILIES:
+            assert family["samples"]
         for sample in family["samples"]:
             assert set(sample) == {"name", "labels", "value"}
             assert isinstance(sample["name"], str)
@@ -703,3 +708,414 @@ def test_merge_metrics_files_creates_document_with_fallbacks(tmp_path: Path) -> 
         )
         == 1.0
     )
+
+
+def test_e02_metric_catalog_families_and_stage_applicability() -> None:
+    assert catalog.TOOLS == ("list_files", "read_file", "write_file", "finish_stage")
+    assert catalog.TOOL_LABEL_VALUES == (*catalog.TOOLS, "other")
+    assert catalog.TOOL_OUTCOMES == ("success", "error", "rejected", "duplicate")
+    assert catalog.TOOL_OUTCOME_LABEL_VALUES == (*catalog.TOOL_OUTCOMES, "other")
+
+    tool_families = (
+        "tool_calls_total",
+        "tool_call_duration_seconds",
+        "duplicate_suppressions_total",
+        "pending_reconciliations_total",
+    )
+    all_new = (*tool_families, "repair_attempts_total")
+    for short_name in all_new:
+        family_name = f"{catalog.PREFIX}{short_name}"
+        assert family_name in catalog.METRIC_FAMILIES
+        assert family_name not in catalog.REQUIRED_BASELINE_FAMILIES
+
+    assert catalog.METRIC_FAMILIES[f"{catalog.PREFIX}tool_calls_total"].kind == "counter"
+    assert catalog.METRIC_FAMILIES[f"{catalog.PREFIX}tool_calls_total"].labels == (
+        "stage",
+        "tool",
+        "outcome",
+    )
+    assert (
+        catalog.METRIC_FAMILIES[f"{catalog.PREFIX}tool_call_duration_seconds"].kind == "histogram"
+    )
+    assert catalog.METRIC_FAMILIES[f"{catalog.PREFIX}tool_call_duration_seconds"].labels == (
+        "stage",
+        "tool",
+    )
+    assert catalog.METRIC_FAMILIES[f"{catalog.PREFIX}tool_call_duration_seconds"].unit == "seconds"
+    assert catalog.METRIC_FAMILIES[f"{catalog.PREFIX}duplicate_suppressions_total"].labels == (
+        "stage",
+        "tool",
+    )
+    assert catalog.METRIC_FAMILIES[f"{catalog.PREFIX}pending_reconciliations_total"].labels == (
+        "stage",
+        "tool",
+    )
+    assert catalog.METRIC_FAMILIES[f"{catalog.PREFIX}repair_attempts_total"].labels == ("stage",)
+
+    for stage in ("builder", "verifier_repair"):
+        applicable = catalog.applicable_families(stage)
+        for short_name in tool_families:
+            assert f"{catalog.PREFIX}{short_name}" in applicable
+    assert f"{catalog.PREFIX}repair_attempts_total" not in catalog.applicable_families("builder")
+    assert f"{catalog.PREFIX}repair_attempts_total" in catalog.applicable_families(
+        "verifier_repair"
+    )
+    for stage in ("spec_gate", "planner", "human_gate", "release_verify", "dod_report"):
+        applicable = catalog.applicable_families(stage)
+        for short_name in all_new:
+            assert f"{catalog.PREFIX}{short_name}" not in applicable
+
+
+def test_builder_and_verifier_ensure_stage_creates_zero_tool_samples() -> None:
+    builder = HarnessMetrics()
+    builder.ensure_stage("builder")
+    summary = builder.snapshot_summary()
+
+    tool_calls = summary[f"{catalog.PREFIX}tool_calls_total"]["samples"]
+    assert {
+        (
+            sample["labels"]["stage"],
+            sample["labels"]["tool"],
+            sample["labels"]["outcome"],
+            sample["value"],
+        )
+        for sample in tool_calls
+    } == {
+        ("builder", tool, outcome, 0.0)
+        for tool in catalog.TOOL_LABEL_VALUES
+        for outcome in catalog.TOOL_OUTCOME_LABEL_VALUES
+    }
+
+    duration_samples = summary[f"{catalog.PREFIX}tool_call_duration_seconds"]["samples"]
+    duration_counts = [sample for sample in duration_samples if sample["name"].endswith("_count")]
+    assert {
+        (sample["labels"]["stage"], sample["labels"]["tool"], sample["value"])
+        for sample in duration_counts
+    } == {("builder", tool, 0.0) for tool in catalog.TOOL_LABEL_VALUES}
+    assert all(sample["value"] == 0.0 for sample in duration_samples)
+
+    for short_name in ("duplicate_suppressions_total", "pending_reconciliations_total"):
+        samples = summary[f"{catalog.PREFIX}{short_name}"]["samples"]
+        assert {
+            (sample["labels"]["stage"], sample["labels"]["tool"], sample["value"])
+            for sample in samples
+        } == {("builder", tool, 0.0) for tool in catalog.TOOL_LABEL_VALUES}
+
+    assert summary[f"{catalog.PREFIX}repair_attempts_total"]["samples"] == []
+    assert summary[f"{catalog.PREFIX}model_calls_total"]["samples"] == []
+    assert summary[f"{catalog.PREFIX}model_call_duration_seconds"]["samples"] == []
+
+    verifier = HarnessMetrics()
+    verifier.ensure_stage("verifier_repair")
+    verifier_summary = verifier.snapshot_summary()
+    repair_samples = verifier_summary[f"{catalog.PREFIX}repair_attempts_total"]["samples"]
+    assert len(repair_samples) == 1
+    assert repair_samples[0]["labels"] == {"stage": "verifier_repair"}
+    assert repair_samples[0]["value"] == 0.0
+    assert verifier_summary[f"{catalog.PREFIX}model_calls_total"]["samples"] == []
+
+
+def test_ensure_model_families_creates_zero_samples_without_counts() -> None:
+    metrics = HarnessMetrics()
+    metrics.ensure_model_families("builder", "scripted")
+    summary = metrics.snapshot_summary()
+
+    model_calls = summary[f"{catalog.PREFIX}model_calls_total"]["samples"]
+    assert {
+        (
+            sample["labels"]["stage"],
+            sample["labels"]["adapter"],
+            sample["labels"]["outcome"],
+            sample["value"],
+        )
+        for sample in model_calls
+    } == {
+        ("builder", "scripted", outcome, 0.0) for outcome in catalog.MODEL_CALL_OUTCOME_LABEL_VALUES
+    }
+
+    duration_samples = summary[f"{catalog.PREFIX}model_call_duration_seconds"]["samples"]
+    assert duration_samples
+    assert all(sample["value"] == 0.0 for sample in duration_samples)
+    assert {sample["labels"]["stage"] for sample in duration_samples} == {"builder"}
+    assert {sample["labels"]["adapter"] for sample in duration_samples} == {"scripted"}
+
+    tokens = summary[f"{catalog.PREFIX}model_tokens_total"]["samples"]
+    assert {
+        (sample["labels"]["stage"], sample["labels"]["direction"], sample["value"])
+        for sample in tokens
+    } == {("builder", "input", 0.0), ("builder", "output", 0.0)}
+
+    retries = summary[f"{catalog.PREFIX}model_schema_retries_total"]["samples"]
+    assert {(sample["labels"]["stage"], sample["value"]) for sample in retries} == {
+        ("builder", 0.0)
+    }
+
+    errors = summary[f"{catalog.PREFIX}model_errors_total"]["samples"]
+    assert {
+        (sample["labels"]["stage"], sample["labels"]["status"], sample["value"])
+        for sample in errors
+    } == {("builder", code, 0.0) for code in catalog.MODEL_ERROR_STATUS_LABEL_VALUES}
+
+    context_tokens = summary[f"{catalog.PREFIX}context_tokens"]["samples"]
+    assert {
+        (sample["labels"]["stage"], sample["labels"]["kind"], sample["value"])
+        for sample in context_tokens
+    } == {("builder", kind, 0.0) for kind in catalog.CONTEXT_KINDS}
+
+    compactions = summary[f"{catalog.PREFIX}context_compactions_total"]["samples"]
+    assert {(sample["labels"]["stage"], sample["value"]) for sample in compactions} == {
+        ("builder", 0.0)
+    }
+
+    normalized = HarnessMetrics()
+    normalized.ensure_model_families("unknown_stage", "unknown_adapter")
+    normalized_summary = normalized.snapshot_summary()
+    assert {
+        sample["labels"]["stage"]
+        for sample in normalized_summary[f"{catalog.PREFIX}model_schema_retries_total"]["samples"]
+    } == {"other"}
+    assert {
+        sample["labels"]["adapter"]
+        for sample in normalized_summary[f"{catalog.PREFIX}model_calls_total"]["samples"]
+    } == {"other"}
+
+
+def test_e02_tool_and_repair_recorders_and_label_bounds() -> None:
+    metrics = HarnessMetrics()
+    metrics.ensure_stage("builder")
+    metrics.ensure_stage("verifier_repair")
+    metrics.record_tool_call("builder", "write_file", "success", 0.25)
+    metrics.record_tool_call("builder", "write_file", "duplicate", 0.0)
+    metrics.record_tool_call("builder", "shell", "exploded", 0.5)
+    metrics.record_duplicate_suppression("builder", "write_file")
+    metrics.record_duplicate_suppression("builder", "shell")
+    metrics.record_pending_reconciliation("verifier_repair", "read_file")
+    metrics.record_pending_reconciliation("verifier_repair", "unknown_tool")
+    metrics.record_repair_attempt("verifier_repair")
+    metrics.record_repair_attempt("verifier_repair")
+    metrics.record_repair_attempt("unknown_stage")
+
+    summary = metrics.snapshot_summary()
+
+    def samples(short_name: str) -> list[dict[str, Any]]:
+        return summary[f"{catalog.PREFIX}{short_name}"]["samples"]
+
+    tool_calls = {
+        (
+            sample["labels"]["stage"],
+            sample["labels"]["tool"],
+            sample["labels"]["outcome"],
+        ): sample["value"]
+        for sample in samples("tool_calls_total")
+    }
+    assert tool_calls[("builder", "write_file", "success")] == 1.0
+    assert tool_calls[("builder", "write_file", "duplicate")] == 1.0
+    assert tool_calls[("builder", "other", "other")] == 1.0
+    assert all(
+        sample["labels"]["tool"] in catalog.TOOL_LABEL_VALUES
+        and sample["labels"]["outcome"] in catalog.TOOL_OUTCOME_LABEL_VALUES
+        for sample in samples("tool_calls_total")
+    )
+
+    duration = {
+        (sample["labels"]["stage"], sample["labels"]["tool"]): sample["value"]
+        for sample in samples("tool_call_duration_seconds")
+        if sample["name"].endswith("_sum")
+    }
+    assert duration[("builder", "write_file")] == pytest.approx(0.25)
+    assert duration[("builder", "other")] == pytest.approx(0.5)
+
+    duplicates = {
+        (sample["labels"]["stage"], sample["labels"]["tool"]): sample["value"]
+        for sample in samples("duplicate_suppressions_total")
+    }
+    assert duplicates[("builder", "write_file")] == 1.0
+    assert duplicates[("builder", "other")] == 1.0
+
+    pending = {
+        (sample["labels"]["stage"], sample["labels"]["tool"]): sample["value"]
+        for sample in samples("pending_reconciliations_total")
+    }
+    assert pending[("verifier_repair", "read_file")] == 1.0
+    assert pending[("verifier_repair", "other")] == 1.0
+
+    repairs = {
+        sample["labels"]["stage"]: sample["value"] for sample in samples("repair_attempts_total")
+    }
+    assert repairs["verifier_repair"] == 2.0
+    assert repairs["other"] == 1.0
+
+    parsed = _parsed_families(metrics.render_prometheus())
+    assert (
+        _sample_value(
+            parsed,
+            "factory_harness_tool_calls_total",
+            stage="builder",
+            tool="write_file",
+            outcome="success",
+        )
+        == 1.0
+    )
+    assert (
+        _sample_value(
+            parsed,
+            "factory_harness_duplicate_suppressions_total",
+            stage="builder",
+            tool="other",
+        )
+        == 1.0
+    )
+    assert (
+        _sample_value(
+            parsed,
+            "factory_harness_pending_reconciliations_total",
+            stage="verifier_repair",
+            tool="read_file",
+        )
+        == 1.0
+    )
+    assert (
+        _sample_value(
+            parsed,
+            "factory_harness_repair_attempts_total",
+            stage="verifier_repair",
+        )
+        == 2.0
+    )
+    for family in parsed.values():
+        for sample in family["samples"]:
+            if "tool" in sample["labels"]:
+                assert sample["labels"]["tool"] in catalog.TOOL_LABEL_VALUES
+            if "outcome" in sample["labels"]:
+                assert sample["labels"]["outcome"] in set(catalog.FLOW_OUTCOME_LABEL_VALUES) | set(
+                    catalog.RUN_OUTCOME_LABEL_VALUES
+                ) | set(catalog.MODEL_CALL_OUTCOME_LABEL_VALUES) | set(
+                    catalog.TOOL_OUTCOME_LABEL_VALUES
+                )
+
+
+def test_merge_metrics_files_accumulates_tool_and_repair_families(tmp_path: Path) -> None:
+    run_dir = tmp_path / "runs" / RUN_ID
+    first = HarnessMetrics()
+    first.ensure_stage("builder")
+    first.record_tool_call("builder", "read_file", "success", 0.5)
+    first.record_duplicate_suppression("builder", "read_file")
+    first.record_repair_attempt("verifier_repair")
+    write_metrics_files(
+        run_dir,
+        run_id=RUN_ID,
+        mode="scripted",
+        factory_version=FACTORY_VERSION,
+        status="running",
+        metrics=first,
+        wall_clock_s=1.0,
+    )
+
+    second = HarnessMetrics()
+    second.ensure_stage("verifier_repair")
+    second.record_tool_call("builder", "read_file", "success", 0.75)
+    second.record_tool_call("verifier_repair", "read_file", "rejected", 0.1)
+    second.record_duplicate_suppression("builder", "read_file")
+    second.record_pending_reconciliation("builder", "read_file")
+    second.record_repair_attempt("verifier_repair")
+    merge_metrics_files(
+        run_dir,
+        new_metrics=second,
+        status="running",
+        wall_clock_s=2.0,
+    )
+
+    document = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    families = document["harness_metrics"]
+
+    def sample_value(family: str, sample_name: str, **labels: str) -> float:
+        for item in families[family]["samples"]:
+            if item["name"] == sample_name and item["labels"] == labels:
+                return float(item["value"])
+        raise AssertionError(f"sample not found: {family} {sample_name} {labels}")
+
+    tool_family = f"{catalog.PREFIX}tool_calls_total"
+    duration_family = f"{catalog.PREFIX}tool_call_duration_seconds"
+    assert (
+        sample_value(
+            tool_family,
+            tool_family,
+            stage="builder",
+            tool="read_file",
+            outcome="success",
+        )
+        == 2.0
+    )
+    assert (
+        sample_value(
+            tool_family,
+            tool_family,
+            stage="builder",
+            tool="list_files",
+            outcome="success",
+        )
+        == 0.0
+    )
+    assert (
+        sample_value(
+            tool_family,
+            tool_family,
+            stage="verifier_repair",
+            tool="read_file",
+            outcome="rejected",
+        )
+        == 1.0
+    )
+    assert (
+        sample_value(
+            duration_family,
+            f"{duration_family}_count",
+            stage="builder",
+            tool="read_file",
+        )
+        == 2.0
+    )
+    assert sample_value(
+        duration_family,
+        f"{duration_family}_sum",
+        stage="builder",
+        tool="read_file",
+    ) == pytest.approx(1.25)
+    assert (
+        sample_value(
+            duration_family,
+            f"{duration_family}_count",
+            stage="verifier_repair",
+            tool="read_file",
+        )
+        == 1.0
+    )
+    assert (
+        sample_value(
+            f"{catalog.PREFIX}duplicate_suppressions_total",
+            f"{catalog.PREFIX}duplicate_suppressions_total",
+            stage="builder",
+            tool="read_file",
+        )
+        == 2.0
+    )
+    assert (
+        sample_value(
+            f"{catalog.PREFIX}pending_reconciliations_total",
+            f"{catalog.PREFIX}pending_reconciliations_total",
+            stage="builder",
+            tool="read_file",
+        )
+        == 1.0
+    )
+    assert (
+        sample_value(
+            f"{catalog.PREFIX}repair_attempts_total",
+            f"{catalog.PREFIX}repair_attempts_total",
+            stage="verifier_repair",
+        )
+        == 2.0
+    )
+    prom_text = (run_dir / "metrics.prom").read_text(encoding="utf-8")
+    assert f"# TYPE {tool_family} counter" in prom_text
+    assert f"# TYPE {duration_family} histogram" in prom_text

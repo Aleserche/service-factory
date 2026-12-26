@@ -38,9 +38,23 @@ def transition_after_approval(*, approved: bool) -> Transition:
     return Transition(next_stage=None, status="rejected_by_human")
 
 
+def transition_after_builder() -> Transition:
+    """Returns the transition after a successful builder stage."""
+    return Transition(next_stage="verifier_repair", status="running")
+
+
+def transition_after_verifier(*, passed: bool) -> Transition:
+    """Returns the transition after deterministic verifier gates and repairs."""
+    if passed:
+        return Transition(next_stage="release_verify", status="running")
+    return Transition(next_stage=None, status="failed")
+
+
 __all__ = [
     "Transition",
     "transition_after_approval",
+    "transition_after_builder",
     "transition_after_planner",
     "transition_after_spec_gate",
+    "transition_after_verifier",
 ]

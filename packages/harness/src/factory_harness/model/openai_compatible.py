@@ -36,11 +36,19 @@ class OpenAICompatibleAdapter:
         return headers
 
     def _payload(self, request: ModelRequest) -> dict[str, Any]:
+        messages: list[dict[str, Any]] = []
+        for message in request.messages:
+            item: dict[str, Any] = {"role": message.role, "content": message.content}
+            if message.tool_call_id is not None:
+                item["tool_call_id"] = message.tool_call_id
+            if message.name is not None:
+                item["name"] = message.name
+            if message.tool_calls is not None:
+                item["tool_calls"] = message.tool_calls
+            messages.append(item)
         payload: dict[str, Any] = {
             "model": request.model or self.model,
-            "messages": [
-                {"role": message.role, "content": message.content} for message in request.messages
-            ],
+            "messages": messages,
         }
         if request.max_output_tokens is not None:
             payload["max_tokens"] = request.max_output_tokens

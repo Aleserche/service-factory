@@ -1,0 +1,1327 @@
+from __future__ import annotations
+
+import json
+import threading
+from collections.abc import Generator
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+import pytest
+from build_helpers import (
+    ECHO_CHAIN_DIR,
+    FACTORY_CONFIG_PATH,
+    PINGPONG_DIR,
+    REPO_ROOT,
+    approve,
+    artifact_paths,
+    artifact_payload,
+    bounded_prom_check,
+    clean_factory_env,
+    configure_scripted,
+    connect,
+    execute_sql,
+    metric_value,
+    resume,
+    rows,
+    run_row,
+    start_paused_run,
+    state_snapshot,
+)
+from factory_harness.digests import canonical_json, sha256_bytes
+from factory_harness.limits import LimitTracker, RunLimits
+from factory_harness.metrics.registry import HarnessMetrics
+from factory_harness.model import ModelRequest, ModelResponse, ScriptedAdapter
+from factory_harness.redaction import Redactor
+from factory_harness.state.store import RunStore
+from factory_harness.tools import (
+    ProtectedFileViolation,
+    check_protected_files,
+    load_workspace_policy,
+)
+from factory_harness.trace import TRACE_FIELDS
+from service_factory.cli import main
+from service_factory.gates.evidence import GateEvidence
+from service_factory.gates.runner import _environment as gate_environment
+from service_factory.golden_path.manifest import load_template_manifest
+from service_factory.pipeline import resume as resume_module
+from service_factory.pipeline.build import (
+    builder_messages,
+    repair_messages,
+    run_repair_turn,
+)
+from service_factory.pipeline.configs import load_stage_configs
+from service_factory.planner.models import Plan
+from service_factory.render import render_workspace
+from service_factory.spec.deterministic import run_deterministic_validation
+from service_factory.spec.models import NormalizedSpec
+
+FIXTURES = {
+    "pingpong": (
+        PINGPONG_DIR,
+        "default",
+        "pingpong",
+        "pingpong",
+        ("pingpong", "/ping", "pingpong.pongs.v1", "publish_pong", "specs/pingpong"),
+    ),
+    "echo-chain": (
+        ECHO_CHAIN_DIR,
+        "echo-chain",
+        "echo_chain",
+        "echo-chain",
+        ("echo-chain", "/echo", "echo-chain.requests.v1", "echo-chain.results.v1", "accept_echo"),
+    ),
+}
+
+
+@pytest.fixture(autouse=True)
+def _environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    clean_factory_env(monkeypatch)
+
+
+def _write_config(tmp_path: Path, **overrides: Any) -> Path:
+    lines = FACTORY_CONFIG_PATH.read_text(encoding="utf-8").splitlines()
+    output: list[str] = []
+    current_stage: str | None = None
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("[limits.stages.") and stripped.endswith("]"):
+            current_stage = stripped[len("[limits.stages.") : -1]
+            output.append(line)
+            continue
+        if stripped.startswith("[") and stripped.endswith("]"):
+            current_stage = None
+            output.append(line)
+            continue
+        if "=" in stripped and not stripped.startswith("#"):
+            key = stripped.split("=", 1)[0].strip()
+            qualified = f"{current_stage}.{key}" if current_stage else key
+            if qualified in overrides:
+                line = f"{key} = {overrides[qualified]}"
+        output.append(line)
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    path = tmp_path / "factory.toml"
+    path.write_text("\n".join(output) + "\n", encoding="utf-8")
+    return path
+
+
+def _tamper_approval_version(run_dir: Path, run_id: str) -> None:
+    artifact_path = run_dir / "artifacts" / "human_gate" / "approval_record.json"
+    document = json.loads(artifact_path.read_text(encoding="utf-8"))
+    document["payload"]["factory_version"] = "0.0.1"
+    data = canonical_json(document).encode("utf-8")
+    artifact_path.write_bytes(data)
+    execute_sql(
+        run_dir,
+        "UPDATE approvals SET factory_version = ? WHERE run_id = ?",
+        ("0.0.1", run_id),
+    )
+    execute_sql(
+        run_dir,
+        "UPDATE artifacts SET sha256 = ? WHERE run_id = ? AND stage = ? AND artifact_type = ?",
+        (sha256_bytes(data), run_id, "human_gate", "approval_record"),
+    )
+
+
+def _approved_run(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    scenario: str = "default",
+    spec_folder: Path = PINGPONG_DIR,
+    config_path: Path | None = None,
+) -> tuple[Path, str]:
+    run_dir, run_id = start_paused_run(
+        monkeypatch,
+        tmp_path,
+        capsys,
+        spec_folder,
+        scenario=scenario,
+        config_path=config_path,
+    )
+    approve(run_id, capsys)
+    return run_dir, run_id
+
+
+def _assert_gate_artifact_hashes(run_dir: Path) -> set[str]:
+    conn = connect(run_dir)
+    try:
+        gate_rows = rows(conn, "SELECT gate_id, artifacts_json FROM gate_evidence ORDER BY id")
+    finally:
+        conn.close()
+    seen: set[str] = set()
+    for item in gate_rows:
+        for artifact in json.loads(item["artifacts_json"]):
+            path = run_dir / artifact["path"]
+            assert path.is_file(), (item["gate_id"], artifact["path"])
+            assert sha256_bytes(path.read_bytes()) == artifact["sha256"], (
+                item["gate_id"],
+                artifact["path"],
+            )
+            seen.add(artifact["path"])
+    return seen
+
+
+def _bounded_metrics_document(
+    metrics_doc: dict[str, Any], run_id: str, forbidden: tuple[str, ...]
+) -> None:
+    allowed_label_keys = {
+        "stage",
+        "outcome",
+        "adapter",
+        "direction",
+        "kind",
+        "limit",
+        "status",
+        "mode",
+        "decision",
+        "tool",
+        "le",
+    }
+    for family_name, family in metrics_doc["harness_metrics"].items():
+        for sample in family["samples"]:
+            labels = sample["labels"]
+            assert set(labels) <= allowed_label_keys, (family_name, labels)
+            for value in labels.values():
+                assert run_id not in value
+                for term in forbidden:
+                    assert term not in value.lower(), (family_name, labels, term)
+
+
+@pytest.mark.parametrize(
+    "tamper",
+    [
+        "missing_approval_artifact",
+        "tampered_approval_artifact",
+        "digest_mismatch",
+        "incompatible_factory_version",
+        "tampered_spec_artifact",
+    ],
+)
+def test_resume_verifies_approval_before_builder_and_writes_nothing_on_mismatch(
+    tamper: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_dir, run_id = _approved_run(monkeypatch, tmp_path / tamper, capsys)
+    artifact_approval = run_dir / "artifacts" / "human_gate" / "approval_record.json"
+    artifact_spec = run_dir / "artifacts" / "spec_gate" / "normalized_spec.json"
+    if tamper == "missing_approval_artifact":
+        artifact_approval.unlink()
+    elif tamper == "tampered_approval_artifact":
+        artifact_approval.write_bytes(artifact_approval.read_bytes() + b" ")
+    elif tamper == "digest_mismatch":
+        execute_sql(
+            run_dir,
+            "UPDATE approvals SET spec_digest = ? WHERE run_id = ?",
+            ("sha256:" + "0" * 64, run_id),
+        )
+    elif tamper == "incompatible_factory_version":
+        _tamper_approval_version(run_dir, run_id)
+    elif tamper == "tampered_spec_artifact":
+        artifact_spec.write_bytes(artifact_spec.read_bytes() + b" ")
+
+    snapshot = state_snapshot(run_dir)
+    adapter_calls: list[str] = []
+
+    def forbidden_adapter(config: Any) -> Any:
+        adapter_calls.append(str(config.model_mode))
+        raise AssertionError("adapter must not be constructed before approval verification")
+
+    monkeypatch.setattr(resume_module, "make_model_adapter", forbidden_adapter)
+    code, out, err = resume(run_id, capsys)
+
+    assert code == 1
+    assert "approval_digest_mismatch" in err
+    assert adapter_calls == []
+    assert not (run_dir / "workspace").exists()
+    assert state_snapshot(run_dir) == snapshot
+
+
+def test_resume_state_guard_rejects_invalid_state_or_missing_artifacts_without_writes(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    paused_dir, paused_id = start_paused_run(monkeypatch, tmp_path / "paused", capsys, PINGPONG_DIR)
+    snapshot = state_snapshot(paused_dir)
+    code, out, err = resume(paused_id, capsys)
+    assert code == 1
+    assert "resume_state_invalid" in err
+    assert not (paused_dir / "workspace").exists()
+    assert state_snapshot(paused_dir) == snapshot
+
+    for case in ("missing_plan_row", "missing_approval_row", "missing_dod_file"):
+        case_root = tmp_path / case
+        run_dir, run_id = _approved_run(monkeypatch, case_root, capsys)
+        if case == "missing_plan_row":
+            execute_sql(
+                run_dir,
+                "DELETE FROM artifacts WHERE run_id = ? AND stage = ? AND artifact_type = ?",
+                (run_id, "planner", "plan"),
+            )
+        elif case == "missing_approval_row":
+            execute_sql(
+                run_dir,
+                "DELETE FROM artifacts WHERE run_id = ? AND stage = ? AND artifact_type = ?",
+                (run_id, "human_gate", "approval_record"),
+            )
+        else:
+            (run_dir / "artifacts" / "planner" / "dod_preview.json").unlink()
+        snapshot = state_snapshot(run_dir)
+        code, out, err = resume(run_id, capsys)
+        assert code != 0
+        assert "error:" in err
+        assert not (run_dir / "workspace").exists()
+        assert state_snapshot(run_dir) == snapshot
+
+    runs_dir = configure_scripted(monkeypatch, tmp_path / "cli")
+    for bad_run_id in ("", "   ", "../escape", "does-not-exist"):
+        code = main(["run", "--resume", bad_run_id])
+        captured = capsys.readouterr()
+        assert code != 0
+        assert "error:" in captured.err
+    code = main(["run", str(PINGPONG_DIR), "--resume", "some-id"])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "error:" in captured.err
+    assert not runs_dir.exists() or not any(path.is_dir() for path in runs_dir.iterdir())
+
+
+class _ScriptedSpyAdapter:
+    def __init__(
+        self,
+        inner: ScriptedAdapter,
+        stages: list[str],
+        workspace: Path,
+        observed: list[bool],
+    ) -> None:
+        self.inner = inner
+        self.stages = stages
+        self.workspace = workspace
+        self.observed = observed
+
+    def complete(self, request: ModelRequest) -> ModelResponse:
+        stage = str(request.metadata.get("stage"))
+        self.stages.append(stage)
+        if stage == "builder" and not self.observed:
+            self.observed.append(self.workspace.is_dir())
+            assert self.observed[-1] is True
+        return self.inner.complete(request)
+
+
+def test_scripted_resume_green_for_pingpong_and_echo_chain(
+    kafka_bootstrap: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    for spec_key, (spec_dir, scenario, package, service_name, forbidden) in FIXTURES.items():
+        case_root = tmp_path / spec_key
+        run_dir, run_id = _approved_run(
+            monkeypatch, case_root, capsys, scenario=scenario, spec_folder=spec_dir
+        )
+        inner = ScriptedAdapter(REPO_ROOT / "fixtures" / "scripted")
+        workspace_seen_at_first_call: list[bool] = []
+        stages: list[str] = []
+        spy = _ScriptedSpyAdapter(
+            inner,
+            stages,
+            run_dir / "workspace" / service_name,
+            workspace_seen_at_first_call,
+        )
+        monkeypatch.setattr(
+            resume_module,
+            "make_model_adapter",
+            lambda _config, adapter=spy: (adapter, "scripted"),
+        )
+        code, out, err = resume(
+            run_id, capsys, kafka_bootstrap=kafka_bootstrap, monkeypatch=monkeypatch
+        )
+        assert code == 0, (spec_key, out, err)
+        assert "status: running" in out
+        assert "next_stage: release_verify" in out
+        assert stages[0] == "builder"
+        assert "verifier_repair" not in stages
+        assert workspace_seen_at_first_call == [True]
+
+        workspace = run_dir / "workspace" / service_name
+        assert workspace.is_dir()
+        policy = load_workspace_policy(workspace)
+        assert check_protected_files(workspace, policy) == []
+
+        row = run_row(run_dir, run_id)
+        assert row["status"] == "running"
+        assert row["next_stage"] == "release_verify"
+        assert row["error_code"] is None
+
+        build_manifest = artifact_payload(run_dir, "builder", "build_manifest")
+        assert build_manifest["protected_hashes_unchanged"] is True
+        assert build_manifest["service_name"] == service_name
+        assert {entry["path"] for entry in build_manifest["model_written_files"]} >= {
+            f"src/{package}/domain/{'ping.py' if spec_key == 'pingpong' else 'echo.py'}",
+        }
+        for entry in build_manifest["model_written_files"]:
+            target = workspace / entry["path"]
+            assert target.is_file()
+            assert entry["sha256"] == sha256_bytes(target.read_bytes())
+        assert build_manifest["protected_files"] == [
+            entry.model_dump(mode="json") for entry in policy.protected_files
+        ]
+
+        report = artifact_payload(run_dir, "verifier_repair", "verification_report")
+        assert report["status"] == "pass"
+        assert report["repair_attempts"] == 0
+        assert report["protected_hashes_unchanged"] is True
+        assert [gate["gate_id"] for gate in report["gates"]] == ["G3", "G4", "G5"]
+        assert all(gate["status"] == "pass" for gate in report["gates"])
+        for gate in report["gates"]:
+            assert gate["artifacts"]
+            for artifact in gate["artifacts"]:
+                path = run_dir / artifact["path"]
+                assert path.is_file()
+                assert sha256_bytes(path.read_bytes()) == artifact["sha256"]
+
+        conn = connect(run_dir)
+        try:
+            artifacts = rows(conn, "SELECT stage, artifact_type FROM artifacts ORDER BY id")
+            assert ("builder", "build_manifest") in [
+                (item["stage"], item["artifact_type"]) for item in artifacts
+            ]
+            assert ("verifier_repair", "verification_report") in [
+                (item["stage"], item["artifact_type"]) for item in artifacts
+            ]
+            checkpoints = rows(
+                conn, "SELECT stage, step, model_call_index FROM checkpoints ORDER BY id"
+            )
+            assert any(item["stage"] == "builder" for item in checkpoints)
+            assert any(item["stage"] == "verifier_repair" for item in checkpoints)
+            calls = rows(conn, "SELECT stage, adapter, status FROM model_calls ORDER BY id")
+            assert [item["stage"] for item in calls if item["stage"] == "verifier_repair"] == []
+            assert sum(1 for item in calls if item["stage"] == "builder") == 2
+            assert all(item["adapter"] == "scripted" for item in calls)
+            tool_rows = rows(conn, "SELECT stage, tool_name, status FROM tool_calls ORDER BY id")
+            assert tool_rows
+            assert all(item["status"] == "committed" for item in tool_rows)
+            assert {item["tool_name"] for item in tool_rows} <= {
+                "list_files",
+                "read_file",
+                "write_file",
+                "finish_stage",
+            }
+            assert {item["stage"] for item in tool_rows} == {"builder"}
+            gate_rows = rows(
+                conn,
+                "SELECT gate_id, name, status, facts_json, artifacts_json "
+                "FROM gate_evidence ORDER BY id",
+            )
+            assert [(item["gate_id"], item["status"]) for item in gate_rows] == [
+                ("G3", "pass"),
+                ("G4", "pass"),
+                ("G5", "pass"),
+            ]
+            for item in gate_rows:
+                facts = json.loads(item["facts_json"])
+                if item["gate_id"] == "G3":
+                    assert all(command["exit_code"] == 0 for command in facts["commands"])
+                else:
+                    assert facts["passed"] > 0
+                    assert facts["failed"] == 0
+                    assert facts["errors"] == 0
+                    assert facts["skipped"] == 0
+                    assert facts["parse_ok"] is True
+                    assert facts["junit"].endswith(".xml")
+                if item["gate_id"] == "G5":
+                    assert facts["contract_schema_tests"] >= 1
+                    assert facts["http_tests"] >= 1
+                    assert facts["kafka_tests"] >= 1
+            trace_text = (run_dir / "trace.jsonl").read_text(encoding="utf-8")
+            trace_rows = [json.loads(line) for line in trace_text.splitlines() if line.strip()]
+            assert trace_rows
+            for item in trace_rows:
+                assert tuple(item) == TRACE_FIELDS
+            events = {(item["stage"], item["event"]) for item in trace_rows}
+            assert ("builder", "tool_call") in events
+            assert ("builder", "tool_result") in events
+            assert ("builder", "model_request") in events
+            assert ("builder", "model_response") in events
+            assert ("builder", "transition") in events
+            assert ("verifier_repair", "gate_result") in events
+            assert ("verifier_repair", "transition") in events
+        finally:
+            conn.close()
+
+        seen_artifacts = _assert_gate_artifact_hashes(run_dir)
+        assert (run_dir / "evidence" / "attempt-0" / "G3.json").is_file()
+        assert "evidence/attempt-0/G4-unit_tests.xml" in seen_artifacts
+        assert "evidence/attempt-0/G5-integration_tests.xml" in seen_artifacts
+        metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+        assert metrics_doc["status"] == "running"
+        assert metrics_doc["harness_metrics"]["factory_harness_runs_total"]["samples"] == []
+        assert (
+            metrics_doc["harness_metrics"]["factory_harness_run_duration_seconds"]["samples"] == []
+        )
+        assert (
+            metric_value(
+                metrics_doc,
+                "factory_harness_stage_runs_total",
+                stage="builder",
+                outcome="pass",
+            )
+            == 1.0
+        )
+        assert (
+            metric_value(
+                metrics_doc,
+                "factory_harness_stage_runs_total",
+                stage="verifier_repair",
+                outcome="pass",
+            )
+            == 1.0
+        )
+        assert (
+            metric_value(
+                metrics_doc,
+                "factory_harness_model_calls_total",
+                stage="builder",
+                adapter="scripted",
+                outcome="success",
+            )
+            == 2.0
+        )
+        assert (
+            metric_value(
+                metrics_doc,
+                "factory_harness_model_calls_total",
+                stage="verifier_repair",
+                adapter="scripted",
+                outcome="success",
+            )
+            == 0.0
+        )
+        assert (
+            metric_value(
+                metrics_doc,
+                "factory_harness_context_tokens",
+                stage="builder",
+                kind="available",
+            )
+            == 80_000.0
+        )
+        assert (
+            metric_value(
+                metrics_doc,
+                "factory_harness_context_tokens",
+                stage="builder",
+                kind="selected",
+            )
+            > 0
+        )
+        assert (
+            metric_value(
+                metrics_doc,
+                "factory_harness_repair_attempts_total",
+                stage="verifier_repair",
+            )
+            == 0.0
+        )
+        assert (
+            metric_value(
+                metrics_doc,
+                "factory_harness_tool_calls_total",
+                stage="builder",
+                tool="write_file",
+                outcome="success",
+            )
+            >= 5
+        )
+        assert metrics_doc["harness_metrics"]["factory_harness_tool_call_duration_seconds"][
+            "samples"
+        ]
+        assert (
+            metric_value(
+                metrics_doc,
+                "factory_harness_checkpoints_total",
+                stage="builder",
+            )
+            >= 1
+        )
+        assert (
+            metric_value(
+                metrics_doc,
+                "factory_harness_checkpoints_total",
+                stage="verifier_repair",
+            )
+            >= 1
+        )
+        assert (
+            metric_value(
+                metrics_doc,
+                "factory_harness_limit_hits_total",
+                limit="tokens",
+            )
+            == 0.0
+        )
+        prom_text = (run_dir / "metrics.prom").read_text(encoding="utf-8")
+        bounded_prom_check(prom_text, run_id, forbidden)
+        _bounded_metrics_document(metrics_doc, run_id, forbidden)
+
+
+def test_repair_loop_uses_failing_evidence_and_cited_files_and_fixes_gates(
+    kafka_bootstrap: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_dir, run_id = _approved_run(monkeypatch, tmp_path, capsys, scenario="repair")
+    inner = ScriptedAdapter(REPO_ROOT / "fixtures" / "scripted")
+    requests: list[ModelRequest] = []
+
+    class _SpyAdapter:
+        def complete(self, request: ModelRequest) -> ModelResponse:
+            requests.append(request)
+            return inner.complete(request)
+
+    spy = _SpyAdapter()
+    monkeypatch.setattr(resume_module, "make_model_adapter", lambda _config: (spy, "scripted"))
+    code, out, err = resume(
+        run_id, capsys, kafka_bootstrap=kafka_bootstrap, monkeypatch=monkeypatch
+    )
+    assert code == 0, (out, err)
+
+    repair_requests = [
+        request for request in requests if request.metadata.get("stage") == "verifier_repair"
+    ]
+    assert len(repair_requests) == 2
+    system_text = repair_requests[0].messages[0].content
+    user_text = repair_requests[0].messages[1].content
+    assert "Repair stage" in system_text
+    assert "<failing_gate_evidence>" in user_text
+    assert "<cited_files>" in user_text
+    assert "output_excerpt" in user_text
+    assert "PublishPongHandler" in user_text
+    assert "rejected" in user_text
+    assert "<plan>" not in user_text
+    assert "<normalized_spec>" not in user_text
+    for request in repair_requests:
+        assert request.tool_schemas is not None
+        assert {schema["function"]["name"] for schema in request.tool_schemas} == {
+            "list_files",
+            "read_file",
+            "write_file",
+            "finish_stage",
+        }
+
+    report = artifact_payload(run_dir, "verifier_repair", "verification_report")
+    assert report["status"] == "pass"
+    assert report["repair_attempts"] == 1
+    assert all(gate["status"] == "pass" for gate in report["gates"])
+    repair_artifacts = _assert_gate_artifact_hashes(run_dir)
+    for attempt in (0, 1):
+        assert (run_dir / "evidence" / f"attempt-{attempt}" / "G3.json").is_file()
+        assert f"evidence/attempt-{attempt}/G3-static_quality.log" in repair_artifacts
+        assert f"evidence/attempt-{attempt}/G4-unit_tests.xml" in repair_artifacts
+        assert f"evidence/attempt-{attempt}/G5-integration_tests.xml" in repair_artifacts
+
+    conn = connect(run_dir)
+    try:
+        gate_rows = rows(conn, "SELECT gate_id, status FROM gate_evidence ORDER BY id")
+        assert [(item["gate_id"], item["status"]) for item in gate_rows] == [
+            ("G3", "fail"),
+            ("G4", "fail"),
+            ("G5", "fail"),
+            ("G3", "pass"),
+            ("G4", "pass"),
+            ("G5", "pass"),
+        ]
+        repair_tools = rows(
+            conn,
+            "SELECT tool_name, status FROM tool_calls WHERE stage = ? ORDER BY id",
+            ("verifier_repair",),
+        )
+        assert [item["tool_name"] for item in repair_tools] == ["write_file", "finish_stage"]
+        assert all(item["status"] == "committed" for item in repair_tools)
+        repair_calls = rows(
+            conn,
+            "SELECT model_call_index, status FROM model_calls WHERE stage = ? ORDER BY id",
+            ("verifier_repair",),
+        )
+        assert [item["model_call_index"] for item in repair_calls] == [1, 2]
+    finally:
+        conn.close()
+    metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert (
+        metric_value(
+            metrics_doc,
+            "factory_harness_repair_attempts_total",
+            stage="verifier_repair",
+        )
+        == 1.0
+    )
+    assert (
+        metric_value(
+            metrics_doc,
+            "factory_harness_tool_calls_total",
+            stage="verifier_repair",
+            tool="write_file",
+            outcome="success",
+        )
+        == 1.0
+    )
+
+
+def test_repair_messages_exclude_passing_gate_evidence_and_include_only_cited_files(
+    tmp_path: Path,
+) -> None:
+    golden = load_template_manifest()
+    validated = run_deterministic_validation(PINGPONG_DIR, golden)
+    assert validated.spec is not None
+    spec = NormalizedSpec.model_validate(validated.spec.model_dump(mode="json"))
+    structured = json.loads(
+        (REPO_ROOT / "fixtures" / "scripted" / "default" / "planner" / "1.json").read_text(
+            encoding="utf-8"
+        )
+    )["structured"]
+    plan = Plan.model_validate(structured["plan"])
+    rendered = render_workspace(
+        spec=spec,
+        plan=plan,
+        manifest=golden,
+        run_dir=tmp_path,
+        redactor=Redactor(),
+    )
+    cited = rendered.workspace_root / "src" / "pingpong" / "application" / "use_cases" / "cited.py"
+    cited.write_text("CITED_MARKER = True\n", encoding="utf-8")
+    gates = [
+        GateEvidence(
+            gate_id="G3",
+            name="static_quality",
+            status="pass",
+            started_at="2026-12-26T00:00:00Z",
+            finished_at="2026-12-26T00:00:01Z",
+            command="PASSING_STATIC_COMMAND",
+            exit_code=0,
+            facts={"output_excerpt": "PASSING_STATIC_EVIDENCE"},
+        ),
+        GateEvidence(
+            gate_id="G4",
+            name="unit_tests",
+            status="fail",
+            started_at="2026-12-26T00:00:02Z",
+            finished_at="2026-12-26T00:00:03Z",
+            command="FAILING_UNIT_COMMAND",
+            exit_code=1,
+            facts={
+                "output_excerpt": "FAILING_UNIT_EVIDENCE",
+                "cited_files": ["src/pingpong/application/use_cases/cited.py"],
+            },
+        ),
+        GateEvidence(
+            gate_id="G5",
+            name="integration_tests",
+            status="pass",
+            started_at="2026-12-26T00:00:04Z",
+            finished_at="2026-12-26T00:00:05Z",
+            command="PASSING_INTEGRATION_COMMAND",
+            exit_code=0,
+            facts={"output_excerpt": "PASSING_INTEGRATION_EVIDENCE"},
+        ),
+    ]
+    configs = load_stage_configs()
+    messages = repair_messages(
+        failing_gates=[gates[1]],
+        workspace=rendered.workspace_root,
+        stage_config=configs["verifier_repair"],
+        redactor=Redactor(),
+    )
+    combined = messages[0].content + "\n" + messages[1].content
+    assert "FAILING_UNIT_COMMAND" in combined
+    assert "FAILING_UNIT_EVIDENCE" in combined
+    assert "src/pingpong/application/use_cases/cited.py" in combined
+    assert "CITED_MARKER = True" in combined
+    for passing in (
+        "PASSING_STATIC_COMMAND",
+        "PASSING_STATIC_EVIDENCE",
+        "PASSING_INTEGRATION_COMMAND",
+        "PASSING_INTEGRATION_EVIDENCE",
+        "G5",
+    ):
+        assert passing not in combined
+    assert "<plan>" not in combined
+    assert "<normalized_spec>" not in combined
+    assert "<file_manifest>" not in combined
+
+    builder = builder_messages(
+        spec=spec,
+        plan=plan,
+        workspace=rendered.workspace_root,
+        policy=load_workspace_policy(rendered.workspace_root),
+        stage_config=configs["builder"],
+        redactor=Redactor(),
+    )
+    builder_text = builder[1].content
+    assert "<plan>" in builder_text
+    assert "<normalized_spec>" in builder_text
+    assert "<file_manifest>" in builder_text
+    assert "Dockerfile" in builder_text
+    assert "src/pingpong/domain/**" in builder_text
+
+
+def test_repair_exhaustion_writes_failed_report_preserves_evidence_and_fails_run(
+    kafka_bootstrap: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config = _write_config(tmp_path, max_repair_attempts=1)
+    run_dir, run_id = _approved_run(
+        monkeypatch, tmp_path, capsys, scenario="exhausted", config_path=config
+    )
+    code, out, err = resume(
+        run_id, capsys, kafka_bootstrap=kafka_bootstrap, monkeypatch=monkeypatch
+    )
+    assert code == 1
+    assert "gate_failed" in err
+    assert "status: failed" in out
+    row = run_row(run_dir, run_id)
+    assert row["status"] == "failed"
+    assert row["next_stage"] is None
+    assert row["error_code"] == "gate_failed"
+    assert (run_dir / "workspace" / "pingpong").is_dir()
+    assert (run_dir / "artifacts" / "builder" / "build_manifest.json").is_file()
+    report = artifact_payload(run_dir, "verifier_repair", "verification_report")
+    assert report["status"] == "fail"
+    assert report["repair_attempts"] == 1
+    assert len(report["gates"]) == 3
+    assert all(gate["status"] == "fail" for gate in report["gates"])
+    exhaustion_artifacts = _assert_gate_artifact_hashes(run_dir)
+    assert "evidence/attempt-0/G5-integration_tests.xml" in exhaustion_artifacts
+    assert "evidence/attempt-1/G5-integration_tests.xml" in exhaustion_artifacts
+
+    conn = connect(run_dir)
+    try:
+        gate_rows = rows(conn, "SELECT gate_id, status FROM gate_evidence ORDER BY id")
+        assert [(item["gate_id"], item["status"]) for item in gate_rows] == [
+            ("G3", "fail"),
+            ("G4", "fail"),
+            ("G5", "fail"),
+            ("G3", "fail"),
+            ("G4", "fail"),
+            ("G5", "fail"),
+        ]
+        repair_calls = rows(
+            conn,
+            "SELECT model_call_index FROM model_calls WHERE stage = ? ORDER BY id",
+            ("verifier_repair",),
+        )
+        assert [item["model_call_index"] for item in repair_calls] == [1, 2]
+    finally:
+        conn.close()
+    metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics_doc["status"] == "failed"
+    assert metrics_doc["harness_metrics"]["factory_harness_runs_total"]["samples"] == [
+        {
+            "name": "factory_harness_runs_total",
+            "labels": {"mode": "scripted", "outcome": "failed"},
+            "value": 1.0,
+        }
+    ]
+    assert (
+        metric_value(
+            metrics_doc,
+            "factory_harness_repair_attempts_total",
+            stage="verifier_repair",
+        )
+        == 1.0
+    )
+    duration_samples = metrics_doc["harness_metrics"]["factory_harness_run_duration_seconds"][
+        "samples"
+    ]
+    assert any(
+        sample["name"] == "factory_harness_run_duration_seconds_count"
+        and sample["labels"] == {"mode": "scripted"}
+        and sample["value"] == 1.0
+        for sample in duration_samples
+    )
+
+
+def test_protected_file_write_fails_builder_without_build_manifest(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_dir, run_id = _approved_run(monkeypatch, tmp_path, capsys, scenario="protected-write")
+    code, out, err = resume(run_id, capsys)
+    assert code == 1
+    assert "protected_file_violation" in err
+    assert "status: failed" in out
+    row = run_row(run_dir, run_id)
+    assert row["status"] == "failed"
+    assert row["next_stage"] is None
+    assert row["error_code"] == "protected_file_violation"
+    assert "artifacts/builder/build_manifest.json" not in artifact_paths(run_dir)
+    workspace = run_dir / "workspace" / "pingpong"
+    readme = workspace / "README.md"
+    assert readme.read_text(encoding="utf-8") != "# tampered\n"
+    policy = load_workspace_policy(workspace)
+    assert check_protected_files(workspace, policy) == []
+    conn = connect(run_dir)
+    try:
+        tool_rows = rows(conn, "SELECT tool_name, status, error_code FROM tool_calls ORDER BY id")
+        assert tool_rows == [
+            {
+                "tool_name": "write_file",
+                "status": "failed",
+                "error_code": "protected_file_violation",
+            }
+        ]
+        trace = rows(conn, "SELECT event, status, error_code FROM trace_events ORDER BY id")
+        assert any(
+            item["event"] == "tool_result"
+            and item["status"] == "error"
+            and item["error_code"] == "protected_file_violation"
+            for item in trace
+        )
+    finally:
+        conn.close()
+    metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics_doc["status"] == "failed"
+
+
+def test_repair_protected_write_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    golden = load_template_manifest()
+    validated = run_deterministic_validation(PINGPONG_DIR, golden)
+    assert validated.spec is not None
+    spec = NormalizedSpec.model_validate(validated.spec.model_dump(mode="json"))
+    structured = json.loads(
+        (REPO_ROOT / "fixtures" / "scripted" / "default" / "planner" / "1.json").read_text(
+            encoding="utf-8"
+        )
+    )["structured"]
+    plan = Plan.model_validate(structured["plan"])
+    render_dir = tmp_path / "run"
+    rendered = render_workspace(
+        spec=spec,
+        plan=plan,
+        manifest=golden,
+        run_dir=render_dir,
+        redactor=Redactor(),
+    )
+    workspace = rendered.workspace_root
+    policy = load_workspace_policy(workspace)
+    store = RunStore(render_dir / "state.sqlite3")
+    store.create_run("run-1", "pingpong", "scripted", "0.1.0")
+    try:
+        limits = LimitTracker(RunLimits())
+        limits.begin_stage("verifier_repair")
+        metrics = HarnessMetrics()
+        metrics.record_stage_started("verifier_repair")
+
+        class _BadRepairAdapter:
+            def complete(self, request: ModelRequest) -> ModelResponse:
+                return ModelResponse(
+                    tool_calls=[
+                        {
+                            "id": "call_1",
+                            "type": "function",
+                            "function": {
+                                "name": "write_file",
+                                "arguments": json.dumps(
+                                    {"path": "README.md", "content": "tampered"}
+                                ),
+                            },
+                        }
+                    ],
+                    tokens_in=10,
+                    tokens_out=5,
+                    finish_reason="tool_calls",
+                )
+
+        stage_config = load_stage_configs()["verifier_repair"]
+        with pytest.raises(ProtectedFileViolation):
+            run_repair_turn(
+                failing_gates=[
+                    GateEvidence(
+                        gate_id="G4",
+                        name="unit_tests",
+                        status="fail",
+                        started_at="2026-12-26T00:00:00Z",
+                        finished_at="2026-12-26T00:00:01Z",
+                        command="failing",
+                        exit_code=1,
+                        facts={"output_excerpt": "failed"},
+                    )
+                ],
+                workspace=workspace,
+                policy=policy,
+                stage_config=stage_config,
+                store=store,
+                run_id="run-1",
+                adapter=_BadRepairAdapter(),
+                adapter_name="scripted",
+                scenario="default",
+                model_alias="scripted",
+                limits=limits,
+                metrics=metrics,
+                redactor=Redactor(),
+            )
+        assert check_protected_files(workspace, policy) == []
+        rows_tool = store.list_tool_calls("run-1")
+        assert rows_tool[0]["status"] == "failed"
+        assert rows_tool[0]["error_code"] == "protected_file_violation"
+    finally:
+        store.close()
+
+
+def test_gate_environment_excludes_factory_secrets(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("FACTORY_LLM_API_KEY", "very-secret-value")
+    monkeypatch.setenv("FACTORY_CONFIG", "/secret/factory.toml")
+    monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:19092")
+    workspace = tmp_path / "workspace"
+    env = gate_environment(workspace)
+    assert "FACTORY_LLM_API_KEY" not in env
+    assert all(not key.startswith("FACTORY_") for key in env)
+    assert "very-secret-value" not in env.values()
+    assert env["KAFKA_BOOTSTRAP_SERVERS"] == "127.0.0.1:19092"
+    assert env["PYTHONPATH"].startswith(str(workspace / "src"))
+    assert env["PYTHONDONTWRITEBYTECODE"] == "1"
+
+
+def test_builder_limits_stop_with_limit_exceeded_and_preserve_workspace(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    cases = [
+        (
+            "tool_calls",
+            {"builder.max_tool_calls": 1},
+            "tool_calls",
+        ),
+        (
+            "model_calls",
+            {"builder.max_calls": 1},
+            "iterations",
+        ),
+        (
+            "tokens",
+            {"builder.max_tokens": 100},
+            "tokens",
+        ),
+        (
+            "wall_clock",
+            {"builder.max_wall_clock_s": 0},
+            "wall_clock",
+        ),
+    ]
+    for name, overrides, limit_label in cases:
+        case_root = tmp_path / name
+        config = _write_config(case_root, **overrides)
+        run_dir, run_id = _approved_run(
+            monkeypatch, case_root, capsys, scenario="default", config_path=config
+        )
+        code, out, err = resume(run_id, capsys)
+        assert code == 1, (name, out, err)
+        assert "limit_exceeded" in err, (name, err)
+        row = run_row(run_dir, run_id)
+        assert row["status"] == "limit_exceeded"
+        assert row["next_stage"] is None
+        assert row["error_code"] == "limit_exceeded"
+        workspace = run_dir / "workspace" / "pingpong"
+        assert workspace.is_dir()
+        assert (workspace / "README.md").is_file()
+        assert "artifacts/builder/build_manifest.json" not in artifact_paths(run_dir)
+        metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+        assert metrics_doc["status"] == "limit_exceeded"
+        assert (
+            metric_value(
+                metrics_doc,
+                "factory_harness_limit_hits_total",
+                limit=limit_label,
+            )
+            >= 1
+        )
+        model_call_samples = metrics_doc["harness_metrics"]["factory_harness_model_calls_total"][
+            "samples"
+        ]
+        assert any(
+            sample["labels"] == {"stage": "builder", "adapter": "scripted", "outcome": "success"}
+            and sample["value"] == (1.0 if name != "wall_clock" else 0.0)
+            for sample in model_call_samples
+        )
+        for outcome in ("error", "invalid", "cached"):
+            assert any(
+                sample["labels"] == {"stage": "builder", "adapter": "scripted", "outcome": outcome}
+                and sample["value"] == 0.0
+                for sample in model_call_samples
+            )
+        assert metrics_doc["harness_metrics"]["factory_harness_model_call_duration_seconds"][
+            "samples"
+        ]
+        if name == "tokens":
+            assert (
+                metric_value(
+                    metrics_doc,
+                    "factory_harness_model_tokens_total",
+                    stage="builder",
+                    direction="input",
+                )
+                >= 400
+            )
+        else:
+            assert "factory_harness_model_tokens_total" in metrics_doc["harness_metrics"]
+        assert metrics_doc["harness_metrics"]["factory_harness_runs_total"]["samples"] == [
+            {
+                "name": "factory_harness_runs_total",
+                "labels": {"mode": "scripted", "outcome": "limit_exceeded"},
+                "value": 1.0,
+            }
+        ]
+        conn = connect(run_dir)
+        try:
+            trace = rows(conn, "SELECT event, status, error_code FROM trace_events ORDER BY id")
+            assert any(
+                item["event"] == "limit"
+                and item["status"] == "limit_exceeded"
+                and item["error_code"] == "limit_exceeded"
+                for item in trace
+            )
+            if name == "model_calls":
+                committed = rows(conn, "SELECT tool_name, status FROM tool_calls ORDER BY id")
+                assert committed
+                assert all(item["status"] == "committed" for item in committed)
+        finally:
+            conn.close()
+
+
+def test_verifier_repair_limit_exceeded_preserves_manifest_and_gate_evidence(
+    kafka_bootstrap: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config = _write_config(tmp_path, **{"verifier_repair.max_calls": 1})
+    run_dir, run_id = _approved_run(
+        monkeypatch, tmp_path, capsys, scenario="repair", config_path=config
+    )
+    code, out, err = resume(
+        run_id, capsys, kafka_bootstrap=kafka_bootstrap, monkeypatch=monkeypatch
+    )
+    assert code == 1
+    assert "limit_exceeded" in err
+    row = run_row(run_dir, run_id)
+    assert row["status"] == "limit_exceeded"
+    assert row["error_code"] == "limit_exceeded"
+    assert row["next_stage"] is None
+    assert (run_dir / "artifacts" / "builder" / "build_manifest.json").is_file()
+    assert "artifacts/verifier_repair/verification_report.json" not in artifact_paths(run_dir)
+    conn = connect(run_dir)
+    try:
+        gate_rows = rows(conn, "SELECT gate_id, status FROM gate_evidence ORDER BY id")
+        assert [(item["gate_id"], item["status"]) for item in gate_rows] == [
+            ("G3", "fail"),
+            ("G4", "fail"),
+            ("G5", "fail"),
+        ]
+        repair_tools = rows(
+            conn,
+            "SELECT tool_name, status FROM tool_calls WHERE stage = ? ORDER BY id",
+            ("verifier_repair",),
+        )
+        assert repair_tools == [{"tool_name": "write_file", "status": "committed"}]
+    finally:
+        conn.close()
+    metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics_doc["status"] == "limit_exceeded"
+    assert (
+        metric_value(
+            metrics_doc,
+            "factory_harness_limit_hits_total",
+            limit="iterations",
+        )
+        >= 1
+    )
+
+
+@contextmanager
+def _live_stub() -> Generator[tuple[str, list[dict[str, Any]]]]:
+    scripted = REPO_ROOT / "fixtures" / "scripted" / "default"
+    spec_gate = json.loads((scripted / "spec_gate" / "1.json").read_text(encoding="utf-8"))[
+        "structured"
+    ]
+    planner = json.loads((scripted / "planner" / "1.json").read_text(encoding="utf-8"))[
+        "structured"
+    ]
+    builder_responses = [
+        json.loads((scripted / "builder" / f"{index}.json").read_text(encoding="utf-8"))
+        for index in (1, 2)
+    ]
+    calls: list[dict[str, Any]] = []
+    state = {"builder_index": 0}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:  # noqa: N802
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length))
+            schema = (body.get("response_format") or {}).get("json_schema", {}).get("schema", {})
+            properties = set((schema.get("properties") or {}).keys())
+            if "findings" in properties:
+                stage = "spec_gate"
+                structured = spec_gate
+                message: dict[str, Any] = {
+                    "role": "assistant",
+                    "content": json.dumps(structured),
+                }
+                finish_reason = "stop"
+            elif "plan" in properties:
+                stage = "planner"
+                structured = planner
+                message = {"role": "assistant", "content": json.dumps(structured)}
+                finish_reason = "stop"
+            elif "tools" in body:
+                stage = "builder"
+                index = min(state["builder_index"], len(builder_responses) - 1)
+                state["builder_index"] += 1
+                fixture = builder_responses[index]
+                message = {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": fixture["tool_calls"],
+                }
+                finish_reason = "tool_calls"
+            else:
+                self.send_response(500)
+                self.end_headers()
+                return
+            calls.append(
+                {
+                    "path": self.path,
+                    "model": body.get("model"),
+                    "authorization": self.headers.get("Authorization"),
+                    "stage": stage,
+                    "has_tools": "tools" in body,
+                }
+            )
+            payload = json.dumps(
+                {
+                    "choices": [{"message": message, "finish_reason": finish_reason}],
+                    "usage": {"prompt_tokens": 20, "completion_tokens": 10},
+                }
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        address = server.server_address
+        host, port = str(address[0]), int(address[1])
+        yield f"http://{host}:{port}/v1", calls
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_live_openai_compatible_resume_runs_builder_and_verifier_without_code_changes(
+    kafka_bootstrap: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    runs_dir = tmp_path / "runs"
+    api_key = "live-build-secret-value"
+    with _live_stub() as (base_url, calls):
+        monkeypatch.setenv("FACTORY_RUNS_DIR", str(runs_dir))
+        monkeypatch.setenv("FACTORY_MODEL_MODE", "live")
+        monkeypatch.setenv("FACTORY_SCENARIO", "default")
+        monkeypatch.setenv("FACTORY_LLM_MODEL", "stub-alias")
+        monkeypatch.setenv("FACTORY_LLM_BASE_URL", base_url)
+        monkeypatch.setenv("FACTORY_LLM_API_KEY", api_key)
+        run_code = main(["run", str(PINGPONG_DIR)])
+        run_output = capsys.readouterr()
+        assert run_code == 0, run_output
+        run_id = next(
+            line.split(": ", 1)[1]
+            for line in run_output.out.splitlines()
+            if line.startswith("run_id: ")
+        )
+        assert "status: paused_for_approval" in run_output.out
+        assert [call["stage"] for call in calls] == ["spec_gate", "planner"]
+
+        approve_code = main(["approve", run_id, "--by", "LiveApprover", "--note", "live build ok"])
+        approve_output = capsys.readouterr()
+        assert approve_code == 0, approve_output
+        assert "status: approved_pending_builder" in approve_output.out
+        assert [call["stage"] for call in calls] == ["spec_gate", "planner"]
+
+        monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", kafka_bootstrap)
+        resume_code = main(["run", "--resume", run_id])
+        resume_output = capsys.readouterr()
+
+    assert resume_code == 0, resume_output
+    assert "status: running" in resume_output.out
+    assert "next_stage: release_verify" in resume_output.out
+    assert [call["stage"] for call in calls] == ["spec_gate", "planner", "builder", "builder"]
+    assert all(call["path"] == "/v1/chat/completions" for call in calls)
+    assert all(call["model"] == "stub-alias" for call in calls)
+    assert all(call["authorization"] == f"Bearer {api_key}" for call in calls)
+    assert all(call["has_tools"] is False for call in calls[:2])
+    assert all(call["has_tools"] is True for call in calls[2:])
+
+    run_dir = runs_dir / run_id
+    row = run_row(run_dir, run_id)
+    assert row["status"] == "running"
+    assert row["next_stage"] == "release_verify"
+    assert row["mode"] == "live"
+    assert row["error_code"] is None
+    assert (run_dir / "artifacts" / "builder" / "build_manifest.json").is_file()
+    assert (run_dir / "artifacts" / "verifier_repair" / "verification_report.json").is_file()
+    metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics_doc["mode"] == "live"
+    assert (
+        metric_value(
+            metrics_doc,
+            "factory_harness_model_calls_total",
+            stage="builder",
+            adapter="openai_compatible",
+            outcome="success",
+        )
+        == 2.0
+    )
+    trace_rows = [
+        json.loads(line)
+        for line in (run_dir / "trace.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert trace_rows
+    assert all(tuple(item) == TRACE_FIELDS for item in trace_rows)
+
+    combined_output = (
+        run_output.out
+        + run_output.err
+        + approve_output.out
+        + approve_output.err
+        + resume_output.out
+        + resume_output.err
+    )
+    assert api_key not in combined_output
+    for path in sorted(runs_dir.rglob("*")):
+        if path.is_file():
+            assert api_key.encode() not in path.read_bytes(), f"secret leaked in {path}"

@@ -1,0 +1,63 @@
+services:
+  api:
+    image: {{ service_name }}:local
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      {{ service_env_prefix }}_API_HOST: 0.0.0.0
+      {{ service_env_prefix }}_API_PORT: "8000"
+      {{ service_env_prefix }}_LOG_LEVEL: INFO
+    depends_on:
+      kafka:
+        condition: service_healthy
+{% if consumed_events %}
+  consumer:
+    image: {{ service_name }}:local
+    build: .
+    command: ["python", "-m", "{{ package }}.entrypoints.consumer"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      {{ service_env_prefix }}_API_HOST: 0.0.0.0
+      {{ service_env_prefix }}_API_PORT: "8000"
+      {{ service_env_prefix }}_LOG_LEVEL: INFO
+    depends_on:
+      kafka:
+        condition: service_healthy
+{% endif %}
+  kafka:
+    image: apache/kafka:4.3.2
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: HOST://:9092,CONTROLLER://:9093,DOCKER://:19092
+      KAFKA_ADVERTISED_LISTENERS: HOST://127.0.0.1:9092,DOCKER://kafka:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: HOST:PLAINTEXT,CONTROLLER:PLAINTEXT,DOCKER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: DOCKER
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - "127.0.0.1:9092:9092"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1",
+        ]
+      interval: 3s
+      timeout: 10s
+      retries: 40
+      start_period: 10s
+
+volumes:
+  kafka-data:

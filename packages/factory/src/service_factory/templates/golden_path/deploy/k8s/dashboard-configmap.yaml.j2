@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ service_name }}-dashboard
+  labels:
+    app.kubernetes.io/name: {{ service_name }}
+    app.kubernetes.io/component: api
+    grafana_dashboard: "1"
+data:
+  {{ service_name }}-dashboard.json: |-
+    {{ dashboard_json | indent(4) }}

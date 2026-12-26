@@ -19,7 +19,7 @@
     {
       "name": "template_manifest_digest",
       "fixture": "packages/factory/src/service_factory/golden_path/template_manifest.json",
-      "digest": "sha256:999908fe599d0c94e308bd0e5066590f7db7364c060c19b04e9a962e4ec3f9f6"
+      "digest": "sha256:f7a4753637917fca4d3f688d334ce3907cc499660208536c8222d00b119f7806"
     }
   ]
 }

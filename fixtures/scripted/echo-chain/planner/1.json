@@ -1,0 +1,51 @@
+{
+  "structured": {
+    "plan": {
+      "schema_version": "1",
+      "service_name": "echo-chain",
+      "spec_digest": "sha256:e9675c76610e9daabdeef68baf5b9b737cda7aa0a406a31727803891d1ccaade",
+      "operations": [
+        {
+          "method": "POST",
+          "path": "/echo",
+          "operation_id": "echo",
+          "use_case": "accept_echo"
+        }
+      ],
+      "events": [
+        {
+          "name": "echo.completed",
+          "role": "produced",
+          "topic": "echo-chain.results.v1",
+          "handler": "publish_echo_completed"
+        },
+        {
+          "name": "echo.requested",
+          "role": "consumed",
+          "topic": "echo-chain.requests.v1",
+          "handler": "handle_echo_requested"
+        }
+      ]
+    },
+    "dod_preview": {
+      "schema_version": "1",
+      "spec_digest": "sha256:e9675c76610e9daabdeef68baf5b9b737cda7aa0a406a31727803891d1ccaade",
+      "checks": [
+        {
+          "id": "echo-accepted",
+          "type": "http_smoke",
+          "description": "POST /echo accepts text and returns 202 accepted"
+        },
+        {
+          "id": "echo-completed",
+          "type": "kafka_event",
+          "description": "An echo.completed event with computed length is observed after echo-accepted"
+        }
+      ]
+    }
+  },
+  "tokens_in": 120,
+  "tokens_out": 80,
+  "finish_reason": "stop",
+  "tool_calls": []
+}

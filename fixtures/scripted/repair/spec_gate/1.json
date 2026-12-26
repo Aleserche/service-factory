@@ -1,0 +1,9 @@
+{
+  "structured": {
+    "findings": []
+  },
+  "tokens_in": 10,
+  "tokens_out": 2,
+  "finish_reason": "stop",
+  "tool_calls": []
+}
