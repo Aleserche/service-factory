@@ -60,13 +60,15 @@ Each run writes under `runs/<run_id>/`:
 
 ## Published evidence
 
-Sanitized run evidence is committed under `docs/runs/`:
+Sanitized run evidence is committed under `docs/runs/` (offline scripted) and
+`docs/live-runs/` (live model runs):
 
 | Path | Evidence |
 | --- | --- |
 | `docs/runs/pingpong/` | Scripted PingPong LocalTarget demo: report, DoD checklist, trace, metrics |
 | `docs/runs/faults/` | Fault-injection suite: all three scenarios (crash/resume, duplicate output, flaky tool) with per-run reports/traces/metrics, `summary.json` (3/3 pass), aggregate harness metrics (`aggregate.json`, `aggregate.prom`) and `trace_summary.json` |
 | `docs/runs/consecutive/` | Five consecutive unattended runs from recorded approval (`run-1`..`run-5`) with per-run reports/traces/metrics, `summary.json` (5/5 pass, 0 manual edits), aggregate harness metrics and `trace_summary.json` |
+| `docs/live-runs/` | Three successful live PingPong runs on OpenCode Go (`deepseek-v4.1-flash`, `hy4-flash`, `muse-ember-1.1`): per-run reports, metrics and traces, `summary.json`, and the [code review of the Muse Ember 1.1 workspace](docs/live-runs/REVIEW.md) |
 
 Regenerate everything from fresh offline runs with `make publish` (it stages the whole
 `docs/runs/` tree on the same filesystem and swaps it into place with rollback only after
@@ -75,7 +77,8 @@ hard-killed between them, restore the hidden `.runs.old.*` backup or rerun `make
 Raw `runs/` stays local and
 gitignored. Published copies pass the redaction boundary and contain no credentials,
 tokens, kubeconfig material, private addresses or machine paths. `make scan-published`
-scans `docs/runs/` deterministically and exits non-zero on findings.
+scans `docs/runs/` deterministically and exits non-zero on findings. Scan the live
+evidence the same way with `uv run python scripts/scan_published.py docs/live-runs`.
 
 ## Commands
 
