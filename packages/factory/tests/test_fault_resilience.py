@@ -337,6 +337,65 @@ def test_fault_verifier_repair_resumes_cached_model_calls_and_pending_write(
     )
 
 
+def test_fault_suite_three_scenarios_pass_and_aggregate_cleanly(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from factory_harness.metrics import aggregate_run_metrics, write_aggregate_files
+
+    monkeypatch.setattr(faults_controller_module, "_default_crash_handler", _raise_crash)
+    _static_target(monkeypatch)
+    scenarios = ("fault-crash-resume", "fault-duplicate-output", "fault-flaky-tool")
+    run_dirs: list[Path] = []
+    for scenario in scenarios:
+        run_dir, run_id = start_paused_run(
+            monkeypatch, tmp_path, capsys, PINGPONG_DIR, scenario=scenario
+        )
+        approve(run_id, capsys)
+        if scenario == "fault-crash-resume":
+            with pytest.raises(InjectedCrash):
+                resume(run_id, capsys)
+            capsys.readouterr()
+        code, out, err = resume(run_id, capsys)
+        assert code == 0, (scenario, out, err)
+        report = json.loads((run_dir / "report.json").read_text(encoding="utf-8"))
+        assert report["overall"] == "pass", scenario
+        assert report["manual_edits"]["count"] == 0, scenario
+        run_dirs.append(run_dir)
+
+    assert len(run_dirs) == 3
+    aggregate = aggregate_run_metrics(run_dirs, kind="fault_suite")
+    assert aggregate["run_count"] == 3
+    assert all(run["status"] == "completed" for run in aggregate["runs"])
+    assert all(run["gates"].get("G9") == "pass" for run in aggregate["runs"])
+    assert aggregate["trace_summary"]["total_events"] > 0
+    fault_total = sum(
+        float(sample["value"])
+        for sample in aggregate["harness_metrics"]["factory_harness_fault_injections_total"][
+            "samples"
+        ]
+    )
+    assert fault_total >= 3.0
+    run_ids = [run_dir.name for run_dir in run_dirs]
+    aggregate_text = json.dumps(aggregate, sort_keys=True)
+    for run_id in run_ids:
+        assert run_id not in aggregate_text
+    assert scan_sensitive_text(aggregate_text) == []
+
+    json_path, prom_path, trace_path = write_aggregate_files(
+        tmp_path / "aggregate", run_dirs, kind="fault_suite"
+    )
+    assert json_path.is_file() and prom_path.is_file() and trace_path.is_file()
+    prom_text = prom_path.read_text(encoding="utf-8")
+    for run_id in run_ids:
+        assert run_id not in prom_text
+        assert run_id not in json_path.read_text(encoding="utf-8")
+    bounded_prom_check(prom_text, run_ids[0], ("pingpong", "pingpong.pongs.v1", str(REPO_ROOT)))
+    assert scan_sensitive_text(prom_text) == []
+    assert scan_sensitive_text(trace_path.read_text(encoding="utf-8")) == []
+
+
 def test_unknown_scripted_scenario_fails_closed_before_run_state(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

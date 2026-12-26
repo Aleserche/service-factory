@@ -91,6 +91,29 @@ def builder_messages(
     ]
 
 
+_VOLATILE_GATE_LINE_MARKERS: tuple[str, ...] = (
+    "rdkafka#",
+    "[thrd:",
+    "bootstrap]",
+    "|FAIL|",
+    "|GETPID|",
+    "APIVERSION_QUERY",
+    "Broker: Coordinator load",
+    "Failed to acquire idempotence",
+    "Disconnected: connection",
+    "Connect to ipv4#",
+    " in state ",
+)
+
+
+def _is_volatile_gate_line(line: str) -> bool:
+    """Returns true for librdkafka stderr fragments that vary between gate runs."""
+    stripped = line.lstrip()
+    if stripped.startswith("%"):
+        return True
+    return any(marker in line for marker in _VOLATILE_GATE_LINE_MARKERS)
+
+
 def repair_messages(
     *,
     failing_gates: list[GateEvidence],
@@ -111,10 +134,11 @@ def repair_messages(
         if isinstance(facts, dict) and isinstance(facts.get("output_excerpt"), str):
             stable_lines: list[str] = []
             for line in facts["output_excerpt"].splitlines():
-                if line.startswith("%") or "[thrd:" in line:
+                if _is_volatile_gate_line(line):
                     continue
-                normalized = re.sub(r"\b\d+(?:\.\d+)?s\b", "<duration>", line)
-                normalized = re.sub(r"127\.0\.0\.1:\d+", "127.0.0.1:<port>", normalized)
+                normalized = re.sub(r"\b\d+(?:\.\d+)?\s*(?:ms|s)\b", "<duration>", line)
+                normalized = re.sub(r"\b\d{10}(?:\.\d+)?\|", "<epoch>|", normalized)
+                normalized = re.sub(r"127\.0\.0\.1:\d+(?:/\d+)?", "127.0.0.1:<port>", normalized)
                 normalized = re.sub(
                     r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z",
                     "<timestamp>",
