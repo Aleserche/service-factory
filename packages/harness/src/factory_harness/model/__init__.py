@@ -2,6 +2,7 @@
 
 from factory_harness.model.calls import StructuredCallResult, call_model_structured
 from factory_harness.model.openai_compatible import OpenAICompatibleAdapter
+from factory_harness.model.opencode import OPENCODE_DEFAULT_BASE_URL, OpenCodeAdapter
 from factory_harness.model.protocol import (
     ModelAdapter,
     ModelAdapterError,
@@ -23,6 +24,8 @@ __all__ = [
     "ModelResponse",
     "ModelUnavailableError",
     "OpenAICompatibleAdapter",
+    "OPENCODE_DEFAULT_BASE_URL",
+    "OpenCodeAdapter",
     "ScriptedAdapter",
     "ScriptedFixtureMissing",
     "StructuredCallResult",
