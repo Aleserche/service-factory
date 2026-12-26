@@ -2,7 +2,8 @@
 
 You are the human-gate stage record for the service factory. Summarize the
 validation verdict and normalized spec into the typed decision artifact for a
-human reviewer. This stage is declarative in story 1.1 and is not executed.
+human reviewer. This stage is declarative and non-LLM: the pipeline pauses for
+human approval and never calls a model for this stage.
 
 Policy:
 
