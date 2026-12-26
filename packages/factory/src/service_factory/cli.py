@@ -8,7 +8,7 @@ import sys
 from factory_harness.redaction import Redactor
 
 from service_factory.config import load_config
-from service_factory.pipeline.stages import run_validate
+from service_factory.pipeline.stages import run_pipeline, run_validate
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -23,6 +23,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="validate a spec folder before generation",
     )
     validate.add_argument("spec_folder", help="path to the spec folder")
+    run = subparsers.add_parser(
+        "run",
+        help="run the validate and planner stages for a spec folder",
+    )
+    run.add_argument("spec_folder", help="path to the spec folder")
     return parser
 
 
@@ -30,7 +35,11 @@ def main(argv: list[str] | None = None) -> int:
     """Runs the factory CLI and returns a process exit code."""
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command != "validate":
+    if args.command == "validate":
+        handler = run_validate
+    elif args.command == "run":
+        handler = run_pipeline
+    else:
         return 2
 
     try:
@@ -41,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        return run_validate(args.spec_folder, config=config)
+        return handler(args.spec_folder, config=config)
     except Exception as exc:
         redactor = Redactor(secret_values=[config.api_key] if config.api_key else [])
         print(redactor.redact_text(f"error: {exc}"), file=sys.stderr)
