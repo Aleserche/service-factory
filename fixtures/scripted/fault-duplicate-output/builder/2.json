@@ -1,0 +1,17 @@
+{
+  "content": null,
+  "structured": null,
+  "tool_calls": [
+    {
+      "id": "call_finish",
+      "type": "function",
+      "function": {
+        "name": "finish_stage",
+        "arguments": "{\"summary\": \"Implemented domain logic, publish use case and unit tests.\"}"
+      }
+    }
+  ],
+  "tokens_in": 120,
+  "tokens_out": 20,
+  "finish_reason": "tool_calls"
+}

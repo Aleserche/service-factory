@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Literal
 
+from factory_harness.faults import FaultController, FaultInjectingAdapter, load_fault_plan
 from factory_harness.limits import RunLimits, StageLimits
 from factory_harness.model import ModelAdapter, OpenAICompatibleAdapter, ScriptedAdapter
 from factory_harness.redaction import Redactor
@@ -50,6 +52,14 @@ ENV_KAFKA_SASL_PASSWORD = "KAFKA_SASL_PASSWORD"
 
 _ModelMode = Literal["scripted", "live"]
 _MODEL_MODES: tuple[_ModelMode, ...] = ("scripted", "live")
+_SCENARIO_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+
+def _validated_scenario(value: str, source: str) -> str:
+    normalized = value.strip()
+    if not normalized or not _SCENARIO_RE.fullmatch(normalized):
+        raise ValueError(f"fault_scenario_invalid: {source} must be a lowercase scenario slug")
+    return normalized
 
 
 class FactoryConfig(BaseModel):
@@ -149,9 +159,9 @@ def _model_from_toml(data: dict[str, Any]) -> tuple[_ModelMode, str]:
     if mode not in _MODEL_MODES:
         raise ValueError("model.mode must be 'scripted' or 'live'")
     scenario = raw_model.get("scenario", DEFAULT_SCENARIO)
-    if not isinstance(scenario, str) or not scenario.strip():
-        raise ValueError("model.scenario must be a non-empty string")
-    return mode, scenario.strip()
+    if not isinstance(scenario, str):
+        raise ValueError("fault_scenario_invalid: model.scenario must be a string")
+    return mode, _validated_scenario(scenario, "model.scenario")
 
 
 def _env_path(env: Mapping[str, str], name: str, default: str) -> Path:
@@ -232,10 +242,7 @@ def load_config(config_path: str | Path | None = None) -> FactoryConfig:
 
     scenario_env = env.get(ENV_SCENARIO)
     if scenario_env is not None:
-        normalized_scenario = scenario_env.strip()
-        if not normalized_scenario:
-            raise ValueError(f"{ENV_SCENARIO} must not be empty")
-        scenario = normalized_scenario
+        scenario = _validated_scenario(scenario_env, ENV_SCENARIO)
 
     target_kind: Literal["local", "kubernetes"] = "local"
     target_env = env.get(ENV_TARGET)
@@ -306,10 +313,37 @@ def make_config_redactor(config: FactoryConfig) -> Redactor:
     return Redactor(secret_values=list(config.secret_values()))
 
 
-def make_model_adapter(config: FactoryConfig) -> tuple[ModelAdapter, str]:
-    """Builds the configured model adapter and its bounded catalog name."""
+def _fault_plan_path(config: FactoryConfig) -> Path | None:
+    candidate = Path(config.scripted_fixtures_dir).parent / "faults" / f"{config.scenario}.yaml"
+    return candidate if candidate.is_file() else None
+
+
+def validate_scripted_scenario(config: FactoryConfig) -> None:
+    """Fails closed on invalid or missing scripted scenario before run state is created."""
+    if not _SCENARIO_RE.fullmatch(config.scenario):
+        raise ValueError("fault_scenario_invalid: scenario must be a lowercase slug")
     if config.model_mode == "scripted":
-        return ScriptedAdapter(config.scripted_fixtures_dir), "scripted"
+        scenario_dir = Path(config.scripted_fixtures_dir) / config.scenario
+        if not scenario_dir.is_dir():
+            raise ValueError(
+                f"fault_scenario_invalid: scripted scenario not found: {config.scenario}"
+            )
+
+
+def make_model_adapter(config: FactoryConfig) -> tuple[ModelAdapter, str]:
+    """Builds the configured adapter; scripted runs wrap a matching FaultPlan when present."""
+    if not _SCENARIO_RE.fullmatch(config.scenario):
+        raise ValueError("fault_scenario_invalid: scenario must be a lowercase slug")
+    plan_path = _fault_plan_path(config)
+    if config.model_mode == "scripted":
+        adapter: ModelAdapter = ScriptedAdapter(config.scripted_fixtures_dir)
+        adapter_name = "scripted"
+        if plan_path is not None:
+            plan = load_fault_plan(plan_path, expected_scenario=config.scenario)
+            return FaultInjectingAdapter(adapter, FaultController(plan)), "fault_injecting"
+        return adapter, adapter_name
+    if plan_path is not None:
+        raise ValueError("fault_plan_invalid: fault injection requires scripted model mode")
     if not config.model_alias:
         raise ValueError(f"live model mode requires {ENV_LLM_MODEL}")
     if not config.base_url:
@@ -328,4 +362,5 @@ __all__ = [
     "load_config",
     "make_config_redactor",
     "make_model_adapter",
+    "validate_scripted_scenario",
 ]

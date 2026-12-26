@@ -485,7 +485,7 @@ def test_cli_validate_adapter_error_fails_without_retry(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     fixtures = tmp_path / "empty-fixtures"
-    fixtures.mkdir()
+    (fixtures / "default").mkdir(parents=True)
     runs_dir = _scripted_env(monkeypatch, tmp_path, fixtures)
 
     exit_code = main(["validate", str(PINGPONG_DIR)])

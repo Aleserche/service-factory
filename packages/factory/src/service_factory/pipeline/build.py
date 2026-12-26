@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from factory_harness.context import estimate_request_tokens
@@ -20,7 +21,6 @@ from factory_harness.tools import (
     ToolRegistry,
     WorkspacePolicy,
     build_workspace_tool_registry,
-    paths_in_workspace,
     verify_protected_files,
 )
 
@@ -60,7 +60,7 @@ def builder_messages(
 ) -> list[ModelMessage]:
     """Builds initial builder context: plan, spec and workspace file manifest."""
 
-    files = paths_in_workspace(workspace, policy)
+    files = sorted(item.path for item in policy.protected_files)
     manifest_data = {
         "service_name": spec.service_name,
         "writable_globs": list(policy.writable_globs),
@@ -101,8 +101,33 @@ def repair_messages(
     """Builds repair context containing only failing gate evidence and cited files."""
 
     evidence_payload = redactor.redact_value(
-        [gate.model_dump(mode="json") for gate in failing_gates]
+        [
+            gate.model_dump(mode="json", exclude={"started_at", "finished_at", "artifacts"})
+            for gate in failing_gates
+        ]
     )
+    for item in evidence_payload:
+        facts = item.get("facts") if isinstance(item, dict) else None
+        if isinstance(facts, dict) and isinstance(facts.get("output_excerpt"), str):
+            stable_lines: list[str] = []
+            for line in facts["output_excerpt"].splitlines():
+                if line.startswith("%") or "[thrd:" in line:
+                    continue
+                normalized = re.sub(r"\b\d+(?:\.\d+)?s\b", "<duration>", line)
+                normalized = re.sub(r"127\.0\.0\.1:\d+", "127.0.0.1:<port>", normalized)
+                normalized = re.sub(
+                    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z",
+                    "<timestamp>",
+                    normalized,
+                )
+                normalized = re.sub(
+                    r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
+                    "<uuid>",
+                    normalized,
+                    flags=re.IGNORECASE,
+                )
+                stable_lines.append(normalized)
+            facts["output_excerpt"] = "\n".join(stable_lines)
     evidence_json = json.dumps(evidence_payload, sort_keys=True)
     cited: list[str] = []
     for gate in failing_gates:
@@ -198,6 +223,7 @@ def _executor(
     limits: LimitTracker,
     metrics: HarnessMetrics,
     redactor: Redactor,
+    fault_controller: object | None = None,
 ) -> ToolExecutor:
     return ToolExecutor(
         registry=registry,
@@ -210,6 +236,7 @@ def _executor(
         workspace=workspace,
         policy=policy,
         allowlist=list(stage_config.tool_allowlist),
+        fault_controller=fault_controller,
     )
 
 
@@ -245,6 +272,7 @@ def run_builder_stage(
         limits=limits,
         metrics=metrics,
         redactor=redactor,
+        fault_controller=getattr(adapter, "fault_controller", None),
     )
     messages = builder_messages(
         spec=spec,
@@ -269,6 +297,8 @@ def run_builder_stage(
         base_messages=messages,
         registry=registry,
         executor=executor,
+        start_call_index=1,
+        start_tool_sequence=1,
     )
     verify_protected_files(workspace, policy)
     manifest = BuildManifest(
@@ -296,6 +326,8 @@ def run_repair_turn(
     limits: LimitTracker,
     metrics: HarnessMetrics,
     redactor: Redactor,
+    start_call_index: int | None = None,
+    start_tool_sequence: int | None = None,
 ) -> ToolLoopResult:
     """Runs one bounded repair tool-loop turn with failing-gate context."""
 
@@ -312,6 +344,7 @@ def run_repair_turn(
         limits=limits,
         metrics=metrics,
         redactor=redactor,
+        fault_controller=getattr(adapter, "fault_controller", None),
     )
     messages = repair_messages(
         failing_gates=failing_gates,
@@ -334,6 +367,8 @@ def run_repair_turn(
         base_messages=messages,
         registry=registry,
         executor=executor,
+        start_call_index=start_call_index,
+        start_tool_sequence=start_tool_sequence,
     )
     verify_protected_files(workspace, policy)
     return result
@@ -377,6 +412,9 @@ def run_verifier_repair_stage(
         limits.record_repair_attempt(stage)
         metrics.record_repair_attempt(stage)
         failing = [gate for gate in gates if gate.status != "pass"]
+        prior_tool_calls = sum(
+            1 for row in store.list_tool_calls(run_id) if row.get("stage") != stage
+        )
         run_repair_turn(
             failing_gates=failing,
             workspace=workspace,
@@ -391,6 +429,8 @@ def run_verifier_repair_stage(
             limits=limits,
             metrics=metrics,
             redactor=redactor,
+            start_call_index=1 if repair_attempts == 1 else None,
+            start_tool_sequence=prior_tool_calls + 1 if repair_attempts == 1 else None,
         )
         gates = run_verifier_gates(
             workspace=workspace,

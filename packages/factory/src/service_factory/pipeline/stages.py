@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 import yaml
+from factory_harness.faults import bind_fault_controller
 from factory_harness.limits import LimitExceeded, LimitTracker
 from factory_harness.metrics.export import write_metrics_files
 from factory_harness.metrics.registry import HarnessMetrics
@@ -31,7 +32,12 @@ from factory_harness.state.store import RunStore
 from factory_harness.trace import record_trace_event, write_trace_jsonl
 from factory_harness.version import FACTORY_VERSION
 
-from service_factory.config import FactoryConfig, make_config_redactor, make_model_adapter
+from service_factory.config import (
+    FactoryConfig,
+    make_config_redactor,
+    make_model_adapter,
+    validate_scripted_scenario,
+)
 from service_factory.golden_path.manifest import GoldenPathManifest, load_template_manifest
 from service_factory.pipeline.artifacts import (
     ARTIFACT_DOD_PREVIEW,
@@ -262,6 +268,7 @@ def run_validate(
         return 2
 
     try:
+        validate_scripted_scenario(config)
         adapter, adapter_name = make_model_adapter(config)
     except Exception as exc:
         print(redactor.redact_text(f"error: {exc}"), file=err_stream)
@@ -296,6 +303,13 @@ def run_validate(
         )
 
         metrics = HarnessMetrics()
+        bind_fault_controller(
+            adapter,
+            store=store,
+            run_id=run_id,
+            redactor=redactor,
+            metrics=metrics,
+        )
         limits = LimitTracker(config.limits)
         artifacts = ArtifactStore(run_dir, run_id, redactor)
         runner = BaselineRunner(
@@ -517,6 +531,7 @@ def run_pipeline(
         return 2
 
     try:
+        validate_scripted_scenario(config)
         adapter, adapter_name = make_model_adapter(config)
     except Exception as exc:
         print(redactor.redact_text(f"error: {exc}"), file=err_stream)
@@ -552,6 +567,13 @@ def run_pipeline(
         )
 
         metrics = HarnessMetrics()
+        bind_fault_controller(
+            adapter,
+            store=store,
+            run_id=run_id,
+            redactor=redactor,
+            metrics=metrics,
+        )
         limits = LimitTracker(config.limits)
         artifacts = ArtifactStore(run_dir, run_id, redactor)
         runner = BaselineRunner(

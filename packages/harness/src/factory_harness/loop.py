@@ -17,6 +17,7 @@ from factory_harness.model import (
     ModelMessage,
     ModelOutputInvalid,
     ModelRequest,
+    ModelResponse,
     ModelUnavailableError,
 )
 from factory_harness.redaction import Redactor
@@ -102,6 +103,8 @@ def run_tool_loop(
     registry: ToolRegistry,
     executor: ToolExecutor,
     max_output_tokens: int = MAX_TOOL_LOOP_OUTPUT_TOKENS,
+    start_call_index: int | None = None,
+    start_tool_sequence: int | None = None,
 ) -> ToolLoopResult:
     """Runs a bounded model/tool conversation until ``finish_stage`` succeeds."""
 
@@ -114,7 +117,11 @@ def run_tool_loop(
     available_tokens = resolved_limits.max_tokens or limits.limits.max_tokens
     max_schema_retries = limits.limits.max_schema_retries
     conversation = [message.model_copy(deep=True) for message in base_messages]
-    next_tool_sequence = len(store.list_tool_calls(run_id)) + 1
+    next_tool_sequence = (
+        start_tool_sequence
+        if start_tool_sequence is not None
+        else len(store.list_tool_calls(run_id)) + 1
+    )
 
     turn = 0
     model_calls = 0
@@ -132,6 +139,11 @@ def run_tool_loop(
             metrics=metrics,
             tool_schemas=tool_schemas,
         )
+        planned_index = (
+            start_call_index + (turn - 1)
+            if start_call_index is not None
+            else store.next_model_call_index(run_id, stage)
+        )
         request = _build_request(
             model_alias=model_alias,
             messages=budget.messages,
@@ -139,7 +151,7 @@ def run_tool_loop(
             stage=stage,
             run_id=run_id,
             turn=turn,
-            call_index=store.next_model_call_index(run_id, stage),
+            call_index=planned_index,
             scenario=scenario,
             max_output_tokens=max_output_tokens,
         )
@@ -148,41 +160,128 @@ def run_tool_loop(
         call_index = int(request.metadata["model_call_index"])
         last_call_index = call_index
 
-        limits.before_model_call(stage)
-        call_id, allocated_index = store.start_model_call(
-            run_id,
-            stage,
-            scenario,
-            request_digest,
-            adapter_name,
-            attempt=turn,
-        )
-        if allocated_index != call_index:
-            raise AssertionError(
-                f"allocated model_call_index {allocated_index} != expected {call_index}"
+        cached = store.get_committed_model_response(run_id, stage, call_index, request_digest)
+        if cached is not None:
+            response = ModelResponse.model_validate(cached)
+            limits.before_model_call(stage)
+            limits.record_tokens(response.tokens_in, response.tokens_out, stage)
+            limits.check_wall_clock(stage)
+            metrics.record_model_call(
+                stage,
+                adapter_name,
+                "cached",
+                0.0,
+                response.tokens_in,
+                response.tokens_out,
             )
-        record_trace_event(
-            store,
-            run_id,
-            {
-                "stage": stage,
-                "attempt": turn,
-                "event": "model_request",
-                "status": "pending",
-                "payload_digest": request_digest,
-            },
-            redactor=redactor,
-        )
+            model_calls += 1
+        else:
+            limits.before_model_call(stage)
+            existing_call = store.get_model_call_by_index(run_id, stage, call_index)
+            if existing_call is not None:
+                if existing_call.get("status") == "committed":
+                    raise ModelAdapterError(
+                        f"model response cache conflict for {stage} call {call_index}"
+                    )
+                call_id = int(existing_call["id"])
+                store.restart_model_call(
+                    call_id,
+                    scenario=scenario,
+                    request_digest=request_digest,
+                    adapter=adapter_name,
+                    attempt=turn,
+                )
+                allocated_index = call_index
+            else:
+                call_id, allocated_index = store.start_model_call(
+                    run_id,
+                    stage,
+                    scenario,
+                    request_digest,
+                    adapter_name,
+                    attempt=turn,
+                )
+            if allocated_index != call_index:
+                raise AssertionError(
+                    f"allocated model_call_index {allocated_index} != expected {call_index}"
+                )
+            record_trace_event(
+                store,
+                run_id,
+                {
+                    "stage": stage,
+                    "attempt": turn,
+                    "event": "model_request",
+                    "status": "pending",
+                    "payload_digest": request_digest,
+                },
+                redactor=redactor,
+            )
 
-        started = time.monotonic()
-        try:
-            response = adapter.complete(request)
-        except ModelUnavailableError as exc:
+            started = time.monotonic()
+            try:
+                response = adapter.complete(request)
+            except ModelUnavailableError as exc:
+                duration_s = time.monotonic() - started
+                duration_ms = max(0, int(round(duration_s * 1000)))
+                store.fail_model_call(call_id, "model_unavailable", duration_ms)
+                metrics.record_model_call(stage, adapter_name, "error", duration_s, 0, 0)
+                metrics.record_model_error(stage, "model_unavailable")
+                record_trace_event(
+                    store,
+                    run_id,
+                    {
+                        "stage": stage,
+                        "attempt": turn,
+                        "event": "model_response",
+                        "status": "error",
+                        "duration_ms": duration_ms,
+                        "tokens_in": 0,
+                        "tokens_out": 0,
+                        "error_code": "model_unavailable",
+                    },
+                    redactor=redactor,
+                )
+                raise ModelUnavailableError(str(exc)) from exc
+            except Exception as exc:
+                duration_s = time.monotonic() - started
+                duration_ms = max(0, int(round(duration_s * 1000)))
+                store.fail_model_call(call_id, "adapter_error", duration_ms)
+                metrics.record_model_call(stage, adapter_name, "error", duration_s, 0, 0)
+                metrics.record_model_error(stage, "adapter_error")
+                record_trace_event(
+                    store,
+                    run_id,
+                    {
+                        "stage": stage,
+                        "attempt": turn,
+                        "event": "model_response",
+                        "status": "error",
+                        "duration_ms": duration_ms,
+                        "tokens_in": 0,
+                        "tokens_out": 0,
+                        "error_code": "adapter_error",
+                    },
+                    redactor=redactor,
+                )
+                if isinstance(exc, ModelAdapterError):
+                    raise
+                raise ModelAdapterError(f"model adapter error: {type(exc).__name__}") from exc
+
             duration_s = time.monotonic() - started
             duration_ms = max(0, int(round(duration_s * 1000)))
-            store.fail_model_call(call_id, "model_unavailable", duration_ms)
-            metrics.record_model_call(stage, adapter_name, "error", duration_s, 0, 0)
-            metrics.record_model_error(stage, "model_unavailable")
+            raw_payload = response.model_dump(mode="json")
+            redacted_payload = redactor.redact_value(raw_payload)
+            response_digest = canonical_sha256(redacted_payload)
+            # Keep raw tool arguments as replay authority; traces/metrics/exports stay redacted.
+            store.complete_model_call(
+                call_id,
+                raw_payload,
+                response.tokens_in,
+                response.tokens_out,
+                response.finish_reason,
+                duration_ms,
+            )
             record_trace_event(
                 store,
                 run_id,
@@ -190,80 +289,29 @@ def run_tool_loop(
                     "stage": stage,
                     "attempt": turn,
                     "event": "model_response",
-                    "status": "error",
+                    "status": "ok",
                     "duration_ms": duration_ms,
-                    "tokens_in": 0,
-                    "tokens_out": 0,
-                    "error_code": "model_unavailable",
+                    "tokens_in": response.tokens_in,
+                    "tokens_out": response.tokens_out,
+                    "payload_digest": response_digest,
                 },
                 redactor=redactor,
             )
-            raise ModelUnavailableError(str(exc)) from exc
-        except Exception as exc:
-            duration_s = time.monotonic() - started
-            duration_ms = max(0, int(round(duration_s * 1000)))
-            store.fail_model_call(call_id, "adapter_error", duration_ms)
-            metrics.record_model_call(stage, adapter_name, "error", duration_s, 0, 0)
-            metrics.record_model_error(stage, "adapter_error")
-            record_trace_event(
-                store,
-                run_id,
-                {
-                    "stage": stage,
-                    "attempt": turn,
-                    "event": "model_response",
-                    "status": "error",
-                    "duration_ms": duration_ms,
-                    "tokens_in": 0,
-                    "tokens_out": 0,
-                    "error_code": "adapter_error",
-                },
-                redactor=redactor,
+            model_calls += 1
+            raw_tool_calls = list(response.tool_calls)
+            model_outcome = "success" if raw_tool_calls else "invalid"
+            metrics.record_model_call(
+                stage,
+                adapter_name,
+                model_outcome,
+                duration_s,
+                response.tokens_in,
+                response.tokens_out,
             )
-            if isinstance(exc, ModelAdapterError):
-                raise
-            raise ModelAdapterError(f"model adapter error: {type(exc).__name__}") from exc
+            limits.record_tokens(response.tokens_in, response.tokens_out, stage)
+            limits.check_wall_clock(stage)
 
-        duration_s = time.monotonic() - started
-        duration_ms = max(0, int(round(duration_s * 1000)))
-        redacted_payload = redactor.redact_value(response.model_dump(mode="json"))
-        response_digest = canonical_sha256(redacted_payload)
-        store.complete_model_call(
-            call_id,
-            redacted_payload,
-            response.tokens_in,
-            response.tokens_out,
-            response.finish_reason,
-            duration_ms,
-        )
-        record_trace_event(
-            store,
-            run_id,
-            {
-                "stage": stage,
-                "attempt": turn,
-                "event": "model_response",
-                "status": "ok",
-                "duration_ms": duration_ms,
-                "tokens_in": response.tokens_in,
-                "tokens_out": response.tokens_out,
-                "payload_digest": response_digest,
-            },
-            redactor=redactor,
-        )
-        model_calls += 1
         raw_tool_calls = list(response.tool_calls)
-        model_outcome = "success" if raw_tool_calls else "invalid"
-        metrics.record_model_call(
-            stage,
-            adapter_name,
-            model_outcome,
-            duration_s,
-            response.tokens_in,
-            response.tokens_out,
-        )
-        limits.record_tokens(response.tokens_in, response.tokens_out, stage)
-        limits.check_wall_clock(stage)
 
         if not raw_tool_calls:
             invalid_responses += 1

@@ -1,0 +1,17 @@
+{
+  "content": null,
+  "structured": null,
+  "tool_calls": [
+    {
+      "id": "call_fix_finish",
+      "type": "function",
+      "function": {
+        "name": "finish_stage",
+        "arguments": "{\"summary\": \"Restored the accepted status returned by the use case.\"}"
+      }
+    }
+  ],
+  "tokens_in": 80,
+  "tokens_out": 20,
+  "finish_reason": "tool_calls"
+}

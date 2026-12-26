@@ -1,0 +1,17 @@
+{
+  "content": null,
+  "structured": null,
+  "tool_calls": [
+    {
+      "id": "call_1",
+      "type": "function",
+      "function": {
+        "name": "write_file",
+        "arguments": "{\"path\": \"src/pingpong/domain/__init__.py\", \"content\": \"\\\"\\\"\\\"Domain layer.\\\"\\\"\\\"\\n\"}"
+      }
+    }
+  ],
+  "tokens_in": 100,
+  "tokens_out": 50,
+  "finish_reason": "tool_calls"
+}

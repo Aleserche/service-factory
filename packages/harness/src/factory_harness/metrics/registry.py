@@ -83,6 +83,14 @@ class HarnessMetrics:
             ("stage",),
             registry=self.registry,
         )
+        self.checkpoint_resumes_total = Counter(
+            f"{catalog.PREFIX}{catalog.CHECKPOINT_RESUMES_TOTAL}",
+            catalog.METRIC_FAMILIES[
+                f"{catalog.PREFIX}{catalog.CHECKPOINT_RESUMES_TOTAL}"
+            ].description,
+            ("stage",),
+            registry=self.registry,
+        )
         self.context_tokens = Gauge(
             f"{catalog.PREFIX}{catalog.CONTEXT_TOKENS}",
             catalog.METRIC_FAMILIES[f"{catalog.PREFIX}{catalog.CONTEXT_TOKENS}"].description,
@@ -152,6 +160,14 @@ class HarnessMetrics:
             f"{catalog.PREFIX}{catalog.REPAIR_ATTEMPTS_TOTAL}",
             catalog.METRIC_FAMILIES[f"{catalog.PREFIX}{catalog.REPAIR_ATTEMPTS_TOTAL}"].description,
             ("stage",),
+            registry=self.registry,
+        )
+        self.fault_injections_total = Counter(
+            f"{catalog.PREFIX}{catalog.FAULT_INJECTIONS_TOTAL}",
+            catalog.METRIC_FAMILIES[
+                f"{catalog.PREFIX}{catalog.FAULT_INJECTIONS_TOTAL}"
+            ].description,
+            ("stage", "fault"),
             registry=self.registry,
         )
         self.run_duration_seconds = Histogram(
@@ -262,6 +278,10 @@ class HarnessMetrics:
         stage_label = _normalize(stage, catalog.STAGE_LABEL_VALUES)
         self.checkpoints_total.labels(stage=stage_label).inc()
 
+    def record_checkpoint_resume(self, stage: str) -> None:
+        stage_label = _normalize(stage, catalog.STAGE_LABEL_VALUES)
+        self.checkpoint_resumes_total.labels(stage=stage_label).inc()
+
     def set_context_tokens(
         self,
         stage: str,
@@ -314,6 +334,11 @@ class HarnessMetrics:
     def record_repair_attempt(self, stage: str) -> None:
         stage_label = _normalize(stage, catalog.STAGE_LABEL_VALUES)
         self.repair_attempts_total.labels(stage=stage_label).inc()
+
+    def record_fault_injection(self, stage: str, fault: str) -> None:
+        stage_label = _normalize(stage, catalog.STAGE_LABEL_VALUES)
+        fault_label = _normalize(fault, catalog.FAULT_LABEL_VALUES)
+        self.fault_injections_total.labels(stage=stage_label, fault=fault_label).inc()
 
     def record_run(self, mode: str, outcome: str, duration_s: float) -> None:
         mode_label = _normalize(mode, catalog.MODE_LABEL_VALUES)

@@ -81,6 +81,15 @@ CONTEXT_KIND_LABEL_VALUES = (*CONTEXT_KINDS, "other")
 DECISIONS = ("yes", "no")
 DECISION_LABEL_VALUES = (*DECISIONS, "other")
 
+FAULTS = (
+    "duplicate_response",
+    "transient_failure",
+    "crash_before_execute",
+    "crash_after_side_effect",
+    "crash_after_commit",
+)
+FAULT_LABEL_VALUES = (*FAULTS, "other")
+
 TOOLS = ("list_files", "read_file", "write_file", "finish_stage")
 TOOL_LABEL_VALUES = (*TOOLS, "other")
 TOOL_OUTCOMES = ("success", "error", "rejected", "duplicate")
@@ -111,6 +120,7 @@ MODEL_TOKENS_TOTAL = "model_tokens_total"
 MODEL_SCHEMA_RETRIES_TOTAL = "model_schema_retries_total"
 MODEL_ERRORS_TOTAL = "model_errors_total"
 CHECKPOINTS_TOTAL = "checkpoints_total"
+CHECKPOINT_RESUMES_TOTAL = "checkpoint_resumes_total"
 CONTEXT_TOKENS = "context_tokens"
 CONTEXT_COMPACTIONS_TOTAL = "context_compactions_total"
 LIMIT_HITS_TOTAL = "limit_hits_total"
@@ -121,6 +131,7 @@ TOOL_CALL_DURATION_SECONDS = "tool_call_duration_seconds"
 DUPLICATE_SUPPRESSIONS_TOTAL = "duplicate_suppressions_total"
 PENDING_RECONCILIATIONS_TOTAL = "pending_reconciliations_total"
 REPAIR_ATTEMPTS_TOTAL = "repair_attempts_total"
+FAULT_INJECTIONS_TOTAL = "fault_injections_total"
 RUN_DURATION_SECONDS = "run_duration_seconds"
 RUNS_TOTAL = "runs_total"
 
@@ -167,6 +178,12 @@ METRIC_FAMILIES: dict[str, MetricFamilySpec] = {
             "Model errors by bounded status.",
         ),
         _family(CHECKPOINTS_TOTAL, "counter", ("stage",), "Committed checkpoints per stage."),
+        _family(
+            CHECKPOINT_RESUMES_TOTAL,
+            "counter",
+            ("stage",),
+            "Checkpoint resumes per stage.",
+        ),
         _family(
             CONTEXT_TOKENS,
             "gauge",
@@ -228,6 +245,12 @@ METRIC_FAMILIES: dict[str, MetricFamilySpec] = {
             "counter",
             ("stage",),
             "Repair attempts per stage.",
+        ),
+        _family(
+            FAULT_INJECTIONS_TOTAL,
+            "counter",
+            ("stage", "fault"),
+            "Injected deterministic faults by stage and bounded fault kind.",
         ),
         _family(
             RUN_DURATION_SECONDS,

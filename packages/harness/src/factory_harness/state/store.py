@@ -648,6 +648,47 @@ class RunStore:
             )
         return dict(row) if row is not None else None
 
+    def get_model_call_by_index(
+        self, run_id: str, stage: str, model_call_index: int
+    ) -> dict[str, Any] | None:
+        with self._lock:
+            row = (
+                self._connection()
+                .execute(
+                    """
+                    SELECT * FROM model_calls
+                    WHERE run_id = ? AND stage = ? AND model_call_index = ?
+                    """,
+                    (run_id, stage, model_call_index),
+                )
+                .fetchone()
+            )
+        return dict(row) if row is not None else None
+
+    def restart_model_call(
+        self,
+        call_id: int,
+        *,
+        scenario: str,
+        request_digest: str,
+        adapter: str,
+        attempt: int,
+    ) -> None:
+        """Resets an interrupted pending/failed model call row for replay."""
+        with self._lock, self._connection() as conn:
+            cursor = conn.execute(
+                """
+                UPDATE model_calls
+                SET status = 'pending', scenario = ?, request_digest = ?, adapter = ?,
+                    attempt = ?, response_json = NULL, tokens_in = NULL, tokens_out = NULL,
+                    finish_reason = NULL, error_code = NULL, duration_ms = NULL
+                WHERE id = ? AND status != 'committed'
+                """,
+                (scenario, request_digest, adapter, attempt, call_id),
+            )
+            if cursor.rowcount == 0:
+                raise KeyError(call_id)
+
     def list_model_calls(self, run_id: str) -> list[dict[str, Any]]:
         with self._lock:
             rows = (
