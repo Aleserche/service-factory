@@ -68,8 +68,9 @@ Sanitized run evidence is committed under `docs/runs/`:
 | `docs/runs/faults/` | Fault-injection suite: all three scenarios (crash/resume, duplicate output, flaky tool) with per-run reports/traces/metrics, `summary.json` (3/3 pass), aggregate harness metrics (`aggregate.json`, `aggregate.prom`) and `trace_summary.json` |
 | `docs/runs/consecutive/` | Five consecutive unattended runs from recorded approval (`run-1`..`run-5`) with per-run reports/traces/metrics, `summary.json` (5/5 pass, 0 manual edits), aggregate harness metrics and `trace_summary.json` |
 
-Regenerate everything from fresh offline runs with `make publish` (it atomically replaces
-`docs/runs/` only after all runs and the scan succeed). Raw `runs/` stays local and
+Regenerate everything from fresh offline runs with `make publish` (it stages the whole
+`docs/runs/` tree on the same filesystem and swaps it into place with rollback only after
+all runs, summaries and scans succeed). Raw `runs/` stays local and
 gitignored. Published copies pass the redaction boundary and contain no credentials,
 tokens, kubeconfig material, private addresses or machine paths. `make scan-published`
 scans `docs/runs/` deterministically and exits non-zero on findings.
@@ -85,6 +86,7 @@ scans `docs/runs/` deterministically and exits non-zero on findings.
 | `make check` | Format, lint, type check, import-architecture boundary, rejection corpus, service-agnostic scans and non-Docker tests (no Docker required) |
 | `make eval` | Docker-backed evaluation gate: `make demo`, full Docker-marked suite (echo-chain end-to-end, fault suite 3/3 + aggregate, metrics coverage, five consecutive runs, release/report/target tests) and published-tree scan |
 | `make test` | Run the full pytest suite (including Docker-marked tests) |
+| `make docker-test` | Run only Docker-marked tests (`pytest -m docker`) |
 | `make record-demo-approval` | Recompute and rewrite `approvals/pingpong-demo.json` from the deterministic PingPong digests |
 | `make format` / `make lint` / `make lock` | Format, lint, refresh `uv.lock` |
 

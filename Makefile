@@ -1,4 +1,4 @@
-.PHONY: check test format lint lock demo publish publish-pingpong scan-published eval record-demo-approval
+.PHONY: check test docker-test format lint lock demo publish publish-pingpong scan-published eval record-demo-approval
 
 check:
 	uv run ruff format --check .

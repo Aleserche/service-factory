@@ -57,13 +57,16 @@ def _report_document(**overrides: Any) -> dict[str, Any]:
 
 def _write_fake_run(run_dir: Path, *, report: dict[str, Any] | None = None) -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
+    report_document = report if report is not None else _report_document()
     (run_dir / "report.json").write_text(
-        json.dumps(report if report is not None else _report_document()),
+        json.dumps(report_document),
         encoding="utf-8",
     )
     (run_dir / "report.md").write_text("# Report\n", encoding="utf-8")
     (run_dir / "trace.jsonl").write_text("{}\n", encoding="utf-8")
-    (run_dir / "metrics.json").write_text("{}\n", encoding="utf-8")
+    metrics_document = json.loads((PUBLISHED_PINGPONG / "metrics.json").read_text(encoding="utf-8"))
+    metrics_document["run_id"] = report_document.get("run_id", metrics_document["run_id"])
+    (run_dir / "metrics.json").write_text(json.dumps(metrics_document), encoding="utf-8")
     (run_dir / "metrics.prom").write_text("# empty\n", encoding="utf-8")
 
 
@@ -231,6 +234,35 @@ def test_publication_rejects_missing_failed_or_invalid_gate_evidence(tmp_path: P
         _write_fake_run(run_dir, report=report)
         with pytest.raises(PublicationError):
             publish_run_snapshot(run_dir, tmp_path / f"published-{index}")
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "failed_status",
+        "missing_harness_metrics",
+        "limit_hit",
+        "run_id_mismatch",
+        "manual_edits",
+    ],
+)
+def test_publication_rejects_invalid_metrics_metadata(tmp_path: Path, mutation: str) -> None:
+    run_dir = tmp_path / "runs" / "bad-metrics"
+    _write_fake_run(run_dir)
+    metrics = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    if mutation == "failed_status":
+        metrics["status"] = "failed"
+    elif mutation == "missing_harness_metrics":
+        metrics.pop("harness_metrics")
+    elif mutation == "limit_hit":
+        metrics["harness_metrics"]["factory_harness_limit_hits_total"]["samples"][0]["value"] = 1.0
+    elif mutation == "run_id_mismatch":
+        metrics["run_id"] = "different-run-id"
+    elif mutation == "manual_edits":
+        metrics["manual_edits"] = 1
+    (run_dir / "metrics.json").write_text(json.dumps(metrics), encoding="utf-8")
+    with pytest.raises(PublicationError):
+        publish_run_snapshot(run_dir, tmp_path / "published")
 
 
 def test_publication_rejects_missing_artifacts_without_touching_existing_destination(

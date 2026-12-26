@@ -27,6 +27,10 @@ PUBLISHED_RUN_FILES: tuple[str, ...] = (
 
 _PEM_PRIVATE_KEY_RE = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
 _KUBECONFIG_KIND_RE = re.compile(r"(?m)^\s*kind:\s*Config\s*$")
+_SENSITIVE_FILENAME_RE = re.compile(
+    r"(?i)(?:\b(?:api[_-]?key|token|secret|password)[_-][A-Za-z0-9_-]{8,}\b"
+    r"|(?:^|[_-])(?:credentials|kubeconfig)(?:[_.-]|$))"
+)
 _MACHINE_PATH_RES: tuple[re.Pattern[str], ...] = (
     re.compile(r"(?<![\w:/])/(?:home|Users)/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._+@%=-]+)*/?"),
     re.compile(
@@ -68,7 +72,7 @@ def _scan_text(text: str) -> list[tuple[int, str]]:
     return findings
 
 
-def _validate_report(document: Any) -> None:
+def _validate_report(document: Any) -> RunReport:
     try:
         report = RunReport.model_validate(document)
     except ValidationError as exc:
@@ -90,6 +94,38 @@ def _validate_report(document: Any) -> None:
         raise PublicationError("cannot publish a run with manual edits")
     if report_overall(report.gates) != "pass":
         raise PublicationError("cannot publish a report with invalid or failing gate evidence")
+    return report
+
+
+def _validate_metrics(document: Any, report: RunReport) -> None:
+    if not isinstance(document, dict):
+        raise PublicationError("metrics.json must contain a JSON object")
+    metrics_run_id = document.get("run_id")
+    if not isinstance(metrics_run_id, str) or metrics_run_id != report.run_id:
+        raise PublicationError("cannot publish metrics whose run_id does not match the report")
+    if document.get("status") != "completed":
+        raise PublicationError("cannot publish a run whose metrics status is not completed")
+    if document.get("mode") not in (None, "scripted"):
+        raise PublicationError("cannot publish non-scripted metrics")
+    if document.get("manual_edits") not in (None, 0):
+        raise PublicationError("cannot publish metrics with manual edits")
+    families = document.get("harness_metrics")
+    if not isinstance(families, dict) or not families:
+        raise PublicationError("cannot publish metrics without harness_metrics")
+    limit_family = families.get("factory_harness_limit_hits_total")
+    if not isinstance(limit_family, dict):
+        raise PublicationError("cannot publish metrics without limit-hit samples")
+    samples = limit_family.get("samples")
+    if not isinstance(samples, list):
+        raise PublicationError("cannot publish metrics with invalid limit-hit samples")
+    if any(float(sample.get("value") or 0.0) != 0.0 for sample in samples):
+        raise PublicationError("cannot publish a run that hit a configured limit")
+
+
+def validate_publishable_run(report_document: Any, metrics_document: Any) -> None:
+    """Validates that a scripted local run has passing report and completed metrics."""
+    report = _validate_report(report_document)
+    _validate_metrics(metrics_document, report)
 
 
 def _sanitized_path_replacements(run_path: Path) -> tuple[tuple[str, str], ...]:
@@ -128,17 +164,27 @@ def sanitize_run_artifacts(
     path_replacements = _sanitized_path_replacements(run_path)
 
     sanitized: dict[str, str] = {}
+    report_document: Any = None
     for name in PUBLISHED_RUN_FILES:
         try:
             raw = (run_path / name).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             raise PublicationError(f"cannot read publishable artifact {name}") from exc
         cleaned = _sanitize_paths(active_redactor.redact_text(raw), path_replacements)
-        if name == "report.json" and require_pass:
+        if require_pass and name == "report.json":
             try:
-                _validate_report(json.loads(cleaned))
+                report_document = json.loads(cleaned)
             except json.JSONDecodeError as exc:
                 raise PublicationError("report.json is not valid JSON") from exc
+            _validate_report(report_document)
+        if require_pass and name == "metrics.json":
+            if report_document is None:
+                raise PublicationError("report.json must be validated before metrics.json")
+            try:
+                metrics_document = json.loads(cleaned)
+            except json.JSONDecodeError as exc:
+                raise PublicationError("metrics.json is not valid JSON") from exc
+            _validate_metrics(metrics_document, _validate_report(report_document))
         findings = _scan_text(cleaned)
         if findings:
             codes = sorted({code for _, code in findings})
@@ -160,6 +206,8 @@ def _swap_directory(staged_dir: Path, destination: Path) -> None:
     if destination.exists() and not destination.is_dir():
         raise PublicationError(f"publication destination is not a directory: {destination}")
     destination.parent.mkdir(parents=True, exist_ok=True)
+    if os.stat(staged_dir).st_dev != os.stat(destination.parent).st_dev:
+        raise PublicationError("publication staging and destination must be on the same filesystem")
     backup: Path | None = None
     try:
         if destination.exists():
@@ -244,6 +292,16 @@ def scan_published_tree(path: str | Path) -> list[PublishedFinding]:
             )
             continue
         relative = str(candidate.relative_to(root)).replace(os.sep, "/")
+        if _scan_text(relative) or any(
+            _SENSITIVE_FILENAME_RE.search(part) for part in Path(relative).parts
+        ):
+            findings.append(
+                PublishedFinding(
+                    path="<redacted-path>",
+                    line=1,
+                    code="secret_filename_detected",
+                )
+            )
         for line, code in _scan_text(text):
             findings.append(PublishedFinding(path=relative, line=line, code=code))
     return findings
@@ -296,5 +354,6 @@ __all__ = [
     "require_clean_published_tree",
     "sanitize_run_artifacts",
     "scan_published_tree",
+    "validate_publishable_run",
     "write_published_json",
 ]

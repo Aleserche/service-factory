@@ -10,7 +10,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-_ENV_PREFIXES_TO_CLEAR = ("FACTORY_", "KAFKA_")
+_ENV_PREFIXES_TO_CLEAR = ("FACTORY_", "KAFKA_", "DEMO_")
 
 
 @dataclass(frozen=True)

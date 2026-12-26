@@ -22,9 +22,11 @@ from demo import run_demo as _run_demo  # noqa: E402
 from factory_harness.metrics import write_aggregate_files  # noqa: E402
 from factory_harness.redaction import Redactor  # noqa: E402
 from service_factory.publication import (  # noqa: E402
+    PublicationError,
     publish_run_snapshot,
     replace_directory,
     require_clean_published_tree,
+    validate_publishable_run,
     write_published_json,
 )
 
@@ -108,29 +110,10 @@ def _validate_run(run_dir: Path) -> dict[str, Any]:
         metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise PublishError(f"run {run_dir.name} wrote unreadable report/metrics") from exc
-    if report.get("overall") != "pass":
-        raise PublishError(f"run {run_dir.name} report overall is not pass")
-    if report.get("mode") != "scripted" or report.get("target", {}).get("kind") != "local":
-        raise PublishError(f"run {run_dir.name} is not a scripted local run")
-    gates = report.get("gates")
-    if not isinstance(gates, list) or [gate.get("gate_id") for gate in gates] != [
-        f"G{index}" for index in range(1, 10)
-    ]:
-        raise PublishError(f"run {run_dir.name} does not have exactly gates G1-G9")
-    if any(not isinstance(gate, dict) or gate.get("status") != "pass" for gate in gates):
-        raise PublishError(f"run {run_dir.name} has a non-pass gate")
-    manual_edits = report.get("manual_edits")
-    if not isinstance(manual_edits, dict) or manual_edits.get("count") != 0:
-        raise PublishError(f"run {run_dir.name} has manual edits")
-    if metrics.get("status") != "completed":
-        raise PublishError(f"run {run_dir.name} metrics status is not completed")
-    limit_samples = (
-        metrics.get("harness_metrics", {})
-        .get("factory_harness_limit_hits_total", {})
-        .get("samples", [])
-    )
-    if any(float(sample.get("value") or 0.0) != 0.0 for sample in limit_samples):
-        raise PublishError(f"run {run_dir.name} hit a configured limit")
+    try:
+        validate_publishable_run(report, metrics)
+    except PublicationError as exc:
+        raise PublishError(f"run {run_dir.name}: {exc}") from exc
     return metrics
 
 
@@ -200,9 +183,9 @@ def publish_all(
     redactor = Redactor()
 
     def execute(bootstrap: str) -> dict[str, Any]:
-        runs_root = repo_root / "runs"
-        runs_root.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix=".publish-", dir=runs_root) as temp_name:
+        docs_root = repo_root / "docs"
+        docs_root.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".publish-", dir=docs_root) as temp_name:
             temp_root = Path(temp_name)
             runs_dir = temp_root / "runs"
             runs_dir.mkdir(parents=True)
@@ -210,9 +193,9 @@ def publish_all(
             staged_runs.mkdir(parents=True)
 
             demo_result = _run_demo(repo_root, kafka_bootstrap=bootstrap, publish=False)
-            publish_run_snapshot(
-                demo_result["run_dir"], staged_runs / "pingpong", redactor=redactor
-            )
+            demo_run_dir = Path(demo_result["run_dir"])
+            _validate_run(demo_run_dir)
+            publish_run_snapshot(demo_run_dir, staged_runs / "pingpong", redactor=redactor)
 
             fault_runs: list[Path] = []
             fault_scenarios_summary: list[dict[str, str]] = []
