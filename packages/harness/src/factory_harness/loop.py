@@ -26,7 +26,7 @@ from factory_harness.state.store import RunStore
 from factory_harness.tools import ToolExecutor, ToolRegistry
 from factory_harness.trace import record_trace_event
 
-MAX_TOOL_LOOP_OUTPUT_TOKENS = 4096
+MAX_TOOL_LOOP_OUTPUT_TOKENS = 16384
 
 
 @dataclass(frozen=True)
