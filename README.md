@@ -70,7 +70,9 @@ Sanitized run evidence is committed under `docs/runs/`:
 
 Regenerate everything from fresh offline runs with `make publish` (it stages the whole
 `docs/runs/` tree on the same filesystem and swaps it into place with rollback only after
-all runs, summaries and scans succeed). Raw `runs/` stays local and
+all runs, summaries and scans succeed; the swap uses two renames, so if the process is
+hard-killed between them, restore the hidden `.runs.old.*` backup or rerun `make publish`).
+Raw `runs/` stays local and
 gitignored. Published copies pass the redaction boundary and contain no credentials,
 tokens, kubeconfig material, private addresses or machine paths. `make scan-published`
 scans `docs/runs/` deterministically and exits non-zero on findings.
