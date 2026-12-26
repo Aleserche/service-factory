@@ -20,7 +20,7 @@ from service_factory.approvals import (
     reject_run,
     verify_recorded_approval,
 )
-from service_factory.config import FactoryConfig, load_config
+from service_factory.config import FactoryConfig, load_config, make_config_redactor
 from service_factory.pipeline.resume import resume_run
 from service_factory.pipeline.stages import run_pipeline, run_validate
 
@@ -76,7 +76,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _redactor_for(config: FactoryConfig) -> Redactor:
-    return Redactor(secret_values=[config.api_key] if config.api_key else [])
+    return make_config_redactor(config)
 
 
 def _run_approval_command(args: argparse.Namespace, *, config: FactoryConfig) -> int:

@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 from factory_harness.limits import RunLimits, StageLimits
 from factory_harness.model import ModelAdapter, OpenAICompatibleAdapter, ScriptedAdapter
+from factory_harness.redaction import Redactor
 from pydantic import BaseModel, ConfigDict, Field
 
 DEFAULT_CONFIG_PATH = Path("config/factory.toml")
@@ -26,6 +27,26 @@ ENV_LLM_API_KEY = "FACTORY_LLM_API_KEY"
 ENV_RUNS_DIR = "FACTORY_RUNS_DIR"
 ENV_SCRIPTED_FIXTURES_DIR = "FACTORY_SCRIPTED_FIXTURES_DIR"
 ENV_TARGET = "FACTORY_TARGET"
+ENV_GITOPS_REPO = "FACTORY_GITOPS_REPO"
+ENV_GITOPS_BRANCH = "FACTORY_GITOPS_BRANCH"
+ENV_GITOPS_REMOTE = "FACTORY_GITOPS_REMOTE"
+ENV_GITOPS_TOKEN = "FACTORY_GITOPS_TOKEN"
+ENV_GITOPS_USER = "FACTORY_GITOPS_USER"
+ENV_REGISTRY = "FACTORY_REGISTRY"
+ENV_BUILDKIT_ADDR = "FACTORY_BUILDKIT_ADDR"
+ENV_BUILDCTL_BIN = "FACTORY_BUILDCTL_BIN"
+ENV_KUBECTL_BIN = "FACTORY_KUBECTL_BIN"
+ENV_KUBECONFIG = "FACTORY_KUBECONFIG"
+ENV_ARGOCD_URL = "FACTORY_ARGOCD_URL"
+ENV_ARGOCD_TOKEN = "FACTORY_ARGOCD_TOKEN"
+ENV_ARGOCD_APP = "FACTORY_ARGOCD_APP"
+ENV_ARGOCD_VERIFY_TLS = "FACTORY_ARGOCD_VERIFY_TLS"
+ENV_WAIT_READY_TIMEOUT_S = "FACTORY_WAIT_READY_TIMEOUT_S"
+ENV_KAFKA_BOOTSTRAP_SERVERS = "KAFKA_BOOTSTRAP_SERVERS"
+ENV_KAFKA_SECURITY_PROTOCOL = "KAFKA_SECURITY_PROTOCOL"
+ENV_KAFKA_SASL_MECHANISM = "KAFKA_SASL_MECHANISM"
+ENV_KAFKA_SASL_USERNAME = "KAFKA_SASL_USERNAME"
+ENV_KAFKA_SASL_PASSWORD = "KAFKA_SASL_PASSWORD"
 
 _ModelMode = Literal["scripted", "live"]
 _MODEL_MODES: tuple[_ModelMode, ...] = ("scripted", "live")
@@ -45,7 +66,42 @@ class FactoryConfig(BaseModel):
     runs_dir: Path = Path(DEFAULT_RUNS_DIR)
     scripted_fixtures_dir: Path = Path(DEFAULT_SCRIPTED_FIXTURES_DIR)
     target_kind: Literal["local", "kubernetes"] = "local"
+    gitops_repo: Path | None = None
+    gitops_branch: str | None = None
+    gitops_remote: str = "origin"
+    gitops_token: str | None = Field(default=None, repr=False)
+    gitops_user: str | None = None
+    registry: str | None = None
+    buildkit_addr: str | None = None
+    buildctl_bin: str = "buildctl"
+    kubectl_bin: str = "kubectl"
+    kubeconfig: Path | None = None
+    argocd_url: str | None = None
+    argocd_token: str | None = Field(default=None, repr=False)
+    argocd_app: str | None = None
+    argocd_verify_tls: bool = True
+    wait_ready_timeout_s: float = 300.0
+    kafka_bootstrap_servers: str | None = Field(default=None, repr=False)
+    kafka_security_protocol: str | None = None
+    kafka_sasl_mechanism: str | None = None
+    kafka_sasl_username: str | None = None
+    kafka_sasl_password: str | None = Field(default=None, repr=False)
     config_path: Path | None = None
+
+    def secret_values(self) -> tuple[str, ...]:
+        """Returns configured secret/private values that must be redacted from outputs."""
+        candidates = (
+            self.api_key,
+            self.gitops_token,
+            self.argocd_token,
+            self.kafka_sasl_password,
+            self.kafka_sasl_username,
+            self.kafka_bootstrap_servers,
+            self.registry,
+            self.buildkit_addr,
+            self.argocd_url,
+        )
+        return tuple(value for value in candidates if value)
 
 
 def _load_toml(path: Path) -> dict[str, Any]:
@@ -107,6 +163,44 @@ def _env_path(env: Mapping[str, str], name: str, default: str) -> Path:
     return Path(value)
 
 
+def _optional_env_text(env: Mapping[str, str], name: str) -> str | None:
+    value = env.get(name)
+    if value is None:
+        return None
+    stripped = value.strip()
+    return stripped or None
+
+
+def _optional_env_path(env: Mapping[str, str], name: str) -> Path | None:
+    value = _optional_env_text(env, name)
+    return Path(value) if value is not None else None
+
+
+def _optional_env_positive_float(env: Mapping[str, str], name: str, default: float) -> float:
+    value = _optional_env_text(env, name)
+    if value is None:
+        return default
+    try:
+        parsed = float(value)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a positive number") from exc
+    if parsed <= 0:
+        raise ValueError(f"{name} must be a positive number")
+    return parsed
+
+
+def _env_bool(env: Mapping[str, str], name: str, default: bool) -> bool:
+    value = _optional_env_text(env, name)
+    if value is None:
+        return default
+    normalized = value.lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be a boolean (true/false)")
+
+
 def load_config(config_path: str | Path | None = None) -> FactoryConfig:
     """Loads factory configuration from TOML and environment overrides."""
     env = os.environ
@@ -154,6 +248,28 @@ def load_config(config_path: str | Path | None = None) -> FactoryConfig:
     limits = _limits_from_toml(data)
     runs_dir = _env_path(env, ENV_RUNS_DIR, DEFAULT_RUNS_DIR)
     fixtures_dir = _env_path(env, ENV_SCRIPTED_FIXTURES_DIR, DEFAULT_SCRIPTED_FIXTURES_DIR)
+    lab_fields: dict[str, Any] = {
+        "gitops_repo": _optional_env_path(env, ENV_GITOPS_REPO),
+        "gitops_branch": _optional_env_text(env, ENV_GITOPS_BRANCH),
+        "gitops_remote": _optional_env_text(env, ENV_GITOPS_REMOTE) or "origin",
+        "gitops_token": _optional_env_text(env, ENV_GITOPS_TOKEN),
+        "gitops_user": _optional_env_text(env, ENV_GITOPS_USER),
+        "registry": _optional_env_text(env, ENV_REGISTRY),
+        "buildkit_addr": _optional_env_text(env, ENV_BUILDKIT_ADDR),
+        "buildctl_bin": _optional_env_text(env, ENV_BUILDCTL_BIN) or "buildctl",
+        "kubectl_bin": _optional_env_text(env, ENV_KUBECTL_BIN) or "kubectl",
+        "kubeconfig": _optional_env_path(env, ENV_KUBECONFIG),
+        "argocd_url": _optional_env_text(env, ENV_ARGOCD_URL),
+        "argocd_token": _optional_env_text(env, ENV_ARGOCD_TOKEN),
+        "argocd_app": _optional_env_text(env, ENV_ARGOCD_APP),
+        "argocd_verify_tls": _env_bool(env, ENV_ARGOCD_VERIFY_TLS, True),
+        "wait_ready_timeout_s": _optional_env_positive_float(env, ENV_WAIT_READY_TIMEOUT_S, 300.0),
+        "kafka_bootstrap_servers": _optional_env_text(env, ENV_KAFKA_BOOTSTRAP_SERVERS),
+        "kafka_security_protocol": _optional_env_text(env, ENV_KAFKA_SECURITY_PROTOCOL),
+        "kafka_sasl_mechanism": _optional_env_text(env, ENV_KAFKA_SASL_MECHANISM),
+        "kafka_sasl_username": _optional_env_text(env, ENV_KAFKA_SASL_USERNAME),
+        "kafka_sasl_password": _optional_env_text(env, ENV_KAFKA_SASL_PASSWORD),
+    }
 
     model_alias = "scripted"
     base_url: str | None = None
@@ -179,8 +295,15 @@ def load_config(config_path: str | Path | None = None) -> FactoryConfig:
         runs_dir=runs_dir,
         scripted_fixtures_dir=fixtures_dir,
         target_kind=target_kind,
+        **lab_fields,
         config_path=resolved_path,
     )
+
+
+def make_config_redactor(config: FactoryConfig) -> Redactor:
+    """Builds the single redaction boundary for all factory outputs."""
+
+    return Redactor(secret_values=list(config.secret_values()))
 
 
 def make_model_adapter(config: FactoryConfig) -> tuple[ModelAdapter, str]:
@@ -203,5 +326,6 @@ __all__ = [
     "DEFAULT_CONFIG_PATH",
     "FactoryConfig",
     "load_config",
+    "make_config_redactor",
     "make_model_adapter",
 ]

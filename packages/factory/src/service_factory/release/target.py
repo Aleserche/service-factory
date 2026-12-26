@@ -8,6 +8,12 @@ from factory_harness.tools.policy import FileDigest
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class ReleaseTargetUnavailable(RuntimeError):
+    """Raised when the configured release target is unavailable or misconfigured."""
+
+    error_code = "target_unavailable"
+
+
 class BuildImageResult(BaseModel):
     """Outcome of building the service container image."""
 
@@ -122,6 +128,7 @@ __all__ = [
     "ObservabilityResult",
     "ReadyResult",
     "ReleaseTarget",
+    "ReleaseTargetUnavailable",
     "SmokeCheckResult",
     "SmokeResult",
 ]

@@ -31,7 +31,7 @@ from factory_harness.state.store import RunStore
 from factory_harness.trace import record_trace_event, write_trace_jsonl
 from factory_harness.version import FACTORY_VERSION
 
-from service_factory.config import FactoryConfig, make_model_adapter
+from service_factory.config import FactoryConfig, make_config_redactor, make_model_adapter
 from service_factory.golden_path.manifest import GoldenPathManifest, load_template_manifest
 from service_factory.pipeline.artifacts import (
     ARTIFACT_DOD_PREVIEW,
@@ -251,7 +251,7 @@ def run_validate(
     """Runs ``factory validate`` end to end and returns the CLI exit code."""
     out_stream = out if out is not None else sys.stdout
     err_stream = err if err is not None else sys.stderr
-    redactor = Redactor(secret_values=[config.api_key] if config.api_key else [])
+    redactor = make_config_redactor(config)
 
     folder = Path(spec_folder)
     if not folder.is_dir():
@@ -506,7 +506,7 @@ def run_pipeline(
     """Runs ``factory run`` end to end (spec_gate -> planner) and returns exit code."""
     out_stream = out if out is not None else sys.stdout
     err_stream = err if err is not None else sys.stderr
-    redactor = Redactor(secret_values=[config.api_key] if config.api_key else [])
+    redactor = make_config_redactor(config)
 
     folder = Path(spec_folder)
     if not folder.is_dir():

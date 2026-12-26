@@ -18,16 +18,11 @@ from service_factory.release import (
     ReadyResult,
     ReleaseEvidence,
     ReleaseTarget,
+    ReleaseTargetUnavailable,
     SmokeResult,
 )
 from service_factory.release.local import LocalTarget
 from service_factory.spec.models import NormalizedSpec
-
-
-class ReleaseTargetUnavailable(RuntimeError):
-    """Raised when the configured release target is not available in this build."""
-
-    error_code = "target_unavailable"
 
 
 @dataclass(frozen=True)
@@ -59,9 +54,19 @@ def make_release_target(
             limits=limits,
             redactor=redactor,
         )
-    raise ReleaseTargetUnavailable(
-        "FACTORY_TARGET=kubernetes is not available until the lab Kubernetes target story"
-    )
+    if config.target_kind == "kubernetes":
+        from service_factory.release.kubernetes import KubernetesTarget
+
+        return KubernetesTarget(
+            config=config,
+            workspace=workspace,
+            run_dir=run_dir,
+            run_id=run_id,
+            spec=spec,
+            limits=limits,
+            redactor=redactor,
+        )
+    raise ReleaseTargetUnavailable(f"unsupported FACTORY_TARGET: {config.target_kind}")
 
 
 def _failed_build(error: Exception) -> BuildImageResult:
@@ -118,6 +123,31 @@ def _failed_observability(error: Exception, target_kind: str) -> ObservabilityRe
             "error": f"observability_check failed: {type(error).__name__}",
         },
     )
+
+
+def unavailable_release_result(
+    *,
+    spec: NormalizedSpec,
+    target_kind: str,
+    message: str,
+    redactor: Redactor,
+) -> ReleaseStageResult:
+    """Builds a failed ReleaseStageResult so dod_report still writes a failed RunReport."""
+
+    evidence = ReleaseEvidence(
+        service_name=spec.service_name,
+        spec_digest=spec.spec_digest,
+        target_kind="kubernetes" if target_kind == "kubernetes" else "local",
+        status="fail",
+        build=BuildImageResult(
+            ok=False,
+            exit_code=1,
+            command="",
+            facts={"build_ok": False, "error": f"target_unavailable: {message}"},
+        ),
+    )
+    gates = build_release_gates(evidence, spec=spec, redactor=redactor)
+    return ReleaseStageResult(evidence=evidence, gates=gates)
 
 
 def run_release_stage(
@@ -204,4 +234,5 @@ __all__ = [
     "ReleaseTargetUnavailable",
     "make_release_target",
     "run_release_stage",
+    "unavailable_release_result",
 ]
