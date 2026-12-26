@@ -23,50 +23,13 @@ def eval_steps() -> tuple[EvalStep, ...]:
     return (
         EvalStep("offline PingPong demo", ("make", "demo")),
         EvalStep(
-            "scripted echo-chain LocalTarget end-to-end",
-            (
-                "uv",
-                "run",
-                "pytest",
-                "-q",
-                "packages/factory/tests/test_build_pipeline.py::"
-                "test_scripted_resume_green_for_pingpong_and_echo_chain",
-            ),
+            "Docker-backed evaluation suite (echo-chain end-to-end, fault suite 3/3, "
+            "metrics coverage, five consecutive runs, release/report and target tests)",
+            ("uv", "run", "pytest", "-q", "-m", "docker"),
         ),
         EvalStep(
-            "fault suite 3/3",
-            (
-                "uv",
-                "run",
-                "pytest",
-                "-q",
-                "packages/factory/tests/test_fault_resilience.py::"
-                "test_fault_crash_resume_completes_green_without_duplicate_side_effect",
-                "packages/factory/tests/test_fault_resilience.py::"
-                "test_fault_duplicate_model_output_is_suppressed",
-                "packages/factory/tests/test_fault_resilience.py::"
-                "test_fault_flaky_tool_is_repaired_within_limits",
-            ),
-        ),
-        EvalStep(
-            "harness metrics coverage",
-            (
-                "uv",
-                "run",
-                "pytest",
-                "-q",
-                "packages/factory/tests/test_metrics_coverage_full.py",
-            ),
-        ),
-        EvalStep(
-            "five consecutive LocalTarget runs",
-            (
-                "uv",
-                "run",
-                "pytest",
-                "-q",
-                "packages/factory/tests/test_consecutive_runs.py",
-            ),
+            "published evidence scan",
+            ("uv", "run", "python", "scripts/scan_published.py", "docs/runs"),
         ),
     )
 

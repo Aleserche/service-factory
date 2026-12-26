@@ -1,0 +1,37 @@
+{
+  "by_error_code": {},
+  "by_event": {
+    "approval": 5,
+    "gate_result": 55,
+    "model_request": 20,
+    "model_response": 20,
+    "resume": 5,
+    "stage_started": 35,
+    "tool_call": 40,
+    "tool_result": 40,
+    "transition": 25
+  },
+  "by_stage": {
+    "builder": 125,
+    "dod_report": 15,
+    "human_gate": 20,
+    "planner": 25,
+    "release_verify": 15,
+    "spec_gate": 25,
+    "verifier_repair": 20
+  },
+  "by_status": {
+    "completed": 5,
+    "ok": 60,
+    "other": 15,
+    "pass": 55,
+    "pending": 60,
+    "running": 50
+  },
+  "by_tool": {
+    "finish_stage": 10,
+    "other": 165,
+    "write_file": 70
+  },
+  "total_events": 245
+}

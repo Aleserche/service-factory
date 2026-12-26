@@ -156,6 +156,44 @@ def _write_published_file(path: Path, content: str) -> None:
     os.chmod(path, 0o644)
 
 
+def _swap_directory(staged_dir: Path, destination: Path) -> None:
+    if destination.exists() and not destination.is_dir():
+        raise PublicationError(f"publication destination is not a directory: {destination}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    backup: Path | None = None
+    try:
+        if destination.exists():
+            backup = Path(
+                tempfile.mkdtemp(prefix=f".{destination.name}.old.", dir=destination.parent)
+            )
+            backup.rmdir()
+            os.replace(destination, backup)
+            try:
+                os.replace(staged_dir, destination)
+            except Exception:
+                os.replace(backup, destination)
+                backup = None
+                raise
+            shutil.rmtree(backup, ignore_errors=True)
+            backup = None
+        else:
+            os.replace(staged_dir, destination)
+    finally:
+        if backup is not None and backup.exists():
+            if not destination.exists():
+                os.replace(backup, destination)
+            else:
+                shutil.rmtree(backup, ignore_errors=True)
+
+
+def replace_directory(staged_dir: str | Path, destination: str | Path) -> None:
+    """Atomically promotes a staged directory over the destination, with rollback."""
+    staged = Path(staged_dir)
+    if not staged.is_dir():
+        raise PublicationError(f"staged publication directory not found: {staged}")
+    _swap_directory(staged, Path(destination))
+
+
 def publish_run_snapshot(
     run_dir: str | Path,
     dest_dir: str | Path,
@@ -173,37 +211,15 @@ def publish_run_snapshot(
     staging: Path | None = Path(
         tempfile.mkdtemp(prefix=f".{destination.name}.", dir=destination.parent)
     )
-    backup: Path | None = None
     try:
         for name in PUBLISHED_RUN_FILES:
             _write_published_file(staging / name, sanitized[name])
         os.chmod(staging, 0o755)
-        if destination.exists():
-            backup = Path(
-                tempfile.mkdtemp(prefix=f".{destination.name}.old.", dir=destination.parent)
-            )
-            backup.rmdir()
-            os.replace(destination, backup)
-            try:
-                os.replace(staging, destination)
-            except Exception:
-                os.replace(backup, destination)
-                backup = None
-                raise
-            staging = None
-            shutil.rmtree(backup, ignore_errors=True)
-            backup = None
-        else:
-            os.replace(staging, destination)
-            staging = None
+        _swap_directory(staging, destination)
+        staging = None
     finally:
         if staging is not None and staging.exists():
             shutil.rmtree(staging, ignore_errors=True)
-        if backup is not None and backup.exists():
-            if not destination.exists():
-                os.replace(backup, destination)
-            else:
-                shutil.rmtree(backup, ignore_errors=True)
     return [destination / name for name in PUBLISHED_RUN_FILES]
 
 
@@ -276,6 +292,7 @@ __all__ = [
     "PublicationScanError",
     "PublishedFinding",
     "publish_run_snapshot",
+    "replace_directory",
     "require_clean_published_tree",
     "sanitize_run_artifacts",
     "scan_published_tree",

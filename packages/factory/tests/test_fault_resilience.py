@@ -42,6 +42,7 @@ def _static_target(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+@pytest.mark.docker
 def test_fault_crash_resume_completes_green_without_duplicate_side_effect(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -128,6 +129,7 @@ def test_fault_crash_resume_completes_green_without_duplicate_side_effect(
     )
 
 
+@pytest.mark.docker
 def test_fault_duplicate_model_output_is_suppressed(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -174,6 +176,7 @@ def test_fault_duplicate_model_output_is_suppressed(
     ).is_file()
 
 
+@pytest.mark.docker
 def test_fault_flaky_tool_is_repaired_within_limits(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -254,6 +257,7 @@ def test_invalid_fault_plan_fails_closed_before_generation(
     assert not runs_dir.exists() or not any(path.is_dir() for path in runs_dir.iterdir())
 
 
+@pytest.mark.docker
 def test_fault_verifier_repair_resumes_cached_model_calls_and_pending_write(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -337,6 +341,7 @@ def test_fault_verifier_repair_resumes_cached_model_calls_and_pending_write(
     )
 
 
+@pytest.mark.docker
 def test_fault_suite_three_scenarios_pass_and_aggregate_cleanly(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

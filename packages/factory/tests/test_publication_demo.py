@@ -429,9 +429,9 @@ def test_demo_script_publish_is_opt_in_and_happy_path_publishes(
     monkeypatch.setattr(demo, "_kafka_broker", fake_kafka)
     monkeypatch.setattr(demo, "_invoke_cli", fake_cli)
     assert demo.main(["--repo-root", str(repo)]) == 0
-    capsys.readouterr()
+    captured = capsys.readouterr()
     assert not (repo / "docs" / "runs" / "pingpong").exists()
-    assert "published:" not in capsys.readouterr().out
+    assert "published:" not in captured.out
 
     assert demo.main(["--repo-root", str(repo), "--publish"]) == 0
     captured = capsys.readouterr()
@@ -448,10 +448,9 @@ def test_eval_script_orders_required_steps_and_fails_on_first_error(
     steps = eval_script.eval_steps()
     assert [step.name for step in steps] == [
         "offline PingPong demo",
-        "scripted echo-chain LocalTarget end-to-end",
-        "fault suite 3/3",
-        "harness metrics coverage",
-        "five consecutive LocalTarget runs",
+        "Docker-backed evaluation suite (echo-chain end-to-end, fault suite 3/3, "
+        "metrics coverage, five consecutive runs, release/report and target tests)",
+        "published evidence scan",
     ]
     commands: list[tuple[str, ...]] = []
 
@@ -469,15 +468,7 @@ def test_eval_script_orders_required_steps_and_fails_on_first_error(
     assert eval_script.run_eval(tmp_path) == 2
     assert len(commands) == 2
     assert commands[0] == ("make", "demo")
-    assert commands[1][:4] == (
-        "uv",
-        "run",
-        "pytest",
-        "-q",
-    )
-    assert any(
-        "test_scripted_resume_green_for_pingpong_and_echo_chain" in part for part in commands[1]
-    )
+    assert commands[1] == ("uv", "run", "pytest", "-q", "-m", "docker")
 
     commands.clear()
 
@@ -487,7 +478,14 @@ def test_eval_script_orders_required_steps_and_fails_on_first_error(
 
     monkeypatch.setattr(eval_script.subprocess, "run", successful_run)
     assert eval_script.run_eval(tmp_path) == 0
-    assert [command for command in commands] == [step.command for step in steps]
+    assert commands == [step.command for step in steps]
+    assert commands[2] == (
+        "uv",
+        "run",
+        "python",
+        "scripts/scan_published.py",
+        "docs/runs",
+    )
 
 
 def test_publication_module_has_no_machine_path_dependency(tmp_path: Path) -> None:

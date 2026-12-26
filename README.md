@@ -35,8 +35,9 @@ make demo
 it generates the service, runs G1–G9 (spec, approval, lint/types, unit/integration tests,
 container build, local deploy, HTTP + Kafka smoke and observability), and writes the run
 report, trace and metrics under `runs/<run_id>/`. It does not modify committed files.
-`make publish-pingpong` runs the same demo and regenerates the sanitized committed
-evidence under `docs/runs/pingpong/`.
+`make publish` regenerates all sanitized committed evidence under
+`docs/runs/{pingpong,faults,consecutive}/` from fresh offline runs and scans the published
+tree. `make publish-pingpong` runs only the PingPong demo publication.
 
 - The demo imports the committed replay approval `approvals/pingpong-demo.json`, which is
   bound to the deterministic spec, plan, DoD preview, template manifest and factory
@@ -59,23 +60,38 @@ Each run writes under `runs/<run_id>/`:
 
 ## Published evidence
 
-Sanitized run evidence is committed under `docs/runs/pingpong/` (report, DoD checklist,
-trace, metrics). Regenerate it from a fresh local demo with `make publish-pingpong`.
+Sanitized run evidence is committed under `docs/runs/`:
 
-Raw `runs/` stays local and gitignored. Published copies pass the redaction boundary and
-contain no credentials, tokens, kubeconfig material or private addresses.
+| Path | Evidence |
+| --- | --- |
+| `docs/runs/pingpong/` | Scripted PingPong LocalTarget demo: report, DoD checklist, trace, metrics |
+| `docs/runs/faults/` | Fault-injection suite: all three scenarios (crash/resume, duplicate output, flaky tool) with per-run reports/traces/metrics, `summary.json` (3/3 pass), aggregate harness metrics (`aggregate.json`, `aggregate.prom`) and `trace_summary.json` |
+| `docs/runs/consecutive/` | Five consecutive unattended runs from recorded approval (`run-1`..`run-5`) with per-run reports/traces/metrics, `summary.json` (5/5 pass, 0 manual edits), aggregate harness metrics and `trace_summary.json` |
+
+Regenerate everything from fresh offline runs with `make publish` (it atomically replaces
+`docs/runs/` only after all runs and the scan succeed). Raw `runs/` stays local and
+gitignored. Published copies pass the redaction boundary and contain no credentials,
+tokens, kubeconfig material, private addresses or machine paths. `make scan-published`
+scans `docs/runs/` deterministically and exits non-zero on findings.
 
 ## Commands
 
 | Command | Purpose |
 | --- | --- |
 | `make demo` | Offline scripted PingPong demo with LocalTarget (writes `runs/<run_id>/`) |
-| `make publish-pingpong` | Run the demo and replace committed sanitized `docs/runs/pingpong/` |
-| `make check` | Format, lint, type check, import-architecture boundary, rejection corpus, service-agnostic scans and test suite |
-| `make eval` | Docker-backed evaluation gate: demo, echo-chain, fault suite 3/3, metrics coverage and five consecutive runs |
+| `make publish` | Regenerate sanitized `docs/runs/{pingpong,faults,consecutive}/` from fresh offline runs plus aggregates, then scan |
+| `make publish-pingpong` | Regenerate only `docs/runs/pingpong/` |
+| `make scan-published` | Deterministic secret/private-address/kubeconfig/machine-path scan of `docs/runs/` |
+| `make check` | Format, lint, type check, import-architecture boundary, rejection corpus, service-agnostic scans and non-Docker tests (no Docker required) |
+| `make eval` | Docker-backed evaluation gate: `make demo`, full Docker-marked suite (echo-chain end-to-end, fault suite 3/3 + aggregate, metrics coverage, five consecutive runs, release/report/target tests) and published-tree scan |
+| `make test` | Run the full pytest suite (including Docker-marked tests) |
 | `make record-demo-approval` | Recompute and rewrite `approvals/pingpong-demo.json` from the deterministic PingPong digests |
-| `make test` | Run the full pytest suite |
 | `make format` / `make lint` / `make lock` | Format, lint, refresh `uv.lock` |
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request with
+Python 3.14, cached `uv`, locked dependencies (`uv sync --locked`), Docker available, and
+executes `make check` and `make eval`; it fails on approval-fixture drift or published-tree
+scan findings.
 
 ## Scripted and live modes
 
@@ -142,8 +158,8 @@ The repository is self-contained and publish-ready. To publish it:
      published DoD/metrics evidence.
    ```
 
-3. Run `make check` and `make eval` locally and confirm `make publish-pingpong` produces
-   clean sanitized evidence.
+3. Run `make check` and `make eval` locally (or via the CI workflow) and confirm
+   `make scan-published` is clean.
 
 ## Repository layout
 

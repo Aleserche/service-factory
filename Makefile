@@ -1,14 +1,17 @@
-.PHONY: check test format lint lock demo publish-pingpong eval record-demo-approval
+.PHONY: check test format lint lock demo publish publish-pingpong scan-published eval record-demo-approval
 
 check:
 	uv run ruff format --check .
 	uv run ruff check .
 	uv run ty check packages
 	uv run lint-imports
-	uv run pytest -q
+	uv run pytest -q -m "not docker"
 
 test:
 	uv run pytest -q
+
+docker-test:
+	uv run pytest -q -m docker
 
 format:
 	uv run ruff format .
@@ -22,8 +25,14 @@ lock:
 demo:
 	uv run python scripts/demo.py
 
+publish:
+	uv run python scripts/publish_runs.py
+
 publish-pingpong:
 	uv run python scripts/demo.py --publish
+
+scan-published:
+	uv run python scripts/scan_published.py docs/runs
 
 eval:
 	uv run python scripts/eval.py

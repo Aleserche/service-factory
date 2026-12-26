@@ -1,0 +1,40 @@
+{
+  "kind": "consecutive_runs",
+  "manual_edits": 0,
+  "overall": "pass",
+  "passed": 5,
+  "runs": [
+    {
+      "metrics": "run-1/metrics.json",
+      "report": "run-1/report.json",
+      "run": "run-1",
+      "status": "pass"
+    },
+    {
+      "metrics": "run-2/metrics.json",
+      "report": "run-2/report.json",
+      "run": "run-2",
+      "status": "pass"
+    },
+    {
+      "metrics": "run-3/metrics.json",
+      "report": "run-3/report.json",
+      "run": "run-3",
+      "status": "pass"
+    },
+    {
+      "metrics": "run-4/metrics.json",
+      "report": "run-4/report.json",
+      "run": "run-4",
+      "status": "pass"
+    },
+    {
+      "metrics": "run-5/metrics.json",
+      "report": "run-5/report.json",
+      "run": "run-5",
+      "status": "pass"
+    }
+  ],
+  "schema_version": "1",
+  "total": 5
+}

@@ -569,6 +569,7 @@ def test_kubernetes_target_missing_lab_config_raises_named_unavailable(
     assert "FACTORY_REGISTRY" in str(exc.value)
 
 
+@pytest.mark.docker
 def test_kubernetes_target_full_release_stage_builds_gitops_pushes_and_runs_checks(
     kafka_bootstrap: str,
     tmp_path: Path,
@@ -1198,6 +1199,7 @@ def test_make_release_target_builds_kubernetes_target_from_configured_env(
     target.cleanup()
 
 
+@pytest.mark.docker
 def test_resumed_pipeline_with_kubernetes_target_writes_passing_kubernetes_report(
     kafka_bootstrap: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -1580,6 +1582,7 @@ def test_make_config_redactor_masks_all_configured_lab_secrets() -> None:
         assert value not in redacted
 
 
+@pytest.mark.docker
 def test_resumed_pipeline_with_unavailable_kubernetes_config_writes_failed_report(
     kafka_bootstrap: str,
     monkeypatch: pytest.MonkeyPatch,
