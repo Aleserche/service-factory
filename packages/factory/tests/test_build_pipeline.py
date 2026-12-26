@@ -1181,6 +1181,112 @@ def test_verifier_failure_signature() -> None:
     assert legacy_report.stop_reason is None
 
 
+def test_verifier_failure_signature_rejects_truncated_static_diagnostics() -> None:
+    truncated_diagnostics = "\n".join(
+        [
+            "src/pingpong/domain/ping.py:1:1: F401 'os' imported but unused",
+            "src/pingpong/domain/ping.py:2:1: F401 'sys' imported but unused",
+            "[truncated]",
+        ]
+    )
+    facts: dict[str, Any] = {
+        "commands": [
+            {
+                "command": "python -m ruff check --no-cache .",
+                "exit_code": 1,
+                "timed_out": False,
+            }
+        ],
+        "diagnostics": truncated_diagnostics,
+        "output_excerpt": truncated_diagnostics,
+    }
+    gate = GateEvidence(
+        gate_id="G3",
+        name="static_quality",
+        status="fail",
+        started_at="2026-12-26T00:00:00Z",
+        finished_at="2026-12-26T00:00:01Z",
+        command="python -m ruff check --no-cache .",
+        exit_code=1,
+        facts=facts,
+    )
+    assert _failure_signature([gate]) is None
+    legacy_gate = GateEvidence(
+        gate_id="G3",
+        name="static_quality",
+        status="fail",
+        started_at="2026-12-26T00:00:00Z",
+        finished_at="2026-12-26T00:00:01Z",
+        command="python -m ruff check --no-cache .",
+        exit_code=1,
+        facts={"output_excerpt": truncated_diagnostics},
+    )
+    assert _failure_signature([legacy_gate]) is None
+
+
+def test_verifier_failure_signature_does_not_match_substring_test_names() -> None:
+    def gate_for(lines: list[str]) -> GateEvidence:
+        return GateEvidence(
+            gate_id="G4",
+            name="unit_tests",
+            status="fail",
+            started_at="2026-12-26T00:00:00Z",
+            finished_at="2026-12-26T00:00:01Z",
+            command="python -m pytest tests/unit -q",
+            exit_code=1,
+            facts={
+                "tests": 2,
+                "passed": 1,
+                "failed": 1,
+                "errors": 0,
+                "skipped": 0,
+                "parse_ok": True,
+                "timed_out": False,
+                "output_excerpt": "\n".join(lines),
+            },
+        )
+
+    collision_only = gate_for(
+        [
+            "___________________________ test_status_code ___________________________",
+            "E       assert 200 == 201",
+            "FAILED tests/unit/test_handler.py::test_status",
+        ]
+    )
+    assert _failure_signature([collision_only]) is None
+
+    first = gate_for(
+        [
+            "___________________________ test_status_code ___________________________",
+            "E       assert 200 == 201",
+            "___________________________ test_status ___________________________",
+            "E       assert 'rejected' == 'accepted'",
+            "FAILED tests/unit/test_handler.py::test_status",
+        ]
+    )
+    second = gate_for(
+        [
+            "___________________________ test_status_code ___________________________",
+            "E       assert 200 == 201",
+            "___________________________ test_status ___________________________",
+            "E       assert 'pending' == 'accepted'",
+            "FAILED tests/unit/test_handler.py::test_status",
+        ]
+    )
+    first_signature = _failure_signature([first])
+    assert first_signature is not None
+    assert first_signature != _failure_signature([second])
+
+    class_qualified = gate_for(
+        [
+            "______________________ TestHandler.test_status ______________________",
+            "E       assert 'rejected' == 'accepted'",
+            "FAILED tests/unit/test_handler.py::TestHandler::test_status",
+        ]
+    )
+    assert _failure_signature([class_qualified]) is not None
+
+
 def test_repeated_verifier_failure_stops_before_next_repair(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

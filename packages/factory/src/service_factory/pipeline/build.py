@@ -415,6 +415,7 @@ _FAILED_TEST_RE = re.compile(r"^FAILED\s+(\S+)(?:\s+-\s+(.*))?$")
 _PYTEST_BLOCK_HEADER_RE = re.compile(r"^_{3,}\s*(.+?)\s*_{3,}$")
 _STATIC_LOCATION_RE = re.compile(r"^[A-Za-z0-9_./\\-]+\.(?:py|pyi):\d+:\d+:\s+\S.*$")
 _TY_DIAGNOSTIC_RE = re.compile(r"^(?:error|warning)\[[A-Za-z0-9_-]+\]:\s+\S.*$")
+_TRUNCATED_MARKER = "[truncated]"
 
 _STATIC_INFRA_MARKERS: tuple[str, ...] = (
     "command timed out",
@@ -476,6 +477,8 @@ def _static_gate_diagnostics(gate: GateEvidence) -> list[str] | None:
                 return None
     text = _diagnostic_text(facts)
     if not text.strip():
+        return None
+    if _TRUNCATED_MARKER in text.lower():
         return None
     lines = _stable_gate_lines(text)
     lowered = "\n".join(lines).lower()
@@ -560,7 +563,7 @@ def _matching_block_assertions(
     for name, assertions in blocks:
         if not assertions:
             continue
-        if name == suffix or name.endswith(suffix) or suffix in name:
+        if name == suffix or name.endswith("." + suffix) or name.endswith("::" + suffix):
             return assertions
     return None
 
@@ -579,6 +582,8 @@ def _pytest_gate_diagnostics(gate: GateEvidence) -> list[str] | None:
         return None
     text = _diagnostic_text(facts)
     if not text.strip():
+        return None
+    if _TRUNCATED_MARKER in text.lower():
         return None
     lines = _stable_gate_lines(text)
     normalized_text = "\n".join(lines)
