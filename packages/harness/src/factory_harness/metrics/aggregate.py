@@ -102,6 +102,7 @@ _TRACE_ERROR_CODE_VALUES = frozenset(
         "injected_tool_failure",
         "limit_exceeded",
         "gate_failed",
+        "repeated_verifier_failure",
         "target_unavailable",
         "approval_digest_mismatch",
         "resume_state_invalid",

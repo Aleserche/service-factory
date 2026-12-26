@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import json
 import threading
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Literal
@@ -32,12 +33,14 @@ from build_helpers import (
 )
 from factory_harness.digests import canonical_json, sha256_bytes
 from factory_harness.limits import LimitTracker, RunLimits
+from factory_harness.metrics.aggregate import aggregate_run_metrics
 from factory_harness.metrics.registry import HarnessMetrics
 from factory_harness.model import ModelRequest, ModelResponse, ScriptedAdapter
 from factory_harness.redaction import Redactor
 from factory_harness.state.store import RunStore
 from factory_harness.tools import (
     ProtectedFileViolation,
+    WorkspacePolicy,
     check_protected_files,
     load_workspace_policy,
 )
@@ -47,6 +50,7 @@ from service_factory.gates import runner as gate_runner
 from service_factory.gates.evidence import GateEvidence
 from service_factory.gates.runner import _environment as gate_environment
 from service_factory.golden_path.manifest import load_template_manifest
+from service_factory.pipeline import build as build_module
 from service_factory.pipeline import resume as resume_module
 from service_factory.pipeline.build import (
     _failure_signature,
@@ -900,7 +904,10 @@ def test_repair_messages_normalize_volatile_gate_output_for_stable_resume_digest
     configs = load_stage_configs()
     stage_config = configs["verifier_repair"]
 
-    def build_messages(output_excerpt: str) -> str:
+    def build_messages(output_excerpt: str, *, diagnostics: str | None = None) -> str:
+        facts = {"output_excerpt": output_excerpt}
+        if diagnostics is not None:
+            facts["diagnostics"] = diagnostics
         gate = GateEvidence(
             gate_id="G5",
             name="integration_tests",
@@ -909,7 +916,7 @@ def test_repair_messages_normalize_volatile_gate_output_for_stable_resume_digest
             finished_at="2026-12-26T00:00:05Z",
             command="python -m pytest tests/integration -q",
             exit_code=1,
-            facts={"output_excerpt": output_excerpt},
+            facts=facts,
         )
         messages = repair_messages(
             failing_gates=[gate],
@@ -936,7 +943,8 @@ def test_repair_messages_normalize_volatile_gate_output_for_stable_resume_digest
                 "FAILED tests/integration/test_contract.py::test_http_kafka_event_contract_schema",
                 "1 failed, 1 warning in 6.91s",
             ]
-        )
+        ),
+        diagnostics="runtime diagnostic at localhost:58779",
     )
     second = build_messages(
         "\n".join(
@@ -955,7 +963,8 @@ def test_repair_messages_normalize_volatile_gate_output_for_stable_resume_digest
                 "FAILED tests/integration/test_contract.py::test_http_kafka_event_contract_schema",
                 "1 failed, 1 warning in 4.02s",
             ]
-        )
+        ),
+        diagnostics="runtime diagnostic at localhost:60111",
     )
     assert first == second
     assert "test_http_kafka_event_contract_schema" in first
@@ -964,6 +973,14 @@ def test_repair_messages_normalize_volatile_gate_output_for_stable_resume_digest
     assert "rdkafka#" not in first
     assert "58779" not in first
     assert "60111" not in first
+    assert "diagnostics" not in first
+
+    # These literals were not normalized in the prompt before repeat detection.
+    legacy_excerpt = "localhost:58779 attempt-7 2026-12-26T10:11:22+01:00"
+    assert legacy_excerpt in build_messages(legacy_excerpt, diagnostics="signature only")
+    assert build_messages(legacy_excerpt) == build_messages(
+        legacy_excerpt, diagnostics="signature only"
+    )
 
 
 def test_verifier_failure_signature() -> None:
@@ -1287,6 +1304,252 @@ def test_verifier_failure_signature_does_not_match_substring_test_names() -> Non
     assert _failure_signature([class_qualified]) is not None
 
 
+def test_verifier_failure_signature_uses_real_ruff_and_ty_diagnostics(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = tmp_path / "workspace"
+    source_file = workspace / "src" / "mod.py"
+    source_file.parent.mkdir(parents=True)
+    (workspace / "tests").mkdir()
+    (workspace / "src" / "typed_values.py").write_text('value: int = "wrong type"\n')
+
+    def check(source: str, attempt: int) -> GateEvidence:
+        source_file.write_text(source)
+        return gate_runner._gate_static_quality(
+            workspace=workspace,
+            run_dir=tmp_path,
+            limits=LimitTracker(RunLimits()),
+            redactor=Redactor(),
+            attempt=attempt,
+        )
+
+    first = _failure_signature([check("import os\n\nvalue=1\n", 0)])
+    changed_lint = _failure_signature([check("import sys\n\nvalue=1\n", 1)])
+    ty_only = _failure_signature([check("value = 1\n", 2)])
+    syntax_error = _failure_signature([check("value = (\n", 3)])
+    assert first is not None and changed_lint is not None and ty_only is not None
+    assert "unformatted:" in first[0][1]
+    assert "F401" in first[0][1] and "F401" in changed_lint[0][1]
+    assert first != changed_lint
+    assert first != ty_only
+    assert "invalid-assignment" in ty_only[0][1]
+    assert syntax_error is not None and "invalid-syntax:" in syntax_error[0][1]
+
+    run_command = gate_runner._run_command
+
+    def unrecognized_lint(*args: Any, **kwargs: Any) -> gate_runner.CommandResult:
+        result = run_command(*args, **kwargs)
+        if result.display.startswith("python -m ruff check"):
+            return replace(result, output="")
+        return result
+
+    monkeypatch.setattr(gate_runner, "_run_command", unrecognized_lint)
+    assert _failure_signature([check("import os\n\nvalue=1\n", 4)]) is None
+
+
+@pytest.fixture
+def real_pytest_gate(tmp_path: Path) -> Callable[..., GateEvidence]:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+
+    def run(source: str, *, attempt: int = 0, redactor: Redactor | None = None) -> GateEvidence:
+        (workspace / "test_sample.py").write_text(source)
+        return gate_runner._gate_pytest(
+            gate_id="G4",
+            name="unit_tests",
+            target="test_sample.py",
+            require_contract=False,
+            workspace=workspace,
+            run_dir=tmp_path,
+            limits=LimitTracker(RunLimits()),
+            redactor=redactor or Redactor(),
+            attempt=attempt,
+        )
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("first_body", "second_body"),
+    [
+        ("assert '10ms' == '30ms'", "assert '20ms' == '30ms'"),
+        ("assert '127.0.0.1:1234' == 'expected'", "assert '127.0.0.1:4567' == 'expected'"),
+        (
+            r'pytest.fail("same header\nerror actual: one", pytrace=False)',
+            r'pytest.fail("same header\nerror actual: two", pytrace=False)',
+        ),
+    ],
+    ids=["duration-operands", "port-operands", "multiline-junit"],
+)
+def test_verifier_failure_signature_preserves_real_pytest_details(
+    real_pytest_gate: Callable[..., GateEvidence], first_body: str, second_body: str
+) -> None:
+    first = real_pytest_gate(f"import pytest\n\ndef test_sample():\n    {first_body}\n")
+    second = real_pytest_gate(
+        f"import pytest\n\ndef test_sample():\n    {second_body}\n", attempt=1
+    )
+    assert first.facts["diagnostics"] and second.facts["diagnostics"]
+    first_signature = _failure_signature([first])
+    second_signature = _failure_signature([second])
+    assert first_signature is not None and second_signature is not None
+    assert first_signature != second_signature
+
+
+def test_verifier_failure_signature_rejects_redacted_assertion_operand(
+    real_pytest_gate: Callable[..., GateEvidence],
+) -> None:
+    gate = real_pytest_gate(
+        "def test_sample():\n    assert 'hidden-value' == 'expected'\n",
+        redactor=Redactor(["hidden-value"]),
+    )
+    assert "hidden-value" not in str(gate.facts["diagnostics"])
+    assert _failure_signature([gate]) is None
+
+
+def test_verifier_failure_signature_ignores_generated_endpoint_logs(
+    real_pytest_gate: Callable[..., GateEvidence],
+) -> None:
+    def check(endpoint: str, attempt: int) -> GateEvidence:
+        return real_pytest_gate(
+            f"def test_sample():\n    print('Kafka broker running at {endpoint}')\n"
+            "    assert 10 == 20\n",
+            attempt=attempt,
+        )
+
+    first = check("127.0.0.1:34567", 0)
+    first_signature = _failure_signature([first])
+    assert first_signature is not None
+    for attempt, endpoint in enumerate(("[::1]:45678", "host.docker.internal:56789"), 1):
+        assert _failure_signature([check(endpoint, attempt)]) == first_signature
+
+
+def test_verifier_failure_signature_rejects_pytest_infrastructure_failures(
+    real_pytest_gate: Callable[..., GateEvidence], tmp_path: Path
+) -> None:
+    test_failure = "def test_sample():\n    assert 10 == 20\n"
+    assertion = real_pytest_gate(test_failure)
+    assert _failure_signature([assertion]) is not None
+    for exit_code in (0, 2, 3, 4, 5):
+        assert _failure_signature([assertion.model_copy(update={"exit_code": exit_code})]) is None
+
+    connection = real_pytest_gate(
+        "import socket\n\n"
+        "def test_sample():\n"
+        "    with socket.socket() as listener, socket.socket() as client:\n"
+        "        listener.bind(('127.0.0.1', 0))\n"
+        "        client.connect(listener.getsockname())\n",
+        attempt=1,
+    )
+    assert connection.exit_code == 1 and connection.facts["failed"] == 1
+    assert "ConnectionRefusedError" in connection.facts["output_excerpt"]
+    assert _failure_signature([connection]) is None
+
+    conftest = tmp_path / "workspace" / "conftest.py"
+    conftest.write_text("def pytest_sessionfinish(session):\n    session.exitstatus = 3\n")
+    internal_error = real_pytest_gate(test_failure, attempt=2)
+    assert internal_error.exit_code == 3 and internal_error.facts["failed"] == 1
+    assert _failure_signature([internal_error]) is None
+
+    # This process-only marker is absent from JUnit and the last 4000 characters.
+    conftest.write_text(
+        "def pytest_terminal_summary(terminalreporter):\n"
+        "    terminalreporter.write_line('INTERNALERROR> diagnostic from plugin')\n"
+        "    terminalreporter.write_line('.' * 4100)\n"
+    )
+    process_error = real_pytest_gate(test_failure, attempt=3)
+    assert process_error.exit_code == 1 and process_error.facts["failed"] == 1
+    assert "INTERNALERROR" not in process_error.facts["output_excerpt"]
+    assert _failure_signature([process_error]) is None
+
+
+@pytest.mark.parametrize(
+    ("failures", "expected_attempts", "stop_reason"),
+    [
+        (
+            [
+                "AssertionError: assert 1 == 3",
+                "AssertionError: assert 2 == 3",
+                "AssertionError: assert 2 == 3",
+            ],
+            2,
+            "repeated_verifier_failure",
+        ),
+        ([None, None, None, None], 3, None),
+    ],
+    ids=["changed-then-repeated", "inconclusive-to-cap"],
+)
+def test_verifier_repair_stage_compares_consecutive_batches(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    failures: list[str | None],
+    expected_attempts: int,
+    stop_reason: str | None,
+) -> None:
+    spec = run_deterministic_validation(PINGPONG_DIR, load_template_manifest()).spec
+    assert spec is not None
+    gate_attempts: list[int] = []
+
+    def verify(*, attempt: int, **_: Any) -> list[GateEvidence]:
+        gate_attempts.append(attempt)
+        failure = failures[attempt]
+        diagnostics = [{"test": "test_handler", "detail": failure}] if failure else None
+        return [
+            GateEvidence(
+                gate_id="G4",
+                name="unit_tests",
+                status="fail",
+                started_at="2026-12-26T00:00:00Z",
+                finished_at="2026-12-26T00:00:01Z",
+                command="python -m pytest tests/unit -q",
+                exit_code=1,
+                facts={"failed": 1, "diagnostics": diagnostics},
+            )
+        ]
+
+    monkeypatch.setattr(build_module, "run_verifier_gates", verify)
+    fixtures = tmp_path / "fixtures"
+    fixture_dir = fixtures / "exhausted" / "verifier_repair"
+    fixture_dir.mkdir(parents=True)
+    finish_response = (
+        REPO_ROOT / "fixtures" / "scripted" / "exhausted" / "verifier_repair" / "2.json"
+    ).read_text()
+    for call in range(1, 4):
+        (fixture_dir / f"{call}.json").write_text(finish_response)
+    limits = LimitTracker(RunLimits(max_repair_attempts=3))
+    limits.begin_stage("verifier_repair")
+    store = RunStore(tmp_path / "state.sqlite3")
+    store.create_run("run-1", spec.service_name, "scripted", "0.1.0")
+    try:
+        report = build_module.run_verifier_repair_stage(
+            spec=spec,
+            workspace=tmp_path,
+            policy=WorkspacePolicy(
+                service_name=spec.service_name,
+                package="pingpong",
+                template_version="1",
+                template_manifest_digest="unused",
+                writable_globs=["src/**/*.py"],
+            ),
+            stage_config=load_stage_configs()["verifier_repair"],
+            store=store,
+            run_id="run-1",
+            run_dir=tmp_path,
+            adapter=ScriptedAdapter(fixtures),
+            adapter_name="scripted",
+            scenario="exhausted",
+            model_alias="scripted",
+            limits=limits,
+            metrics=HarnessMetrics(),
+            redactor=Redactor(),
+        )
+        assert len(store.list_tool_calls("run-1")) == expected_attempts
+        assert gate_attempts == list(range(expected_attempts + 1))
+        assert report.repair_attempts == expected_attempts
+        assert report.stop_reason == stop_reason
+    finally:
+        store.close()
+
+
 def test_repeated_verifier_failure_stops_before_next_repair(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -1433,6 +1696,8 @@ def test_repeated_verifier_failure_stops_before_next_repair(
         for item in trace_rows
     )
     assert not any(item["stage"] == "release_verify" for item in trace_rows)
+    aggregate = aggregate_run_metrics([run_dir], kind="test")
+    assert aggregate["trace_summary"]["by_error_code"]["repeated_verifier_failure"] >= 2
     metrics_doc = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
     assert metrics_doc["status"] == "failed"
     assert (

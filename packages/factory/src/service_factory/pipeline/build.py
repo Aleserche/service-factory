@@ -13,7 +13,7 @@ from factory_harness.limits import LimitTracker
 from factory_harness.loop import ToolLoopResult, run_tool_loop
 from factory_harness.metrics.registry import HarnessMetrics
 from factory_harness.model import ModelAdapter, ModelMessage
-from factory_harness.redaction import Redactor
+from factory_harness.redaction import REDACTED, Redactor
 from factory_harness.stage_config import StageConfig
 from factory_harness.state.store import RunStore
 from factory_harness.tools import (
@@ -26,7 +26,7 @@ from factory_harness.tools import (
 )
 
 from service_factory.gates.evidence import GateEvidence
-from service_factory.gates.runner import run_verifier_gates
+from service_factory.gates.runner import pytest_has_infrastructure_failure, run_verifier_gates
 from service_factory.pipeline.build_artifacts import BuildManifest, VerificationReport
 from service_factory.planner.models import Plan
 from service_factory.spec.models import NormalizedSpec
@@ -115,35 +115,21 @@ def _is_volatile_gate_line(line: str) -> bool:
     return any(marker in line for marker in _VOLATILE_GATE_LINE_MARKERS)
 
 
-def _normalize_gate_line(line: str) -> str:
+def _normalize_prompt_gate_line(line: str) -> str:
     normalized = re.sub(r"\b\d+(?:\.\d+)?\s*(?:ms|s)\b", "<duration>", line)
     normalized = re.sub(r"\b\d{10}(?:\.\d+)?\|", "<epoch>|", normalized)
+    normalized = re.sub(r"127\.0\.0\.1:\d+(?:/\d+)?", "127.0.0.1:<port>", normalized)
     normalized = re.sub(
-        r"\b(127\.0\.0\.1|localhost|0\.0\.0\.0):\d+(?:/\d+)?",
-        r"\1:<port>",
-        normalized,
-    )
-    normalized = re.sub(
-        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})",
+        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z",
         "<timestamp>",
         normalized,
     )
-    normalized = re.sub(
+    return re.sub(
         r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
         "<uuid>",
         normalized,
         flags=re.IGNORECASE,
     )
-    return re.sub(r"attempt[-_]\d+", "attempt-<n>", normalized)
-
-
-def _stable_gate_lines(text: str) -> list[str]:
-    stable_lines: list[str] = []
-    for line in text.splitlines():
-        if _is_volatile_gate_line(line):
-            continue
-        stable_lines.append(_normalize_gate_line(line))
-    return stable_lines
 
 
 def repair_messages(
@@ -155,16 +141,21 @@ def repair_messages(
 ) -> list[ModelMessage]:
     """Builds repair context containing only failing gate evidence and cited files."""
 
-    evidence_payload = redactor.redact_value(
-        [
-            gate.model_dump(mode="json", exclude={"started_at", "finished_at", "artifacts"})
-            for gate in failing_gates
-        ]
-    )
+    evidence_payload = [
+        gate.model_dump(mode="json", exclude={"started_at", "finished_at", "artifacts"})
+        for gate in failing_gates
+    ]
+    for item in evidence_payload:
+        item["facts"].pop("diagnostics", None)
+    evidence_payload = redactor.redact_value(evidence_payload)
     for item in evidence_payload:
         facts = item.get("facts") if isinstance(item, dict) else None
         if isinstance(facts, dict) and isinstance(facts.get("output_excerpt"), str):
-            facts["output_excerpt"] = "\n".join(_stable_gate_lines(facts["output_excerpt"]))
+            facts["output_excerpt"] = "\n".join(
+                _normalize_prompt_gate_line(line)
+                for line in facts["output_excerpt"].splitlines()
+                if not _is_volatile_gate_line(line)
+            )
     evidence_json = json.dumps(evidence_payload, sort_keys=True)
     cited: list[str] = []
     for gate in failing_gates:
@@ -413,9 +404,15 @@ def run_repair_turn(
 
 _FAILED_TEST_RE = re.compile(r"^FAILED\s+(\S+)(?:\s+-\s+(.*))?$")
 _PYTEST_BLOCK_HEADER_RE = re.compile(r"^_{3,}\s*(.+?)\s*_{3,}$")
-_STATIC_LOCATION_RE = re.compile(r"^[A-Za-z0-9_./\\-]+\.(?:py|pyi):\d+:\d+:\s+\S.*$")
-_TY_DIAGNOSTIC_RE = re.compile(r"^(?:error|warning)\[[A-Za-z0-9_-]+\]:\s+\S.*$")
+_STATIC_COMMAND_RE = re.compile(r"(?m)^\$ ([^\n]+)\n")
+_STATIC_LOCATION = r".+\.(?:py|pyi|ipynb):\d+:\d+"
+_STATIC_LOCATION_RE = re.compile(rf"^-->\s+{_STATIC_LOCATION}$")
+_RUFF_COMPACT_RE = re.compile(rf"^{_STATIC_LOCATION}:\s+(?:[A-Z]+\d+|invalid-syntax)\b")
+_RUFF_HEADER_RE = re.compile(r"^(?:[A-Z]+\d+\s+|(?:invalid-syntax|unformatted):\s+)\S")
+_TY_HEADER_RE = re.compile(r"^(?:error|warning)\[[A-Za-z0-9_-]+\]:\s+\S")
+_EVIDENCE_PATH_RE = re.compile(r"(?<![\w.-])evidence/attempt-\d+(?=/)")
 _TRUNCATED_MARKER = "[truncated]"
+_PYTEST_ASSERTION_RE = re.compile(r"^(?:assert\s+\S|(?:AssertionError|Failed):\s+\S)")
 
 _STATIC_INFRA_MARKERS: tuple[str, ...] = (
     "command timed out",
@@ -430,96 +427,59 @@ _STATIC_INFRA_MARKERS: tuple[str, ...] = (
     "traceback (most recent call last)",
 )
 
-_PYTEST_INFRA_MARKERS: tuple[str, ...] = (
-    "command timed out",
-    "timed out",
-    "timeoutexpired",
-    "no module named",
-    "modulenotfounderror",
-    "error collecting",
-    "errors during collection",
-    "error during collection",
-    "interrupted:",
-    "importerror while loading conftest",
-    "importerror while importing test module",
-    "no tests ran",
-    "collected 0 items",
-    "error: usage:",
-    "unrecognized arguments:",
-)
+
+def _normalize_evidence_path(text: str) -> str:
+    return _EVIDENCE_PATH_RE.sub("evidence/attempt-<n>", text)
 
 
-def _diagnostic_text(facts: dict[str, object]) -> str:
-    raw_diagnostics = facts.get("diagnostics")
-    if isinstance(raw_diagnostics, str) and raw_diagnostics.strip():
-        return raw_diagnostics
-    if isinstance(raw_diagnostics, list):
-        items = [item.strip() for item in raw_diagnostics if isinstance(item, str) and item.strip()]
-        if items:
-            return "\n".join(items)
-    excerpt = facts.get("output_excerpt")
-    return excerpt if isinstance(excerpt, str) else ""
+def _static_command_diagnostics(command: str, output: str) -> list[str]:
+    ruff = command.startswith("python -m ruff ")
+    if not ruff and not command.startswith("python -m ty "):
+        return []
+    header = _RUFF_HEADER_RE if ruff else _TY_HEADER_RE
+    lines = [line.strip() for line in output.splitlines()]
+    diagnostics: list[str] = []
+    for index, line in enumerate(lines):
+        if ruff and (line.startswith("Would reformat: ") or _RUFF_COMPACT_RE.match(line)):
+            diagnostics.append(line)
+        elif header.match(line) and index + 1 < len(lines):
+            location = lines[index + 1]
+            if _STATIC_LOCATION_RE.fullmatch(location):
+                diagnostics.append(f"{line}\n{location}")
+    return diagnostics
 
 
 def _static_gate_diagnostics(gate: GateEvidence) -> list[str] | None:
     facts = gate.facts
-    if facts.get("timed_out") is True:
-        return None
     commands = facts.get("commands")
-    if isinstance(commands, list):
-        for command in commands:
-            if not isinstance(command, dict):
-                continue
-            if command.get("timed_out") is True:
-                return None
-            exit_code = command.get("exit_code")
-            if isinstance(exit_code, int) and exit_code < 0:
-                return None
-    text = _diagnostic_text(facts)
-    if not text.strip():
+    text = facts.get("diagnostics", facts.get("output_excerpt"))
+    if facts.get("timed_out") is True or not isinstance(commands, list):
         return None
-    if _TRUNCATED_MARKER in text.lower():
+    if not isinstance(text, str) or _TRUNCATED_MARKER in text.lower() or REDACTED in text:
         return None
-    lines = _stable_gate_lines(text)
-    lowered = "\n".join(lines).lower()
-    if any(marker in lowered for marker in _STATIC_INFRA_MARKERS):
-        return None
+    parts = _STATIC_COMMAND_RE.split(text)
+    outputs = dict(zip(parts[1::2], parts[2::2], strict=True))
     diagnostics: list[str] = []
-    index = 0
-    while index < len(lines):
-        stripped = lines[index].strip()
-        if not stripped:
-            index += 1
+    for command in commands:
+        if not isinstance(command, dict) or command.get("timed_out") is True:
+            return None
+        exit_code = command.get("exit_code")
+        display = command.get("command")
+        if not isinstance(exit_code, int) or exit_code < 0 or not isinstance(display, str):
+            return None
+        if exit_code == 0:
             continue
-        if stripped.lower().startswith("would reformat:"):
-            diagnostics.append(stripped)
-        elif _TY_DIAGNOSTIC_RE.match(stripped):
-            block = [stripped]
-            if index + 1 < len(lines):
-                next_line = lines[index + 1].strip()
-                if next_line.startswith("-->"):
-                    block.append(next_line)
-                    index += 1
-            diagnostics.append("\n".join(block))
-        elif _STATIC_LOCATION_RE.match(stripped):
-            diagnostics.append(stripped)
-        index += 1
-    if not diagnostics:
-        return None
-    return sorted(set(diagnostics))
-
-
-def _pytest_has_infrastructure_failure(text: str) -> bool:
-    lowered = text.lower()
-    if any(marker in lowered for marker in _PYTEST_INFRA_MARKERS):
-        return True
-    if re.search(r"(?im)^\s*error\s+\S+", text):
-        return True
-    if re.search(r"(?im)^=+\s*errors\s*=+$", text):
-        return True
-    if re.search(r"(?im)\berror at (?:setup|teardown) of\b", text):
-        return True
-    return False
+        output = outputs.get(display, "")
+        lowered = output.lower()
+        if any(marker in lowered for marker in _STATIC_INFRA_MARKERS):
+            return None
+        recognized = _static_command_diagnostics(display, output)
+        if not recognized:
+            return None
+        diagnostics.extend(
+            f"{display}\n{_normalize_evidence_path(diagnostic)}" for diagnostic in recognized
+        )
+    return diagnostics or None
 
 
 def _pytest_assertion_blocks(lines: list[str]) -> list[tuple[str, list[str]]]:
@@ -547,7 +507,7 @@ def _pytest_assertion_blocks(lines: list[str]) -> list[tuple[str, list[str]]]:
             current_assertions = []
             continue
         if re.match(r"^E(?:\s+|$)", stripped):
-            candidate = re.sub(r"^E\s+", "", stripped).strip()
+            candidate = re.sub(r"^E(?:\s+|$)", "", stripped).strip()
             if candidate:
                 current_assertions.append(candidate)
     if current_name is not None:
@@ -570,7 +530,7 @@ def _matching_block_assertions(
 
 def _pytest_gate_diagnostics(gate: GateEvidence) -> list[str] | None:
     facts = gate.facts
-    if gate.exit_code is not None and gate.exit_code < 0:
+    if gate.exit_code != 1:
         return None
     if facts.get("timed_out") is True or facts.get("parse_ok") is False:
         return None
@@ -580,15 +540,30 @@ def _pytest_gate_diagnostics(gate: GateEvidence) -> list[str] | None:
     failed = facts.get("failed")
     if isinstance(failed, int) and failed == 0:
         return None
-    text = _diagnostic_text(facts)
-    if not text.strip():
+    excerpt = facts.get("output_excerpt")
+    if isinstance(excerpt, str) and pytest_has_infrastructure_failure(excerpt):
         return None
-    if _TRUNCATED_MARKER in text.lower():
+    if "diagnostics" in facts:
+        records = facts["diagnostics"]
+        if not isinstance(records, list) or not isinstance(failed, int) or len(records) != failed:
+            return None
+        diagnostics = []
+        for record in records:
+            if not isinstance(record, dict):
+                return None
+            test_id = record.get("test")
+            detail = record.get("detail")
+            if not isinstance(test_id, str) or not test_id or not isinstance(detail, str):
+                return None
+            if not _PYTEST_ASSERTION_RE.match(detail):
+                return None
+            if pytest_has_infrastructure_failure(detail):
+                return None
+            diagnostics.append(json.dumps([test_id, _normalize_evidence_path(detail)]))
+        return diagnostics or None
+    if not isinstance(excerpt, str) or _TRUNCATED_MARKER in excerpt.lower():
         return None
-    lines = _stable_gate_lines(text)
-    normalized_text = "\n".join(lines)
-    if _pytest_has_infrastructure_failure(normalized_text):
-        return None
+    lines = [_normalize_evidence_path(line) for line in excerpt.splitlines()]
     failed_entries: list[tuple[str, str | None]] = []
     for line in lines:
         match = _FAILED_TEST_RE.match(line.strip())
@@ -630,7 +605,7 @@ def _pytest_gate_diagnostics(gate: GateEvidence) -> list[str] | None:
             stripped = line.strip()
             if not re.match(r"^E(?:\s+|$)", stripped):
                 continue
-            candidate = re.sub(r"^E\s+", "", stripped).strip()
+            candidate = re.sub(r"^E(?:\s+|$)", "", stripped).strip()
             if candidate:
                 fallback.append(candidate)
     if not fallback:
@@ -656,9 +631,12 @@ def _failure_signature(
             diagnostics = _pytest_gate_diagnostics(gate)
         else:
             return None
-        if not diagnostics:
+        if not diagnostics or any(
+            REDACTED in diagnostic or _TRUNCATED_MARKER in diagnostic.lower()
+            for diagnostic in diagnostics
+        ):
             return None
-        entries.append((gate.gate_id, "\n".join(sorted(set(diagnostics)))))
+        entries.append((gate.gate_id, "\n".join(sorted(diagnostics))))
     if not entries:
         return None
     return tuple(sorted(entries))

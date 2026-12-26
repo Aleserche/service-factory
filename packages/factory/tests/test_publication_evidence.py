@@ -219,6 +219,7 @@ def _expected_trace_summary(run_dirs: list[Path]) -> dict[str, Any]:
         "injected_tool_failure",
         "limit_exceeded",
         "gate_failed",
+        "repeated_verifier_failure",
         "target_unavailable",
         "approval_digest_mismatch",
         "resume_state_invalid",

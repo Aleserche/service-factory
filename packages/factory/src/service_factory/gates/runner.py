@@ -25,6 +25,37 @@ _CITED_FILE_RE = re.compile(r"(?:src|tests)/[A-Za-z0-9_./-]+\.py")
 _OUTPUT_EXCERPT_CHARS = 4000
 _VERIFIER_DIAGNOSTICS_CHARS = 4000
 
+_PYTEST_INFRA_MARKERS: tuple[str, ...] = (
+    "command timed out",
+    "timed out",
+    "timeoutexpired",
+    "no module named",
+    "modulenotfounderror",
+    "error collecting",
+    "errors during collection",
+    "error during collection",
+    "interrupted:",
+    "importerror while loading conftest",
+    "importerror while importing test module",
+    "no tests ran",
+    "collected 0 items",
+    "error: usage:",
+    "unrecognized arguments:",
+    "internalerror",
+    "connectionrefusederror",
+    "connection refused",
+)
+
+
+def pytest_has_infrastructure_failure(text: str) -> bool:
+    lowered = text.lower()
+    return (
+        any(marker in lowered for marker in _PYTEST_INFRA_MARKERS)
+        or re.search(r"(?m)^[ \t]*ERROR[ \t]+\S+", text) is not None
+        or re.search(r"(?im)^=+\s*errors\s*=+$", text) is not None
+        or re.search(r"(?im)\berror at (?:setup|teardown) of\b", text) is not None
+    )
+
 
 @dataclass(frozen=True)
 class CommandResult:
@@ -189,51 +220,38 @@ def _bounded_diagnostics(
 
 
 def _static_failure_diagnostics(results: list[CommandResult], redactor: Redactor) -> str:
-    chunks: list[str] = []
-    for result in results:
-        if result.exit_code == 0 and not result.timed_out:
-            continue
-        text = redactor.redact_text(result.output).strip()
-        if text:
-            chunks.append(text)
+    chunks = (
+        f"$ {result.display}\n{redactor.redact_text(result.output).strip()}"
+        for result in results
+        if result.exit_code != 0 or result.timed_out
+    )
     return _bounded_diagnostics("\n".join(chunks))
 
 
 def _pytest_failure_diagnostics(
     junit_facts: dict[str, Any],
     redactor: Redactor,
-) -> str:
-    lines: list[str] = []
-    raw_details = junit_facts.get("failure_details")
-    if isinstance(raw_details, list):
-        for item in raw_details:
-            if not isinstance(item, dict):
-                continue
-            test_id = str(item.get("test") or "").strip()
-            if not test_id:
-                continue
-            kind = str(item.get("kind") or "failure")
-            message = str(item.get("message") or "").strip()
-            body = str(item.get("body") or "")
-            parts: list[str] = []
-            if message:
-                parts.append(message)
-            for line in body.splitlines():
-                stripped = line.strip()
-                if not (stripped.startswith("E ") or stripped.startswith("E\t") or stripped == "E"):
-                    continue
-                candidate = re.sub(r"^E\s+", "", stripped).strip()
-                if candidate and candidate not in parts:
-                    parts.append(candidate)
-            if not parts:
-                body_lines = [line.strip() for line in body.splitlines() if line.strip()]
-                if body_lines:
-                    parts.append(body_lines[-1])
-            if not parts:
-                continue
-            prefix = "FAILED" if kind == "failure" else "ERROR"
-            lines.append(f"{prefix} {test_id} - {' | '.join(parts)}")
-    return _bounded_diagnostics(redactor.redact_text("\n".join(lines)))
+) -> list[dict[str, str]] | None:
+    records: list[dict[str, str]] = []
+    for item in junit_facts["failure_details"]:
+        test_id = item["test"]
+        if not test_id or item["kind"] != "failure":
+            return None
+        message = item["message"]
+        assertions = []
+        for line in item["body"].splitlines():
+            match = re.match(r"^E(?:\s+|$)(.*)", line.strip())
+            if match and match[1]:
+                assertions.append(match[1])
+        detail = "\n".join(part for part in (message, "\n".join(assertions)) if part)
+        if not detail:
+            return None
+        records.append(
+            {"test": redactor.redact_text(test_id), "detail": redactor.redact_text(detail)}
+        )
+    if len(json.dumps(records)) > _VERIFIER_DIAGNOSTICS_CHARS:
+        return None
+    return records
 
 
 def _timeout_for_gate(limits: LimitTracker, stage: str) -> float:
@@ -470,6 +488,11 @@ def _gate_pytest(
     )
     if require_contract:
         criteria = criteria and contract_tests >= 1 and http_tests >= 1 and kafka_tests >= 1
+    diagnostics = (
+        _pytest_failure_diagnostics(junit_facts, redactor)
+        if not pytest_has_infrastructure_failure(result.output)
+        else None
+    )
     facts: dict[str, Any] = {
         "tests": int(junit_facts["tests"]),
         "passed": passed,
@@ -483,7 +506,7 @@ def _gate_pytest(
         "contract_schema_tests": contract_tests,
         "junit": junit_relative if junit_path.is_file() else None,
         "output_excerpt": result.output[-_OUTPUT_EXCERPT_CHARS:],
-        "diagnostics": _pytest_failure_diagnostics(junit_facts, redactor),
+        "diagnostics": diagnostics,
         "cited_files": _cited_files(combined_text, workspace),
     }
     return GateEvidence(
