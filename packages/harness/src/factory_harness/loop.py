@@ -26,7 +26,7 @@ from factory_harness.state.store import RunStore
 from factory_harness.tools import ToolExecutor, ToolRegistry
 from factory_harness.trace import record_trace_event
 
-MAX_TOOL_LOOP_OUTPUT_TOKENS = 4096
+MAX_TOOL_LOOP_OUTPUT_TOKENS = 65536
 
 
 @dataclass(frozen=True)
@@ -67,6 +67,7 @@ def _build_request(
     call_index: int,
     scenario: str,
     max_output_tokens: int,
+    timeout_s: float,
 ) -> ModelRequest:
     request = ModelRequest(
         model=model_alias,
@@ -74,7 +75,7 @@ def _build_request(
         response_schema=None,
         tool_schemas=tool_schemas,
         max_output_tokens=max_output_tokens,
-        timeout_s=120.0,
+        timeout_s=timeout_s,
         metadata={
             "run_id": run_id,
             "stage": stage,
@@ -154,6 +155,7 @@ def run_tool_loop(
             call_index=planned_index,
             scenario=scenario,
             max_output_tokens=max_output_tokens,
+            timeout_s=limits.limits.model_call_timeout_s,
         )
         request.timeout_s = limits.effective_timeout(request.timeout_s, stage=stage)
         request_digest = canonical_sha256(request.model_dump(mode="json", exclude={"timeout_s"}))

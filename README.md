@@ -1,13 +1,114 @@
 # Service Factory
 
-Service Factory turns a small declarative service specification into a running,
-tested service through a fixed staged pipeline:
+> **Service Factory — a reliability-oriented agent harness for turning declarative specifications into verified, deployable services through constrained execution, durable state, and evidence-based quality gates.**
+
+## The engineering problem
+
+Generating service code with an LLM is easy to demo and hard to trust. The missing
+part is not another prompt: it is an execution system that constrains what an agent may
+do, persists every decision, binds human approval to exact artifacts, and refuses to
+call a run successful unless deterministic gates prove the result works.
+
+Service Factory turns a small declarative specification into a running, tested service
+through a fixed staged pipeline:
 
 `spec_gate → planner → human_gate → builder → verifier_repair → release_verify → dod_report`
 
-It records durable checkpoints, digest-bound human approvals, tool calls, traces,
-harness self-metrics and a Definition-of-Done report for every run. Two fixtures are
-included: `specs/pingpong` (HTTP + Kafka event) and `specs/echo-chain` (HTTP).
+Every run records durable checkpoints, digest-bound human approvals, tool calls, traces,
+harness self-metrics and a Definition-of-Done report. Two fixtures are included:
+`specs/pingpong` (HTTP + Kafka event) and `specs/echo-chain` (HTTP).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    SPEC["spec.yaml<br/>declarative specification"] --> SG["spec_gate<br/>G1 validate + semantic review"]
+    SG --> PL["planner<br/>plan + DoD preview"]
+    PL --> HG["human_gate<br/>digest-bound approval"]
+    HG --> BU["builder<br/>bounded tool loop"]
+    BU --> VR["verifier_repair<br/>G3 lint/types · G4 unit · G5 integration"]
+    VR -->|"failures: bounded repair"| BU
+    VR --> RV["release_verify<br/>G6 build · G7 deploy · G8 smoke · G9 observability"]
+    RV --> DR["dod_report<br/>report + metrics + trace"]
+
+    subgraph RUNTIME["Reliability runtime"]
+        STATE[("SQLite state<br/>checkpoints · approvals · tool ledger")]
+        METRICS["Harness metrics<br/>metrics.json · metrics.prom"]
+        TRACE["Redacted trace<br/>trace.jsonl"]
+    end
+
+    subgraph MODELS["Model execution"]
+        SCRIPTED["scripted fixtures"]
+        LIVE["OpenAI-compatible / OpenCode Go"]
+    end
+
+    SG -.-> STATE
+    BU -.-> STATE
+    VR -.-> STATE
+    RV -.-> STATE
+    DR --> METRICS
+    DR --> TRACE
+    SG -.-> SCRIPTED
+    PL -.-> LIVE
+    BU -.-> LIVE
+    VR -.-> LIVE
+```
+
+`packages/harness` provides the generic staged runtime, workspace tools, durable state,
+fault injection and metrics; `packages/factory` provides spec validation, planning,
+generation, deterministic gates, release targets and the CLI.
+
+## Full-cycle demo
+
+![Service Factory full-cycle demo](docs/assets/demo-cycle.gif)
+
+Fresh scripted `make demo` run `20261226T165523Z-pingpong-163713` (28.4s, all gates
+G1–G9 pass, 0 manual edits): spec validation → digest-bound replay approval → generated
+PingPong workspace → deterministic gates → local Docker/Kafka smoke → DoD evidence.
+
+## Experimental live-model results
+
+| Model (ID) | Run | Outcome | Wall | Calls | Tokens in / out | Repairs / schema retries | Generated tests |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| [DeepSeek V4.1 Flash](docs/live-runs/deepseek-v4.1-flash/report.md) (`deepseek-v4.1-flash`) | `20261226T134541Z-pingpong-1eecf7` | pass, G1–G9, 0 edits | 428.5s | 34 | 522,638 / 57,405 | 1 / 3 | 40 unit + 1 integration |
+| [Hy4.1 Flash](docs/live-runs/hy4-flash/report.md) (`hy4-flash`) | `20261226T154421Z-pingpong-33d004` | pass, G1–G9, 0 edits | 280.5s | 20 | 278,619 / 27,127 | 0 / 0 | 16 unit + 1 integration |
+| [Muse Ember 1.1](docs/live-runs/muse-ember-1.1/report.md) (`muse-ember-1.1`) | `20261226T155854Z-pingpong-b2db6a` | pass, G1–G9, 0 edits | 250.9s | 34 | 544,364 / 59,024 | 1 / 0 | 41 unit + 1 integration |
+
+Full per-run evidence, metrics and machine-readable `summary.json` live in
+[`docs/live-runs/`](docs/live-runs/README.md). The independent review of the generated
+Muse Ember 1.1 PingPong workspace is in
+[`docs/live-runs/REVIEW.md`](docs/live-runs/REVIEW.md) (7/10, 10 verified findings:
+1 high, 9 medium).
+
+## Proven capabilities vs experimental hypotheses
+
+### Proven in this repository
+
+- **Deterministic offline path:** `make demo` runs `specs/pingpong` through all nine
+  gates on `LocalTarget` with 0 manual edits (fresh run: 28.4s, 3 unit + 1 integration
+  tests).
+- **Fault recovery:** the offline fault suite passes 3/3 scenarios — crash/resume,
+  duplicate model output and flaky tools.
+- **Consecutive reproducibility:** five unattended runs from recorded approval pass 5/5
+  with 0 manual edits.
+- **Live model execution:** three OpenCode Go models produced passing PingPong runs
+  through the same G1–G9 gates (one run per model; table above).
+- **Auditable boundary:** durable SQLite state, digest-bound approvals, per-run
+  reports/metrics/traces, sanitized published evidence and a clean `make scan-published`;
+  `make check` passes 513 tests.
+- **Independent review:** the generated Muse Ember 1.1 workspace scored 7/10 in a medium
+  code audit; all findings and evidence are recorded in `docs/live-runs/REVIEW.md`.
+
+### Experimental hypotheses (not yet proven)
+
+- **Generalization beyond the fixtures:** only `specs/pingpong` and `specs/echo-chain`
+  are exercised; arbitrary specs and larger services remain untested.
+- **Cross-model consistency and routing:** the three live runs are single samples, not a
+  benchmark; stage-aware routing and fallback need multi-run evaluation.
+- **Production readiness of generated code:** the 10 review findings remain open in the
+  generated workspace; none were fixed or re-verified after review.
+- **Operational scale and cost:** wall-clock and token figures are per-run observations;
+  there is no longitudinal cost, latency or failure-rate study.
 
 ## Prerequisites
 
@@ -60,13 +161,15 @@ Each run writes under `runs/<run_id>/`:
 
 ## Published evidence
 
-Sanitized run evidence is committed under `docs/runs/`:
+Sanitized run evidence is committed under `docs/runs/` (offline scripted) and
+`docs/live-runs/` (live model runs):
 
 | Path | Evidence |
 | --- | --- |
 | `docs/runs/pingpong/` | Scripted PingPong LocalTarget demo: report, DoD checklist, trace, metrics |
 | `docs/runs/faults/` | Fault-injection suite: all three scenarios (crash/resume, duplicate output, flaky tool) with per-run reports/traces/metrics, `summary.json` (3/3 pass), aggregate harness metrics (`aggregate.json`, `aggregate.prom`) and `trace_summary.json` |
 | `docs/runs/consecutive/` | Five consecutive unattended runs from recorded approval (`run-1`..`run-5`) with per-run reports/traces/metrics, `summary.json` (5/5 pass, 0 manual edits), aggregate harness metrics and `trace_summary.json` |
+| `docs/live-runs/` | Three successful live PingPong runs on OpenCode Go (`deepseek-v4.1-flash`, `hy4-flash`, `muse-ember-1.1`): per-run reports, metrics and traces, `summary.json`, and the [code review of the Muse Ember 1.1 workspace](docs/live-runs/REVIEW.md) |
 
 Regenerate everything from fresh offline runs with `make publish` (it stages the whole
 `docs/runs/` tree on the same filesystem and swaps it into place with rollback only after
@@ -75,7 +178,8 @@ hard-killed between them, restore the hidden `.runs.old.*` backup or rerun `make
 Raw `runs/` stays local and
 gitignored. Published copies pass the redaction boundary and contain no credentials,
 tokens, kubeconfig material, private addresses or machine paths. `make scan-published`
-scans `docs/runs/` deterministically and exits non-zero on findings.
+scans `docs/runs/` deterministically and exits non-zero on findings. Scan the live
+evidence the same way with `uv run python scripts/scan_published.py docs/live-runs`.
 
 ## Commands
 
@@ -206,7 +310,9 @@ The repository is self-contained and publish-ready. To publish it:
 - `specs/`, `fixtures/`, `approvals/` — service fixtures, scripted/fault fixtures and the
   recorded demo approval
 - `scripts/` — demo, evaluation and publication automation
-- `docs/runs/` — sanitized published evidence
+- `docs/runs/` — sanitized offline published evidence
+- `docs/live-runs/` — live model run evidence, summary and code review
+- `docs/assets/` — README demo animation
 - `contracts/` — JSON schemas and digest vectors
 
 ## License

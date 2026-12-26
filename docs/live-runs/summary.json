@@ -1,0 +1,93 @@
+{
+  "failed_attempts": [
+    {
+      "error_code": "model_output_invalid",
+      "model_id": "hy4-flash",
+      "run_id": "20261226T151509Z-pingpong-3d3e58",
+      "summary": "verifier_repair responses hit the 16384-token output cap"
+    },
+    {
+      "error_code": "gate_failed",
+      "model_id": "hy4-flash",
+      "run_id": "20261226T153215Z-pingpong-4f000d",
+      "summary": "G3 oscillated between ruff B010 and ty read-only property diagnostics"
+    }
+  ],
+  "kind": "live_model_runs",
+  "runs": [
+    {
+      "display_name": "DeepSeek V4.1 Flash",
+      "gates_passed": 9,
+      "gates_total": 9,
+      "integration_tests_passed": 1,
+      "manual_edits": 0,
+      "metrics": "deepseek-v4.1-flash/metrics.json",
+      "metrics_prom": "deepseek-v4.1-flash/metrics.prom",
+      "model_calls": 34,
+      "model_id": "deepseek-v4.1-flash",
+      "overall": "pass",
+      "provider": "opencode",
+      "repair_attempts": 1,
+      "report": "deepseek-v4.1-flash/report.json",
+      "report_md": "deepseek-v4.1-flash/report.md",
+      "run_id": "20261226T134541Z-pingpong-1eecf7",
+      "schema_retries": 3,
+      "tokens_in": 522638,
+      "tokens_out": 57405,
+      "tokens_total": 580043,
+      "trace": "deepseek-v4.1-flash/trace.jsonl",
+      "unit_tests_passed": 40,
+      "wall_clock_s": 428.5
+    },
+    {
+      "display_name": "Hy4.1 Flash",
+      "gates_passed": 9,
+      "gates_total": 9,
+      "integration_tests_passed": 1,
+      "manual_edits": 0,
+      "metrics": "hy4-flash/metrics.json",
+      "metrics_prom": "hy4-flash/metrics.prom",
+      "model_calls": 20,
+      "model_id": "hy4-flash",
+      "overall": "pass",
+      "provider": "opencode",
+      "repair_attempts": 0,
+      "report": "hy4-flash/report.json",
+      "report_md": "hy4-flash/report.md",
+      "run_id": "20261226T154421Z-pingpong-33d004",
+      "schema_retries": 0,
+      "tokens_in": 278619,
+      "tokens_out": 27127,
+      "tokens_total": 305746,
+      "trace": "hy4-flash/trace.jsonl",
+      "unit_tests_passed": 16,
+      "wall_clock_s": 280.5
+    },
+    {
+      "display_name": "Muse Ember 1.1",
+      "gates_passed": 9,
+      "gates_total": 9,
+      "integration_tests_passed": 1,
+      "manual_edits": 0,
+      "metrics": "muse-ember-1.1/metrics.json",
+      "metrics_prom": "muse-ember-1.1/metrics.prom",
+      "model_calls": 34,
+      "model_id": "muse-ember-1.1",
+      "overall": "pass",
+      "provider": "opencode",
+      "repair_attempts": 1,
+      "report": "muse-ember-1.1/report.json",
+      "report_md": "muse-ember-1.1/report.md",
+      "run_id": "20261226T155854Z-pingpong-b2db6a",
+      "schema_retries": 0,
+      "tokens_in": 544364,
+      "tokens_out": 59024,
+      "tokens_total": 603388,
+      "trace": "muse-ember-1.1/trace.jsonl",
+      "unit_tests_passed": 41,
+      "wall_clock_s": 250.9
+    }
+  ],
+  "schema_version": "1",
+  "service": "pingpong"
+}

@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from factory_harness.digests import sha256_bytes
 from factory_harness.limits import LimitExceeded, LimitTracker, RunLimits
-from factory_harness.loop import run_tool_loop
+from factory_harness.loop import MAX_TOOL_LOOP_OUTPUT_TOKENS, run_tool_loop
 from factory_harness.metrics.registry import HarnessMetrics
 from factory_harness.model import (
     ModelMessage,
@@ -463,5 +463,34 @@ def test_tool_loop_handles_model_unavailable(tmp_path: Path) -> None:
             )
             == 1.0
         )
+    finally:
+        store.close()
+
+
+def test_tool_loop_uses_configured_timeout_and_large_output_budget(tmp_path: Path) -> None:
+    workspace, policy, store, metrics, _ = _setup(tmp_path)
+    limits = LimitTracker(
+        RunLimits(
+            max_iterations=20,
+            max_tool_calls=20,
+            max_tokens=200_000,
+            model_call_timeout_s=480,
+        )
+    )
+    try:
+        adapter = _FakeAdapter([_response([_tool_call("finish_stage", {"summary": "ok"}, "c1")])])
+        result = _run(
+            workspace=workspace,
+            policy=policy,
+            store=store,
+            metrics=metrics,
+            limits=limits,
+            adapter=adapter,
+        )
+        assert result.model_calls == 1
+        request = adapter.requests[0]
+        assert request.max_output_tokens == MAX_TOOL_LOOP_OUTPUT_TOKENS
+        assert request.max_output_tokens == 65536
+        assert request.timeout_s == 480
     finally:
         store.close()
