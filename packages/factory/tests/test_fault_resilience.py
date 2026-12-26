@@ -65,7 +65,7 @@ def test_fault_crash_resume_completes_green_without_duplicate_side_effect(
         tool_rows = rows(conn, "SELECT * FROM tool_calls ORDER BY id")
     finally:
         conn.close()
-    assert [(row["tool_name"], row["status"]) for row in tool_rows] == [("write_file", "committed")]
+    assert [(row["tool_name"], row["status"]) for row in tool_rows] == [("write_file", "pending")]
     first_path = run_dir / "workspace" / "pingpong" / "src" / "pingpong" / "domain" / "__init__.py"
     assert first_path.is_file()
 
@@ -92,7 +92,7 @@ def test_fault_crash_resume_completes_green_without_duplicate_side_effect(
             metrics,
             "factory_harness_fault_injections_total",
             stage="builder",
-            fault="crash_after_commit",
+            fault="crash_after_side_effect",
         )
         == 1.0
     )
@@ -100,11 +100,11 @@ def test_fault_crash_resume_completes_green_without_duplicate_side_effect(
     assert (
         metric_value(
             metrics,
-            "factory_harness_duplicate_suppressions_total",
+            "factory_harness_pending_reconciliations_total",
             stage="builder",
             tool="write_file",
         )
-        >= 1.0
+        == 1.0
     )
     conn = connect(run_dir)
     try:
@@ -237,8 +237,9 @@ def test_invalid_fault_plan_fails_closed_before_generation(
 ) -> None:
     fixtures = tmp_path / "fixtures"
     (fixtures / "faults").mkdir(parents=True)
+    (fixtures / "scripted" / "bad").mkdir(parents=True)
     (fixtures / "faults" / "bad.yaml").write_text(
-        "version: '1'\nunknown_field: true\n", encoding="utf-8"
+        "version: '1'\nscenario: bad\nunknown_field: true\n", encoding="utf-8"
     )
     runs_dir = tmp_path / "runs"
     monkeypatch.setenv("FACTORY_SCRIPTED_FIXTURES_DIR", str(fixtures / "scripted"))
@@ -249,5 +250,130 @@ def test_invalid_fault_plan_fails_closed_before_generation(
     code = main(["run", str(PINGPONG_DIR)])
     captured = capsys.readouterr()
     assert code == 2
-    assert "fault plan invalid" in captured.err
+    assert "fault_plan_invalid" in captured.err
+    assert not runs_dir.exists() or not any(path.is_dir() for path in runs_dir.iterdir())
+
+
+def test_fault_verifier_repair_resumes_cached_model_calls_and_pending_write(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(faults_controller_module, "_default_crash_handler", _raise_crash)
+    run_dir, run_id = start_paused_run(
+        monkeypatch, tmp_path, capsys, PINGPONG_DIR, scenario="fault-verifier-resume"
+    )
+    approve(run_id, capsys)
+    _static_target(monkeypatch)
+    with pytest.raises(InjectedCrash):
+        resume(run_id, capsys)
+    capsys.readouterr()
+    crashed = run_row(run_dir, run_id)
+    assert crashed["status"] == "running"
+    assert crashed["next_stage"] == "verifier_repair"
+    conn = connect(run_dir)
+    try:
+        model_rows = rows(
+            conn,
+            "SELECT stage, model_call_index, status FROM model_calls "
+            "WHERE stage = 'verifier_repair' ORDER BY model_call_index",
+        )
+        pending_tools = rows(
+            conn,
+            "SELECT stage, tool_name, status FROM tool_calls "
+            "WHERE stage = 'verifier_repair' ORDER BY id",
+        )
+    finally:
+        conn.close()
+    assert [(row["model_call_index"], row["status"]) for row in model_rows] == [(1, "committed")]
+    assert [(row["tool_name"], row["status"]) for row in pending_tools] == [
+        ("write_file", "pending")
+    ]
+
+    code, out, err = resume(run_id, capsys)
+    assert code == 0, (out, err)
+    assert run_row(run_dir, run_id)["status"] == "completed"
+    report = json.loads((run_dir / "report.json").read_text(encoding="utf-8"))
+    assert report["overall"] == "pass"
+    conn = connect(run_dir)
+    try:
+        model_rows = rows(
+            conn,
+            "SELECT model_call_index, status FROM model_calls "
+            "WHERE stage = 'verifier_repair' ORDER BY model_call_index",
+        )
+        tool_rows = rows(
+            conn,
+            "SELECT tool_name, status FROM tool_calls WHERE stage = 'verifier_repair' ORDER BY id",
+        )
+    finally:
+        conn.close()
+    assert [(row["model_call_index"], row["status"]) for row in model_rows] == [
+        (1, "committed"),
+        (2, "committed"),
+    ]
+    assert [(row["tool_name"], row["status"]) for row in tool_rows] == [
+        ("write_file", "committed"),
+        ("finish_stage", "committed"),
+    ]
+    metrics = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert (
+        metric_value(
+            metrics,
+            "factory_harness_fault_injections_total",
+            stage="verifier_repair",
+            fault="crash_before_execute",
+        )
+        == 1.0
+    )
+    assert (
+        metric_value(
+            metrics,
+            "factory_harness_pending_reconciliations_total",
+            stage="verifier_repair",
+            tool="write_file",
+        )
+        == 1.0
+    )
+
+
+def test_unknown_scripted_scenario_fails_closed_before_run_state(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runs_dir = tmp_path / "runs"
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(runs_dir))
+    monkeypatch.setenv("FACTORY_SCRIPTED_FIXTURES_DIR", str(REPO_ROOT / "fixtures" / "scripted"))
+    monkeypatch.setenv("FACTORY_SCENARIO", "fault-typo")
+    from service_factory.cli import main
+
+    code = main(["run", str(PINGPONG_DIR)])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "fault_scenario_invalid" in captured.err
+    assert not runs_dir.exists() or not any(path.is_dir() for path in runs_dir.iterdir())
+
+
+def test_fault_plan_in_live_mode_fails_closed_before_network_call(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fixtures = tmp_path / "fixtures"
+    (fixtures / "faults").mkdir(parents=True)
+    (fixtures / "faults" / "default.yaml").write_text(
+        "version: '1'\nscenario: default\n"
+        "model_faults:\n  - kind: duplicate_response\n    stage: builder\n    call_index: 2\n",
+        encoding="utf-8",
+    )
+    runs_dir = tmp_path / "runs"
+    monkeypatch.setenv("FACTORY_SCRIPTED_FIXTURES_DIR", str(fixtures / "scripted"))
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(runs_dir))
+    monkeypatch.setenv("FACTORY_MODEL_MODE", "live")
+    monkeypatch.setenv("FACTORY_SCENARIO", "default")
+    monkeypatch.setenv("FACTORY_LLM_MODEL", "stub-model")
+    monkeypatch.setenv("FACTORY_LLM_BASE_URL", "http://127.0.0.1:1/v1")
+    from service_factory.cli import main
+
+    code = main(["run", str(PINGPONG_DIR)])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "fault_plan_invalid" in captured.err
     assert not runs_dir.exists() or not any(path.is_dir() for path in runs_dir.iterdir())

@@ -21,8 +21,8 @@ from factory_harness.tools.contract import (
     ToolExecutionError,
     ToolRegistry,
 )
-from factory_harness.tools.policy import WorkspacePolicy
-from factory_harness.tools.workspace import normalize_workspace_path
+from factory_harness.tools.policy import WorkspacePolicy, protected_file_map
+from factory_harness.tools.workspace import is_writable_path, normalize_workspace_path
 from factory_harness.trace import record_trace_event
 
 
@@ -149,6 +149,19 @@ class ToolExecutor:
             was_existing=False,
         )
 
+    def _failed_attempt(self, tool_name: str, idempotency_key: str, error_code: str) -> int:
+        latest = 0
+        for event in self.store.list_trace_events(self.run_id):
+            if (
+                event.get("event") == "tool_result"
+                and event.get("tool") == tool_name
+                and event.get("idempotency_key") == idempotency_key
+                and event.get("error_code") == error_code
+                and event.get("status") == "error"
+            ):
+                latest = max(latest, int(event.get("attempt") or 0))
+        return latest
+
     def _handle_existing(
         self,
         *,
@@ -216,10 +229,12 @@ class ToolExecutor:
                 was_existing=True,
             )
 
+        error_code = str(existing.get("error_code") or "")
         if (
             status == "failed"
             and self.fault_controller is not None
-            and (self.fault_controller.is_retryable_error(str(existing.get("error_code") or "")))
+            and self.fault_controller.is_retryable_error(self.stage, tool_name, error_code)
+            and attempt > self._failed_attempt(tool_name, idempotency_key, error_code)
         ):
             self._trace_call(
                 tool_name=tool_name,
@@ -288,6 +303,12 @@ class ToolExecutor:
         try:
             relative, path = normalize_workspace_path(self.workspace, raw_path)
         except PathConfinementError:
+            return None
+        if relative == ".factory" or relative.startswith(".factory/"):
+            return None
+        if relative in protected_file_map(self.policy):
+            return None
+        if not is_writable_path(relative, self.policy):
             return None
         data = content.encode("utf-8")
         if not path.is_file() or path.is_symlink():

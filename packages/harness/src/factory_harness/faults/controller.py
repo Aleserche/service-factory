@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -26,23 +27,33 @@ def _default_crash_handler() -> NoReturn:
     os._exit(42)
 
 
-def load_fault_plan(path: str | Path) -> FaultPlan:
+def load_fault_plan(path: str | Path, *, expected_scenario: str | None = None) -> FaultPlan:
     """Loads and validates a FaultPlan YAML file, failing closed on malformed input."""
     fault_path = Path(path)
     try:
         raw = yaml.safe_load(fault_path.read_text(encoding="utf-8"))
-    except OSError as exc:
-        raise ValueError(f"fault plan unreadable: {fault_path.name}") from exc
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ValueError(f"fault_plan_invalid: unreadable fault plan: {fault_path.name}") from exc
     except yaml.YAMLError as exc:
-        raise ValueError(f"fault plan invalid YAML: {fault_path.name}") from exc
+        raise ValueError(f"fault_plan_invalid: invalid YAML: {fault_path.name}") from exc
     if not isinstance(raw, dict):
-        raise ValueError(f"fault plan must be a mapping: {fault_path.name}")
+        raise ValueError(f"fault_plan_invalid: fault plan must be a mapping: {fault_path.name}")
     try:
-        return FaultPlan.model_validate(raw)
+        plan = FaultPlan.model_validate(raw)
     except ValidationError as exc:
         raise ValueError(
-            f"fault plan invalid: {fault_path.name}: {exc.errors()[0]['msg']}"
+            f"fault_plan_invalid: {fault_path.name}: {exc.errors()[0]['msg']}"
         ) from exc
+    if plan.scenario != fault_path.stem:
+        raise ValueError(
+            f"fault_plan_invalid: scenario {plan.scenario!r} does not match file {fault_path.name}"
+        )
+    if expected_scenario is not None and plan.scenario != expected_scenario:
+        raise ValueError(
+            f"fault_plan_invalid: scenario {plan.scenario!r} does not match selected "
+            f"scenario {expected_scenario!r}"
+        )
+    return plan
 
 
 class FaultController:
@@ -114,10 +125,38 @@ class FaultController:
                 continue
             previous = self._last_responses.get(stage)
             if previous is None:
+                previous = self._load_previous_response(stage, call_index)
+                if previous is not None:
+                    self._last_responses[stage] = previous
+            if previous is None:
                 return None
             self.record_fault(stage, "duplicate_response")
             return previous.model_copy(deep=True)
         return None
+
+    def _load_previous_response(self, stage: str, call_index: int) -> ModelResponse | None:
+        if self._store is None or self._run_id is None:
+            return None
+        previous_row: dict[str, Any] | None = None
+        for row in self._store.list_model_calls(self._run_id):
+            if (
+                row.get("stage") != stage
+                or row.get("status") != "committed"
+                or not isinstance(row.get("response_json"), str)
+                or int(row.get("model_call_index") or 0) >= call_index
+            ):
+                continue
+            if previous_row is None or int(row.get("model_call_index") or 0) > int(
+                previous_row.get("model_call_index") or 0
+            ):
+                previous_row = row
+        if previous_row is None:
+            return None
+        try:
+            raw = json.loads(str(previous_row["response_json"]))
+            return ModelResponse.model_validate(raw)
+        except ValueError, TypeError:
+            return None
 
     def remember_response(self, stage: str, response: ModelResponse) -> None:
         self._last_responses[stage] = response.model_copy(deep=True)
@@ -187,9 +226,12 @@ class FaultController:
             was_existing=was_existing,
         )
 
-    def is_retryable_error(self, error_code: str) -> bool:
+    def is_retryable_error(self, stage: str, tool_name: str, error_code: str) -> bool:
         return any(
-            fault.kind == "transient_failure" and fault.error_code == error_code
+            fault.kind == "transient_failure"
+            and fault.stage == stage
+            and fault.tool == tool_name
+            and fault.error_code == error_code
             for fault in self.plan.tool_faults
         )
 

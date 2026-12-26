@@ -163,6 +163,9 @@ def run_tool_loop(
         cached = store.get_committed_model_response(run_id, stage, call_index, request_digest)
         if cached is not None:
             response = ModelResponse.model_validate(cached)
+            limits.before_model_call(stage)
+            limits.record_tokens(response.tokens_in, response.tokens_out, stage)
+            limits.check_wall_clock(stage)
             metrics.record_model_call(
                 stage,
                 adapter_name,
@@ -174,14 +177,30 @@ def run_tool_loop(
             model_calls += 1
         else:
             limits.before_model_call(stage)
-            call_id, allocated_index = store.start_model_call(
-                run_id,
-                stage,
-                scenario,
-                request_digest,
-                adapter_name,
-                attempt=turn,
-            )
+            existing_call = store.get_model_call_by_index(run_id, stage, call_index)
+            if existing_call is not None:
+                if existing_call.get("status") == "committed":
+                    raise ModelAdapterError(
+                        f"model response cache conflict for {stage} call {call_index}"
+                    )
+                call_id = int(existing_call["id"])
+                store.restart_model_call(
+                    call_id,
+                    scenario=scenario,
+                    request_digest=request_digest,
+                    adapter=adapter_name,
+                    attempt=turn,
+                )
+                allocated_index = call_index
+            else:
+                call_id, allocated_index = store.start_model_call(
+                    run_id,
+                    stage,
+                    scenario,
+                    request_digest,
+                    adapter_name,
+                    attempt=turn,
+                )
             if allocated_index != call_index:
                 raise AssertionError(
                     f"allocated model_call_index {allocated_index} != expected {call_index}"
@@ -251,11 +270,13 @@ def run_tool_loop(
 
             duration_s = time.monotonic() - started
             duration_ms = max(0, int(round(duration_s * 1000)))
-            redacted_payload = redactor.redact_value(response.model_dump(mode="json"))
+            raw_payload = response.model_dump(mode="json")
+            redacted_payload = redactor.redact_value(raw_payload)
             response_digest = canonical_sha256(redacted_payload)
+            # Keep raw tool arguments as replay authority; traces/metrics/exports stay redacted.
             store.complete_model_call(
                 call_id,
-                redacted_payload,
+                raw_payload,
                 response.tokens_in,
                 response.tokens_out,
                 response.finish_reason,

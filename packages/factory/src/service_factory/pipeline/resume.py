@@ -31,7 +31,12 @@ from service_factory.approvals import (
     ApprovalDigestMismatchError,
     verify_recorded_approval,
 )
-from service_factory.config import FactoryConfig, make_config_redactor, make_model_adapter
+from service_factory.config import (
+    FactoryConfig,
+    make_config_redactor,
+    make_model_adapter,
+    validate_scripted_scenario,
+)
 from service_factory.gates.reporter import (
     assemble_gates,
     build_run_report,
@@ -201,6 +206,7 @@ def validate_resume_inputs(
     allowed_states = {
         ("approved_pending_builder", "builder"),
         ("running", "builder"),
+        ("running", "verifier_repair"),
     }
     if (run_row.get("status"), run_row.get("next_stage")) not in allowed_states:
         raise ResumeStateError(
@@ -321,6 +327,7 @@ def resume_run(
             return 1
 
         try:
+            validate_scripted_scenario(config)
             adapter, adapter_name = make_model_adapter(config)
             stage_configs = load_stage_configs(config.limits)
         except Exception as exc:

@@ -4,5 +4,5 @@ tool_faults:
   - kind: crash
     stage: builder
     tool: write_file
-    phase: after_commit
+    phase: after_side_effect
     occurrence: 1

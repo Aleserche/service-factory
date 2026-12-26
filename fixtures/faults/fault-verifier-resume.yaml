@@ -1,0 +1,8 @@
+version: "1"
+scenario: fault-verifier-resume
+tool_faults:
+  - kind: crash
+    stage: verifier_repair
+    tool: write_file
+    phase: before_execute
+    occurrence: 1
