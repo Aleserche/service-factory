@@ -533,6 +533,48 @@ def test_prepare_gate_room_rejects_rooms_root_replaced_during_revalidation(
     assert not (original_path / relative_room.parent).exists()
 
 
+@pytest.mark.parametrize("replacement", ["directory", "symlink"])
+def test_prepare_gate_room_rejects_ancestor_replaced_during_path_walk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, replacement: str
+) -> None:
+    workspace = _make_workspace(tmp_path)
+    snapshot = scan_gate_source(workspace)
+    runs_dir = tmp_path / "runs"
+    room = gate_room_path(runs_dir / "run", "G3", workspace)
+    relative_room = room.relative_to(runs_dir)
+    detached_runs = tmp_path / "detached"
+    outside_runs = tmp_path / "outside"
+    outside_room = outside_runs / relative_room
+    outside_room.mkdir(parents=True)
+    (outside_room / "sentinel.txt").write_text("keep", encoding="utf-8")
+    real_open = os.open
+
+    def swapping_open(
+        path: str | bytes,
+        flags: int,
+        mode: int = 0o777,
+        *,
+        dir_fd: int | None = None,
+    ) -> int:
+        fd = real_open(path, flags, mode, dir_fd=dir_fd)
+        if path == runs_dir.name and dir_fd is not None:
+            runs_dir.rename(detached_runs)
+            if replacement == "directory":
+                outside_runs.rename(runs_dir)
+            else:
+                runs_dir.symlink_to(outside_runs, target_is_directory=True)
+        return fd
+
+    monkeypatch.setattr(isolation_module.os, "open", swapping_open)
+
+    assert prepare_gate_room(workspace, snapshot, room) is False
+    assert (room / "sentinel.txt").read_text(encoding="utf-8") == "keep"
+    assert sorted(item.name for item in room.iterdir()) == ["sentinel.txt"]
+    assert (detached_runs / relative_room.parent.parent).is_dir()
+    assert not (detached_runs / relative_room).exists()
+    assert not (detached_runs / relative_room.parent).exists()
+
+
 def _make_deep_workspace(tmp_path: Path) -> tuple[Path, Path]:
     workspace = tmp_path / "workspace" / "demo"
     workspace.mkdir(parents=True)

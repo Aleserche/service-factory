@@ -642,16 +642,24 @@ def _verify_rooms_root(rooms_root: Path, root_fd: int) -> None:
     # O_NOFOLLOW applies to the final component of each open, so walk from
     # the anchor. O_PATH allows traversal through search-only ancestors.
     flags = getattr(os, "O_PATH", os.O_RDONLY) | os.O_DIRECTORY | os.O_NOFOLLOW
-    current_fd = os.open(rooms_root.anchor, flags)
+    components = rooms_root.parts[1:]
+    chain_fds = [os.open(rooms_root.anchor, flags)]
     try:
-        for component in rooms_root.parts[1:]:
-            child_fd = os.open(component, flags, dir_fd=current_fd)
-            os.close(current_fd)
-            current_fd = child_fd
-        if not _same_directory(root_fd, current_fd):
+        for component in components:
+            chain_fds.append(os.open(component, flags, dir_fd=chain_fds[-1]))
+        if not _same_directory(root_fd, chain_fds[-1]):
             raise ValueError("gate rooms root replaced")
+
+        # A descriptor can still point into an ancestor detached during the
+        # walk. Recheck each link in its opened parent, ending at the anchor.
+        for index in reversed(range(len(components))):
+            entry = os.stat(components[index], dir_fd=chain_fds[index], follow_symlinks=False)
+            child = os.fstat(chain_fds[index + 1])
+            if not stat.S_ISDIR(entry.st_mode) or not os.path.samestat(entry, child):
+                raise ValueError("gate rooms root path replaced")
     finally:
-        os.close(current_fd)
+        for fd in reversed(chain_fds):
+            os.close(fd)
 
 
 def prepare_gate_room(workspace: Path, snapshot: GateSourceSnapshot, room: Path) -> bool:
