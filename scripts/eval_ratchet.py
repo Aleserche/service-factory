@@ -109,7 +109,7 @@ def deterministic_vector(
     manual = report.get("manual_edits")
     manual_edits = manual.get("count") if isinstance(manual, dict) else manual
 
-    counters: dict[str, list[dict[str, Any]]] = {}
+    counters: dict[str, list[Any]] = {}
     harness_metrics = metrics.get("harness_metrics")
     if isinstance(harness_metrics, dict):
         for family_name, family in harness_metrics.items():
@@ -117,18 +117,25 @@ def deterministic_vector(
                 continue
             if str(family_name).endswith("_duration_seconds"):
                 continue
-            samples: list[dict[str, Any]] = []
+            samples: list[Any] = []
             raw_samples = family.get("samples")
             if isinstance(raw_samples, list):
                 for sample in raw_samples:
                     if not isinstance(sample, dict):
+                        samples.append(sample)
                         continue
                     raw_labels = sample.get("labels")
-                    labels = raw_labels if isinstance(raw_labels, dict) else {}
-                    sorted_labels = {str(key): labels[key] for key in sorted(labels, key=str)}
+                    if not isinstance(raw_labels, dict):
+                        samples.append(sample)
+                        continue
+                    sorted_labels = {
+                        str(key): raw_labels[key] for key in sorted(raw_labels, key=str)
+                    }
                     samples.append({"labels": sorted_labels, "value": sample.get("value")})
             samples.sort(
-                key=lambda item: json.dumps(item["labels"], sort_keys=True, separators=(",", ":"))
+                key=lambda item: json.dumps(
+                    item, sort_keys=True, separators=(",", ":"), default=str
+                )
             )
             counters[str(family_name)] = samples
 
@@ -263,6 +270,38 @@ _SCENARIO_EXPECTATIONS: dict[str, list[tuple[str, dict[str, str], float, bool]]]
 }
 
 
+def _validate_counter_samples(scenario: str, counters: dict[str, Any]) -> list[str]:
+    findings: list[str] = []
+    for family_name in sorted(counters, key=str):
+        samples = counters[family_name]
+        if not isinstance(samples, list):
+            findings.append(f"{scenario}: counter family {family_name} must be a list of samples")
+            continue
+        for index, sample in enumerate(samples):
+            if not isinstance(sample, dict):
+                findings.append(
+                    f"{scenario}: counter family {family_name} has malformed "
+                    f"non-object sample at index {index}"
+                )
+                continue
+            if not isinstance(sample.get("labels"), dict):
+                findings.append(
+                    f"{scenario}: counter family {family_name} sample at index {index} "
+                    "has malformed labels"
+                )
+            value = sample.get("value")
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(float(value))
+            ):
+                findings.append(
+                    f"{scenario}: counter family {family_name} sample at index {index} "
+                    f"has invalid value {value!r}"
+                )
+    return findings
+
+
 def validate_vector(scenario: str, vector: dict[str, Any]) -> list[str]:
     if not isinstance(vector, dict):
         return [f"{scenario}: deterministic vector must be an object"]
@@ -290,30 +329,39 @@ def validate_vector(scenario: str, vector: dict[str, Any]) -> list[str]:
             )
 
     counters = vector.get("counters")
-    if isinstance(counters, dict) and "factory_harness_limit_hits_total" in counters:
-        limit_samples = counters.get("factory_harness_limit_hits_total")
-        if not isinstance(limit_samples, list):
+    if not isinstance(counters, dict):
+        findings.append(
+            f"{scenario}: counters section is missing or malformed; "
+            "missing required counter family factory_harness_limit_hits_total"
+        )
+    else:
+        findings.extend(_validate_counter_samples(scenario, counters))
+        if "factory_harness_limit_hits_total" not in counters:
             findings.append(
-                f"{scenario}: counter family factory_harness_limit_hits_total is malformed"
+                f"{scenario}: missing required counter family factory_harness_limit_hits_total"
             )
         else:
-            for sample in limit_samples:
-                if not isinstance(sample, dict):
-                    findings.append(
-                        f"{scenario}: malformed factory_harness_limit_hits_total sample"
-                    )
-                    continue
-                value = sample.get("value")
-                if (
-                    isinstance(value, bool)
-                    or not isinstance(value, (int, float))
-                    or not math.isfinite(float(value))
-                    or float(value) != 0.0
-                ):
-                    findings.append(
-                        f"{scenario}: factory_harness_limit_hits_total "
-                        f"{sample.get('labels')} value is {value!r}, expected 0"
-                    )
+            limit_samples = counters.get("factory_harness_limit_hits_total")
+            if not isinstance(limit_samples, list) or not limit_samples:
+                findings.append(
+                    f"{scenario}: counter family factory_harness_limit_hits_total "
+                    "must be a non-empty list of zero-valued samples"
+                )
+            else:
+                for sample in limit_samples:
+                    if not isinstance(sample, dict):
+                        continue
+                    value = sample.get("value")
+                    if (
+                        isinstance(value, bool)
+                        or not isinstance(value, (int, float))
+                        or not math.isfinite(float(value))
+                        or float(value) != 0.0
+                    ):
+                        findings.append(
+                            f"{scenario}: factory_harness_limit_hits_total "
+                            f"{sample.get('labels')} value is {value!r}, expected 0"
+                        )
 
     expectations = _SCENARIO_EXPECTATIONS.get(scenario)
     if expectations is None:
@@ -401,18 +449,24 @@ def _validate_document(
     return findings, document.get("environment"), env_valid, scenarios
 
 
-def _validate_scenario_entry(entry: Any, label: str) -> list[str]:
+def _validate_scenario_entry(
+    entry: Any, label: str
+) -> tuple[list[str], dict[str, Any] | None, list[float] | None]:
     if not isinstance(entry, dict):
-        return [f"{label}: must be an object"]
+        return [f"{label}: must be an object"], None, None
     findings: list[str] = []
-    if not isinstance(entry.get("deterministic"), dict):
+    deterministic = entry.get("deterministic")
+    if not isinstance(deterministic, dict):
         findings.append(f"{label}: deterministic must be an object")
+        deterministic = None
     durations = entry.get("durations_s")
+    valid_durations: list[float] | None = None
     if not isinstance(durations, list):
         findings.append(f"{label}: durations_s must be a list of numbers")
     elif not durations:
         findings.append(f"{label}: durations_s must be non-empty")
     else:
+        parsed: list[float] = []
         for index, value in enumerate(durations):
             if (
                 isinstance(value, bool)
@@ -421,7 +475,10 @@ def _validate_scenario_entry(entry: Any, label: str) -> list[str]:
             ):
                 findings.append(f"{label}: durations_s[{index}] must be a finite number")
                 break
-    return findings
+            parsed.append(float(value))
+        else:
+            valid_durations = parsed
+    return findings, deterministic, valid_durations
 
 
 def compare_baseline(
@@ -445,19 +502,26 @@ def compare_baseline(
     for name in sorted(curr_names - base_names):
         findings.append(f"scenario {name}: missing from baseline document")
 
-    valid_entries: list[tuple[str, dict[str, Any], dict[str, Any]]] = []
+    timing_entries: list[tuple[str, list[float], list[float]]] = []
     for name in sorted(base_names & curr_names):
         base_entry = base_scenarios[name]
         curr_entry = curr_scenarios[name]
-        base_entry_findings = _validate_scenario_entry(base_entry, f"baseline scenario {name}")
-        curr_entry_findings = _validate_scenario_entry(curr_entry, f"current scenario {name}")
+        base_entry_findings, base_deterministic, base_durations = _validate_scenario_entry(
+            base_entry, f"baseline scenario {name}"
+        )
+        curr_entry_findings, curr_deterministic, curr_durations = _validate_scenario_entry(
+            curr_entry, f"current scenario {name}"
+        )
         findings.extend(base_entry_findings)
         findings.extend(curr_entry_findings)
-        if base_entry_findings or curr_entry_findings:
-            continue
-        valid_entries.append((name, base_entry, curr_entry))
-        if base_entry["deterministic"] != curr_entry["deterministic"]:
+        if (
+            base_deterministic is not None
+            and curr_deterministic is not None
+            and base_deterministic != curr_deterministic
+        ):
             findings.append(f"scenario {name}: deterministic vector changed from baseline")
+        if base_durations is not None and curr_durations is not None:
+            timing_entries.append((name, base_durations, curr_durations))
 
     skip_wall = False
     if base_env != curr_env:
@@ -471,11 +535,9 @@ def compare_baseline(
     if skip_wall:
         return findings
 
-    for name, base_entry, curr_entry in valid_entries:
+    for name, base_durations, curr_durations in timing_entries:
         try:
-            comparison = compare_metric_samples(
-                base_entry["durations_s"], curr_entry["durations_s"]
-            )
+            comparison = compare_metric_samples(base_durations, curr_durations)
         except ValueError as exc:
             findings.append(f"scenario {name}: cannot compare wall durations: {exc}")
             continue
@@ -488,6 +550,20 @@ def compare_baseline(
                 f"2-sigma floor {comparison.noise_floor:.3f}s)"
             )
     return findings
+
+
+def _resolve_output_paths(
+    json_out: Path | None, baseline: Path | None
+) -> tuple[Path | None, Path | None]:
+    resolved_json = json_out.expanduser().resolve() if json_out is not None else None
+    resolved_baseline = baseline.expanduser().resolve() if baseline is not None else None
+    if resolved_json is not None and resolved_baseline is not None:
+        same_path = resolved_json == resolved_baseline
+        if not same_path and resolved_json.exists() and resolved_baseline.exists():
+            same_path = os.path.samefile(resolved_json, resolved_baseline)
+        if same_path:
+            raise EvalError("--json-out and --baseline must not refer to the same file")
+    return resolved_json, resolved_baseline
 
 
 def _clean_environment() -> None:
@@ -716,6 +792,14 @@ def _run_evaluation(
         },
     }
 
+    baseline_document: Any = None
+    baseline_error: str | None = None
+    if baseline_path is not None:
+        try:
+            baseline_document = json.loads(Path(baseline_path).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            baseline_error = f"baseline: cannot read {baseline_path}: {exc}"
+
     if json_out is not None:
         output_path = Path(json_out)
         output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -726,10 +810,8 @@ def _run_evaluation(
         print(f"json_out: {output_path}")
 
     if baseline_path is not None:
-        try:
-            baseline_document = json.loads(Path(baseline_path).read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            findings.append(f"baseline: cannot read {baseline_path}: {exc}")
+        if baseline_error is not None:
+            findings.append(baseline_error)
         else:
             baseline_findings = compare_baseline(baseline_document, document)
             findings.extend(baseline_findings)
@@ -783,6 +865,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         for finding in report.findings:
             print(f"finding: {finding}", file=sys.stderr)
         return 1
+    try:
+        json_out, baseline_path = _resolve_output_paths(args.json_out, args.baseline)
+    except EvalError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
 
     original_cwd = Path.cwd()
     original_environment = dict(os.environ)
@@ -792,8 +879,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         findings = _run_evaluation(
             repo_root,
             samples=args.samples,
-            json_out=args.json_out,
-            baseline_path=args.baseline,
+            json_out=json_out,
+            baseline_path=baseline_path,
         )
         _print_ratchet_summary(report)
         for finding in findings:

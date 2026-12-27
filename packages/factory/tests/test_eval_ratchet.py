@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+import contextlib
 import copy
 import importlib.util
 import json
+import os
 import sys
+from collections.abc import Generator
+from pathlib import Path
 from typing import Any
 
 import pytest
 from build_helpers import REPO_ROOT
+from factory_harness.faults import InjectedCrash
 from service_factory.ratchet import RatchetReport
 
 SCENARIOS = (
@@ -119,6 +124,95 @@ def _baseline_document(
             }
         ),
     }
+
+
+def _ok_report() -> RatchetReport:
+    return RatchetReport(
+        ok=True,
+        findings=(),
+        lesson_count=1,
+        layer_counts={"harness": 1, "harness_memory": 1, "loop": 1, "graph": 1},
+        boundary_counts={"verifier": 1, "evidence": 1, "approval": 1},
+        regression_nodes=(),
+        fixtures=("echo-chain", "fault-suite", "pingpong"),
+    )
+
+
+def _fake_run_documents(
+    eval_module: Any, scenario: str
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any]]:
+    base = _base_vector(scenario)
+    harness_metrics = {
+        family: {
+            "type": "counter",
+            "samples": [
+                {
+                    "labels": dict(sample["labels"]),
+                    "name": family,
+                    "value": sample["value"],
+                }
+                for sample in samples
+            ],
+        }
+        for family, samples in base["counters"].items()
+    }
+    report = {
+        "overall": "pass",
+        "manual_edits": {"count": 0, "entries": []},
+        "gates": _gates(),
+    }
+    verification = {"payload": {"status": "pass", "repair_attempts": 0, "stop_reason": None}}
+    metrics = {"harness_metrics": harness_metrics}
+    vector = eval_module.deterministic_vector(report, verification["payload"], metrics)
+    return report, verification, metrics, vector
+
+
+def _install_fake_evaluation(monkeypatch: pytest.MonkeyPatch, eval_module: Any) -> list[list[str]]:
+    calls: list[list[str]] = []
+    runs: dict[str, str] = {}
+    state: dict[str, Any] = {"next_run": 0, "crashed": set()}
+    scenario_by_script = {
+        scenario.scripted_scenario: scenario.name for scenario in eval_module.SCENARIOS
+    }
+
+    def fake_cli(argv: list[str]) -> tuple[int, str, str]:
+        calls.append(list(argv))
+        if argv[0] == "run" and "--resume" not in argv:
+            runs_dir = Path(os.environ["FACTORY_RUNS_DIR"])
+            scenario_name = scenario_by_script[os.environ["FACTORY_SCENARIO"]]
+            state["next_run"] += 1
+            run_id = f"fake-run-{state['next_run']}"
+            runs[run_id] = scenario_name
+            run_dir = runs_dir / run_id
+            run_dir.mkdir(parents=True, exist_ok=True)
+            report, verification, metrics, _ = _fake_run_documents(eval_module, scenario_name)
+            (run_dir / "report.json").write_text(json.dumps(report), encoding="utf-8")
+            (run_dir / "metrics.json").write_text(json.dumps(metrics), encoding="utf-8")
+            verification_path = (
+                run_dir / "artifacts" / "verifier_repair" / "verification_report.json"
+            )
+            verification_path.parent.mkdir(parents=True, exist_ok=True)
+            verification_path.write_text(json.dumps(verification), encoding="utf-8")
+            return 0, f"run_id: {run_id}\nstatus: paused_for_approval\n", ""
+        if argv[0] == "approve":
+            return 0, f"run_id: {argv[1]}\nstatus: approved_pending_builder\n", ""
+        if argv[0] == "run" and "--resume" in argv:
+            run_id = argv[-1]
+            if runs[run_id] == "fault-crash-resume" and run_id not in state["crashed"]:
+                state["crashed"].add(run_id)
+                raise InjectedCrash()
+            return 0, "status: completed\n", ""
+        raise AssertionError(argv)
+
+    @contextlib.contextmanager
+    def fake_broker() -> Generator[str]:
+        yield "127.0.0.1:1"
+
+    monkeypatch.setattr(eval_module, "_invoke_cli", fake_cli)
+    monkeypatch.setattr(eval_module, "_kafka_broker", fake_broker)
+    monkeypatch.setattr(eval_module, "_require_docker", lambda: None)
+    monkeypatch.setattr(eval_module, "check_ratchet", lambda root: _ok_report())
+    return calls
 
 
 def test_deterministic_vector_includes_only_sorted_counters_and_round_trips() -> None:
@@ -385,6 +479,85 @@ def test_validate_vector_rejects_missing_family_or_label(
     assert any(scenario in finding for finding in findings)
 
 
+@pytest.mark.parametrize("scenario", SCENARIOS)
+def test_validate_vector_requires_limit_hits_family_with_zero_samples(scenario: str) -> None:
+    eval_module = _load_eval_module()
+
+    missing = _base_vector(scenario)
+    del missing["counters"]["factory_harness_limit_hits_total"]
+    findings = eval_module.validate_vector(scenario, missing)
+    assert any("factory_harness_limit_hits_total" in finding for finding in findings)
+    assert any(scenario in finding for finding in findings)
+
+    empty = _base_vector(scenario)
+    empty["counters"]["factory_harness_limit_hits_total"] = []
+    findings = eval_module.validate_vector(scenario, empty)
+    assert any("factory_harness_limit_hits_total" in finding for finding in findings)
+    assert any(scenario in finding for finding in findings)
+
+    malformed = _base_vector(scenario)
+    malformed["counters"]["factory_harness_limit_hits_total"].append("not-a-sample")
+    findings = eval_module.validate_vector(scenario, malformed)
+    assert any("factory_harness_limit_hits_total" in finding for finding in findings)
+    assert any("sample" in finding or "malformed" in finding for finding in findings)
+
+    bad_value = _base_vector(scenario)
+    bad_value["counters"]["factory_harness_limit_hits_total"][0]["value"] = "zero"
+    findings = eval_module.validate_vector(scenario, bad_value)
+    assert any("factory_harness_limit_hits_total" in finding for finding in findings)
+
+
+def test_deterministic_vector_preserves_malformed_counter_samples_for_validation() -> None:
+    eval_module = _load_eval_module()
+    report = {
+        "overall": "pass",
+        "manual_edits": {"count": 0, "entries": []},
+        "gates": _gates(),
+    }
+    verification = {"status": "pass", "repair_attempts": 0, "stop_reason": None}
+    metrics = {
+        "harness_metrics": {
+            "factory_harness_limit_hits_total": {
+                "type": "counter",
+                "samples": [
+                    {"labels": {"limit": "max_iterations"}, "value": 0.0},
+                    "not-a-sample",
+                    {"labels": "not-a-mapping", "value": 0.0},
+                ],
+            },
+            "factory_harness_repair_attempts_total": {
+                "type": "counter",
+                "samples": [{"labels": {"stage": "verifier_repair"}, "value": 0.0}],
+            },
+        }
+    }
+    vector = eval_module.deterministic_vector(report, verification, metrics)
+    samples = vector["counters"]["factory_harness_limit_hits_total"]
+    assert "not-a-sample" in samples
+    assert {"labels": "not-a-mapping", "value": 0.0} in samples
+    assert len(samples) == 3
+    findings = eval_module.validate_vector("pingpong", vector)
+    assert any("factory_harness_limit_hits_total" in finding for finding in findings)
+
+
+def test_compare_baseline_checks_deterministic_even_when_durations_are_invalid() -> None:
+    eval_module = _load_eval_module()
+    baseline = _baseline_document()
+
+    drifted = copy.deepcopy(baseline)
+    drifted["scenarios"]["pingpong"]["durations_s"] = [1.0, "bad"]
+    drifted["scenarios"]["pingpong"]["deterministic"]["overall"] = "fail"
+    findings = eval_module.compare_baseline(baseline, drifted)
+    assert any("deterministic" in finding for finding in findings)
+    assert any("durations_s" in finding for finding in findings)
+
+    same = copy.deepcopy(baseline)
+    same["scenarios"]["pingpong"]["durations_s"] = []
+    findings = eval_module.compare_baseline(baseline, same)
+    assert any("durations_s" in finding for finding in findings)
+    assert not any("deterministic" in finding for finding in findings)
+
+
 def test_summarize_durations_reports_spread_and_rejects_invalid_input() -> None:
     eval_module = _load_eval_module()
     summary = eval_module.summarize_durations([1, 2, 3])
@@ -552,6 +725,92 @@ def test_main_rejects_non_positive_samples_before_touching_docker(
         eval_module.main(["--samples", "0"])
     assert excinfo.value.code != 0
     assert called == []
+
+
+def test_main_rejects_same_json_out_and_baseline_file_aliases(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    eval_module = _load_eval_module()
+    monkeypatch.setattr(eval_module, "check_ratchet", lambda root: _ok_report())
+    docker_calls: list[bool] = []
+    monkeypatch.setattr(eval_module, "_require_docker", lambda: docker_calls.append(True))
+
+    def unexpected_evaluation(*args: Any, **kwargs: Any) -> list[str]:
+        raise AssertionError("evaluation must not run for aliased output paths")
+
+    monkeypatch.setattr(eval_module, "_run_evaluation", unexpected_evaluation)
+    target = tmp_path / "eval.json"
+    original = '{"schema_version": "1", "sentinel": true}\n'
+    target.write_text(original, encoding="utf-8")
+
+    code = eval_module.main(
+        [
+            "--repo-root",
+            str(REPO_ROOT),
+            "--json-out",
+            str(target),
+            "--baseline",
+            str(tmp_path / "." / target.name),
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 1
+    assert docker_calls == []
+    assert "same" in captured.err.lower()
+    assert target.read_text(encoding="utf-8") == original
+
+    alias = tmp_path / "alias.json"
+    os.link(target, alias)
+    code = eval_module.main(
+        [
+            "--repo-root",
+            str(REPO_ROOT),
+            "--json-out",
+            str(alias),
+            "--baseline",
+            str(target),
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 1
+    assert docker_calls == []
+    assert "same" in captured.err.lower()
+    assert target.read_text(encoding="utf-8") == original
+
+
+def test_main_anchors_relative_paths_from_caller_cwd_before_chdir(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    eval_module = _load_eval_module()
+    calls = _install_fake_evaluation(monkeypatch, eval_module)
+    monkeypatch.chdir(tmp_path)
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text("not-json", encoding="utf-8")
+
+    code = eval_module.main(
+        [
+            "--repo-root",
+            str(REPO_ROOT),
+            "--samples",
+            "1",
+            "--json-out",
+            "artifacts/current.json",
+            "--baseline",
+            "baseline.json",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 1
+    assert calls
+    assert (tmp_path / "artifacts" / "current.json").is_file()
+    assert not (REPO_ROOT / "artifacts" / "current.json").exists()
+    assert str(baseline.resolve()) in captured.err
+    assert baseline.read_text(encoding="utf-8") == "not-json"
+    assert Path.cwd() == tmp_path
 
 
 def test_main_checks_ratchet_before_docker(

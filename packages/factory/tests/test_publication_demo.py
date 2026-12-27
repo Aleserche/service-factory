@@ -478,6 +478,41 @@ def test_demo_script_publish_is_opt_in_and_happy_path_publishes(
     assert require_clean_published_tree(destination) is None
 
 
+@pytest.mark.parametrize("interrupt_at", ["start", "readiness"])
+def test_start_kafka_cleans_up_container_when_interrupted(
+    interrupt_at: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    demo = _load_demo_module()
+    commands: list[list[str]] = []
+    expected_name = f"sf-demo-kafka-{os.getpid()}-45678"
+
+    class Result:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    def fake_run(command: list[str], **kwargs: Any) -> Result:
+        assert kwargs["capture_output"] is True
+        commands.append(list(command))
+        if interrupt_at == "start" and command[:2] == ["docker", "run"]:
+            raise KeyboardInterrupt()
+        return Result()
+
+    def fake_ready(bootstrap: str) -> bool:
+        if interrupt_at == "readiness":
+            raise KeyboardInterrupt()
+        return False
+
+    monkeypatch.setattr(demo.subprocess, "run", fake_run)
+    monkeypatch.setattr(demo, "_free_port", lambda: 45678)
+    monkeypatch.setattr(demo, "_broker_ready", fake_ready)
+    with pytest.raises(KeyboardInterrupt):
+        demo._start_kafka()
+    cleanup = [command for command in commands if command[:3] == ["docker", "rm", "-f"]]
+    assert cleanup == [["docker", "rm", "-f", expected_name]]
+    assert any(command[:2] == ["docker", "run"] for command in commands)
+
+
 def test_eval_script_orders_required_steps_and_fails_on_first_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

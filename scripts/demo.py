@@ -116,14 +116,14 @@ def _start_kafka() -> tuple[str, str]:
     for key, value in environment.items():
         command.extend(["-e", f"{key}={value}"])
     command.append("apache/kafka:4.3.2")
-    started = subprocess.run(command, capture_output=True, text=True, check=False)
-    if started.returncode != 0:
-        detail = (started.stderr or started.stdout).strip().splitlines()
-        message = detail[-1] if detail else f"exit {started.returncode}"
-        raise DemoError(f"failed to start local Kafka container: {message}")
     bootstrap = f"127.0.0.1:{port}"
-    deadline = time.monotonic() + 60.0
     try:
+        started = subprocess.run(command, capture_output=True, text=True, check=False)
+        if started.returncode != 0:
+            detail = (started.stderr or started.stdout).strip().splitlines()
+            message = detail[-1] if detail else f"exit {started.returncode}"
+            raise DemoError(f"failed to start local Kafka container: {message}")
+        deadline = time.monotonic() + 60.0
         while time.monotonic() < deadline:
             try:
                 if _broker_ready(bootstrap):
@@ -132,7 +132,7 @@ def _start_kafka() -> tuple[str, str]:
                 pass
             time.sleep(0.5)
         raise TimeoutError("Kafka broker did not become ready")
-    except Exception:
+    except BaseException:
         subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False)
         raise
 
