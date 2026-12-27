@@ -87,6 +87,7 @@ def _base_vector(scenario: str = "pingpong") -> dict[str, Any]:
             },
         ]
     return {
+        "status": "completed",
         "overall": "pass",
         "gates": [[f"G{index}", "pass"] for index in range(1, 10)],
         "manual_edits": 0,
@@ -111,6 +112,7 @@ def _baseline_document(
 ) -> dict[str, Any]:
     return {
         "schema_version": "1",
+        "valid": True,
         "samples": 3,
         "environment": environment if environment is not None else _environment(),
         "scenarios": (
@@ -163,12 +165,18 @@ def _fake_run_documents(
         "gates": _gates(),
     }
     verification = {"payload": {"status": "pass", "repair_attempts": 0, "stop_reason": None}}
-    metrics = {"harness_metrics": harness_metrics}
+    metrics = {"status": "completed", "harness_metrics": harness_metrics}
     vector = eval_module.deterministic_vector(report, verification["payload"], metrics)
     return report, verification, metrics, vector
 
 
-def _install_fake_evaluation(monkeypatch: pytest.MonkeyPatch, eval_module: Any) -> list[list[str]]:
+def _install_fake_evaluation(
+    monkeypatch: pytest.MonkeyPatch,
+    eval_module: Any,
+    *,
+    metrics_status: str = "completed",
+    resume_status: str = "completed",
+) -> list[list[str]]:
     calls: list[list[str]] = []
     runs: dict[str, str] = {}
     state: dict[str, Any] = {"next_run": 0, "crashed": set()}
@@ -187,6 +195,7 @@ def _install_fake_evaluation(monkeypatch: pytest.MonkeyPatch, eval_module: Any) 
             run_dir = runs_dir / run_id
             run_dir.mkdir(parents=True, exist_ok=True)
             report, verification, metrics, _ = _fake_run_documents(eval_module, scenario_name)
+            metrics["status"] = metrics_status
             (run_dir / "report.json").write_text(json.dumps(report), encoding="utf-8")
             (run_dir / "metrics.json").write_text(json.dumps(metrics), encoding="utf-8")
             verification_path = (
@@ -202,7 +211,7 @@ def _install_fake_evaluation(monkeypatch: pytest.MonkeyPatch, eval_module: Any) 
             if runs[run_id] == "fault-crash-resume" and run_id not in state["crashed"]:
                 state["crashed"].add(run_id)
                 raise InjectedCrash()
-            return 0, "status: completed\n", ""
+            return 0, f"status: {resume_status}\n", ""
         raise AssertionError(argv)
 
     @contextlib.contextmanager
@@ -225,6 +234,7 @@ def test_deterministic_vector_includes_only_sorted_counters_and_round_trips() ->
     }
     verification = {"status": "pass", "repair_attempts": 0, "stop_reason": None}
     metrics = {
+        "status": "completed",
         "harness_metrics": {
             "factory_harness_tool_calls_total": {
                 "type": "counter",
@@ -257,12 +267,13 @@ def test_deterministic_vector_includes_only_sorted_counters_and_round_trips() ->
                 "type": "gauge",
                 "samples": [{"labels": {"stage": "builder"}, "value": 42.0}],
             },
-        }
+        },
     }
 
     vector = eval_module.deterministic_vector(report, verification, metrics)
 
     assert vector["overall"] == "pass"
+    assert vector["status"] == "completed"
     assert vector["gates"] == [[f"G{index}", "pass"] for index in range(1, 10)]
     assert vector["manual_edits"] == 0
     assert vector["verification"] == {
@@ -790,6 +801,17 @@ def test_compare_baseline_identical_documents_have_no_findings() -> None:
     assert eval_module.compare_baseline(baseline, current) == []
 
 
+def test_compare_baseline_rejects_capture_without_validity() -> None:
+    eval_module = _load_eval_module()
+    current = _baseline_document()
+    legacy = copy.deepcopy(current)
+    del legacy["valid"]
+
+    findings = eval_module.compare_baseline(legacy, current)
+
+    assert any("baseline" in finding and "valid" in finding for finding in findings)
+
+
 def test_compare_baseline_rejects_deterministic_drift() -> None:
     eval_module = _load_eval_module()
     baseline = _baseline_document()
@@ -915,6 +937,63 @@ def test_main_rejects_non_positive_samples_before_touching_docker(
     assert called == []
 
 
+@pytest.mark.parametrize(
+    ("metrics_status", "resume_status", "expected"),
+    [
+        ("running", "completed", "metrics.json status"),
+        ("completed", "running", "resume CLI status"),
+    ],
+)
+def test_evaluation_rejects_nonterminal_status_with_green_artifacts(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    metrics_status: str,
+    resume_status: str,
+    expected: str,
+) -> None:
+    eval_module = _load_eval_module()
+    _install_fake_evaluation(
+        monkeypatch, eval_module, metrics_status=metrics_status, resume_status=resume_status
+    )
+
+    assert eval_module.main(["--samples", "1"]) == 1
+    error = capsys.readouterr().err
+    assert expected in error
+    assert "'running'" in error and "'completed'" in error
+
+
+def test_drifted_capture_cannot_be_used_as_baseline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    eval_module = _load_eval_module()
+    _install_fake_evaluation(monkeypatch, eval_module)
+    run_sample = eval_module._run_sample
+    drift = True
+
+    def sample(repo_root: Path, scenario: Any, *, runs_dir: Path) -> Any:
+        result = run_sample(repo_root, scenario, runs_dir=runs_dir)
+        result.duration_s = 1.0
+        if drift and scenario.name == "pingpong" and "sample-2" in runs_dir.parts:
+            result.deterministic["verification"]["stop_reason"] = "drift"
+        return result
+
+    monkeypatch.setattr(eval_module, "_run_sample", sample)
+    rejected = tmp_path / "rejected.json"
+    clean = tmp_path / "clean.json"
+    assert eval_module.main(["--samples", "2", "--json-out", str(rejected)]) == 1
+    assert "deterministic vector drifted" in capsys.readouterr().err
+    drift = False
+    assert eval_module.main(["--samples", "2", "--json-out", str(clean)]) == 0
+
+    current = json.loads(clean.read_text())
+    invalid = json.loads(rejected.read_text())
+    findings = eval_module.compare_baseline(invalid, current)
+    assert invalid["valid"] is False
+    assert any("baseline" in finding and "valid" in finding for finding in findings)
+    assert current["valid"] is True
+    assert eval_module.compare_baseline(current, current) == []
+
+
 def test_main_rejects_same_json_out_and_baseline_file_aliases(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -995,6 +1074,7 @@ def test_main_anchors_relative_paths_from_caller_cwd_before_chdir(
     assert code == 1
     assert calls
     assert (tmp_path / "artifacts" / "current.json").is_file()
+    assert json.loads((tmp_path / "artifacts" / "current.json").read_text())["valid"] is False
     assert not (REPO_ROOT / "artifacts" / "current.json").exists()
     assert str(baseline.resolve()) in captured.err
     assert baseline.read_text(encoding="utf-8") == "not-json"

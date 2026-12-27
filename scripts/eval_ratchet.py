@@ -186,6 +186,7 @@ def deterministic_vector(
             counters[str(family_name)] = samples
 
     return {
+        "status": metrics.get("status"),
         "overall": report.get("overall"),
         "gates": gates,
         "manual_edits": manual_edits,
@@ -349,6 +350,9 @@ def validate_vector(scenario: str, vector: dict[str, Any]) -> list[str]:
     if not isinstance(vector, dict):
         return [f"{scenario}: deterministic vector must be an object"]
     findings: list[str] = []
+    run_status = vector.get("status")
+    if run_status != "completed":
+        findings.append(f"{scenario}: metrics.json status is {run_status!r}, expected 'completed'")
     overall = vector.get("overall")
     if overall != "pass":
         findings.append(f"{scenario}: overall is {overall!r}, expected 'pass'")
@@ -473,6 +477,13 @@ def _validate_document(
 ) -> tuple[list[str], Any, bool, dict[str, Any] | None]:
     if not isinstance(document, dict):
         return [f"{label}: document must be a JSON object"], None, False, None
+    if document.get("valid") is not True:
+        return (
+            [f"{label}: evaluation is invalid or lacks a validity record (requires valid=true)"],
+            None,
+            False,
+            None,
+        )
     findings: list[str] = []
     if document.get("schema_version") != SCHEMA_VERSION:
         findings.append(
@@ -731,11 +742,22 @@ def _run_sample(
     if not isinstance(payload, dict):
         raise EvalError(f"{scenario.name}: verification_report payload must be an object")
     vector = deterministic_vector(report, payload, metrics)
+    findings = validate_vector(scenario.name, vector)
+    cli_statuses = [
+        line.removeprefix("status:").strip()
+        for line in output.splitlines()
+        if line.startswith("status:")
+    ]
+    if cli_statuses != ["completed"]:
+        findings.append(
+            f"{scenario.name}: resume CLI status lines yielded {cli_statuses!r}, "
+            "expected 'completed'"
+        )
     return SampleResult(
         scenario=scenario,
         deterministic=vector,
         duration_s=duration_s,
-        findings=validate_vector(scenario.name, vector),
+        findings=findings,
     )
 
 
@@ -816,6 +838,7 @@ def _run_evaluation(
 
     document = {
         "schema_version": SCHEMA_VERSION,
+        "valid": not findings,
         "samples": samples,
         "environment": environment_document(),
         "scenarios": {
@@ -828,31 +851,25 @@ def _run_evaluation(
         },
     }
 
-    baseline_document: Any = None
-    baseline_error: str | None = None
     if baseline_path is not None:
         try:
-            baseline_document = json.loads(Path(baseline_path).read_text(encoding="utf-8"))
+            baseline_document = json.loads(baseline_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
-            baseline_error = f"baseline: cannot read {baseline_path}: {exc}"
-
-    if json_out is not None:
-        output_path = Path(json_out)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(
-            json.dumps(document, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
-        print(f"json_out: {output_path}")
-
-    if baseline_path is not None:
-        if baseline_error is not None:
-            findings.append(baseline_error)
+            findings.append(f"baseline: cannot read {baseline_path}: {exc}")
         else:
             baseline_findings = compare_baseline(baseline_document, document)
             findings.extend(baseline_findings)
             status = "ok" if not baseline_findings else f"{len(baseline_findings)} finding(s)"
             print(f"baseline: {baseline_path} ({status})")
+
+    if json_out is not None:
+        document["valid"] = not findings
+        json_out.parent.mkdir(parents=True, exist_ok=True)
+        json_out.write_text(
+            json.dumps(document, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+        print(f"json_out: {json_out}")
     return findings
 
 

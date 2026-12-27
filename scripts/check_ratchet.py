@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 import tempfile
@@ -69,9 +70,16 @@ def _verify_regressions(repo_root: Path, nodes: list[str]) -> list[str]:
             "pytest",
             "-q",
             f"--junitxml={junit_path}",
+            "-p",
+            "_service_factory_ratchet_guard",
             *nodes,
         ]
-        result = subprocess.run(command, cwd=repo_root, check=False)
+        env = os.environ.copy()
+        pythonpath = [str(Path(__file__).resolve().parent)]
+        if env.get("PYTHONPATH"):
+            pythonpath.append(env["PYTHONPATH"])
+        env["PYTHONPATH"] = os.pathsep.join(pythonpath)
+        result = subprocess.run(command, cwd=repo_root, env=env, check=False)
         returncode = result.returncode
         if not junit_path.is_file():
             findings.append(

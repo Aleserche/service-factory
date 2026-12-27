@@ -397,7 +397,7 @@ def _sqrt_fraction(value: Fraction) -> float:
     return estimate
 
 
-_FORBIDDEN_MARKS = frozenset({"docker", "skip", "skipif", "xfail"})
+FORBIDDEN_REGRESSION_MARKS = frozenset({"docker", "skip", "skipif", "xfail"})
 _PYTEST_SKIP_CALLS = frozenset({"pytest.skip", "pytest.xfail"})
 
 
@@ -421,20 +421,20 @@ class _AliasScope:
     ) -> None:
         self.parent = parent
         self.parameters = None if parameters is None else {arg.arg for arg in parameters}
-        self.bindings: dict[str, list[tuple[tuple[int, int], str | None]]] = {}
+        self.bindings: dict[str, list[tuple[tuple[int, int], str | ast.Dict | None]]] = {}
 
     @property
     def is_function(self) -> bool:
         return self.parameters is not None
 
-    def bind(self, node: ast.stmt, name: str, target: str | None) -> None:
+    def bind(self, node: ast.stmt, name: str, target: str | ast.Dict | None) -> None:
         # An assignment's own RHS and annotations are evaluated before it binds the name.
         position = (node.end_lineno or node.lineno, node.end_col_offset or node.col_offset)
         self.bindings.setdefault(name, []).append((position, target))
 
     def resolve(
         self, name: str, position: tuple[int, int], *, final_module: bool = False
-    ) -> str | None:
+    ) -> str | ast.Dict | None:
         bindings = self.bindings.get(name, ())
         if self.parent is None and final_module and bindings:
             return bindings[-1][1]
@@ -452,6 +452,18 @@ class _AliasScope:
         return name
 
 
+def _assignment_alias(node: ast.expr, aliases: _AliasScope) -> str | ast.Dict | None:
+    if isinstance(node, ast.Dict):
+        return node
+    if isinstance(node, ast.Name):
+        return aliases.resolve(node.id, (node.lineno, node.col_offset))
+    if isinstance(node, ast.Call):
+        kind = _mark_kind(node, aliases)
+        if kind in FORBIDDEN_REGRESSION_MARKS:
+            return f"pytest.mark.{kind}"
+    return _resolve_dotted(node, aliases)
+
+
 def _collect_scope_aliases(node: ast.AST, aliases: _AliasScope) -> None:
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
         return
@@ -460,7 +472,7 @@ def _collect_scope_aliases(node: ast.AST, aliases: _AliasScope) -> None:
             aliases.bind(node, name, target)
         return
     if isinstance(node, ast.Assign):
-        value = _resolve_dotted(node.value, aliases)
+        value = _assignment_alias(node.value, aliases)
         for target in node.targets:
             if isinstance(target, ast.Name):
                 aliases.bind(node, target.id, value)
@@ -470,7 +482,7 @@ def _collect_scope_aliases(node: ast.AST, aliases: _AliasScope) -> None:
         and isinstance(node.target, ast.Name)
         and node.value is not None
     ):
-        aliases.bind(node, node.target.id, _resolve_dotted(node.value, aliases))
+        aliases.bind(node, node.target.id, _assignment_alias(node.value, aliases))
         return
     # Control-flow statements do not introduce unconditional module/class bindings.
     if aliases.is_function:
@@ -603,6 +615,9 @@ def _mark_kinds_in_spec(
     seen: set[str],
 ) -> set[str]:
     kinds: set[str] = set()
+    kind = _mark_kind(node, aliases)
+    if kind in FORBIDDEN_REGRESSION_MARKS:
+        kinds.add(kind)
     if isinstance(node, ast.Name):
         if node.id not in seen:
             for assignment in _assignments_before(
@@ -618,28 +633,23 @@ def _mark_kinds_in_spec(
                 )
         return kinds
     if isinstance(node, ast.Attribute):
-        kind = _mark_kind(node, aliases)
-        if kind in _FORBIDDEN_MARKS:
-            kinds.add(kind)
-        return kinds
-    if isinstance(node, ast.Call):
-        kind = _mark_kind(node, aliases)
-        if kind in _FORBIDDEN_MARKS:
-            kinds.add(kind)
-        for child in ast.iter_child_nodes(node):
-            kinds |= _mark_kinds_in_spec(child, aliases, assignments, seen)
         return kinds
     for child in ast.iter_child_nodes(node):
         kinds |= _mark_kinds_in_spec(child, aliases, assignments, seen)
     return kinds
 
 
-def _literal_dict_marks(node: ast.Dict, marks: ast.expr | None = None) -> ast.expr | None:
-    for key, value in zip(node.keys, node.values, strict=True):
+def _literal_dict_marks(
+    node: ast.expr, aliases: _AliasScope, marks: ast.expr | None = None
+) -> ast.expr | None:
+    mapping = _assignment_alias(node, aliases)
+    if not isinstance(mapping, ast.Dict):
+        return marks
+    for key, value in zip(mapping.keys, mapping.values, strict=True):
         if isinstance(key, ast.Constant) and key.value == "marks":
             marks = value
-        elif key is None and isinstance(value, ast.Dict):
-            marks = _literal_dict_marks(value, marks)
+        elif key is None:
+            marks = _literal_dict_marks(value, aliases, marks)
     return marks
 
 
@@ -672,8 +682,8 @@ def _param_mark_kinds(
                 marks = None
                 if keyword.arg == "marks":
                     marks = keyword.value
-                elif keyword.arg is None and isinstance(keyword.value, ast.Dict):
-                    marks = _literal_dict_marks(keyword.value)
+                elif keyword.arg is None:
+                    marks = _literal_dict_marks(keyword.value, aliases)
                 if marks is not None:
                     kinds |= _mark_kinds_in_spec(marks, aliases, assignments, seen)
             return kinds
@@ -687,7 +697,8 @@ def _param_mark_kinds(
 
 def _resolve_dotted(node: ast.AST, aliases: _AliasScope) -> str | None:
     if isinstance(node, ast.Name):
-        return aliases.resolve(node.id, (node.lineno, node.col_offset))
+        binding = aliases.resolve(node.id, (node.lineno, node.col_offset))
+        return binding if isinstance(binding, str) else None
     if isinstance(node, ast.Attribute):
         base = _resolve_dotted(node.value, aliases)
         if base is not None:
@@ -746,13 +757,25 @@ class _Checker:
         if module_name not in self._modules:
             try:
                 imported = importlib.import_module(module_name)
+                packages = self.repo_root.resolve() / "packages"
+                origin = getattr(imported, "__file__", None)
+                inside_checkout = origin is not None and Path(origin).resolve().is_relative_to(
+                    packages
+                )
             except BaseException as exc:
                 self._modules[module_name] = (
                     None,
                     f"import failed for module '{module_name}': {type(exc).__name__}: {exc}",
                 )
             else:
-                self._modules[module_name] = (imported, None)
+                if not inside_checkout:
+                    self._modules[module_name] = (
+                        None,
+                        f"module '{module_name}' has import origin {origin!r} outside "
+                        f"the requested checkout's packages directory ({packages})",
+                    )
+                else:
+                    self._modules[module_name] = (imported, None)
         imported, error = self._modules[module_name]
         if error is not None:
             self.add(f"{context}: enforcement '{item}': {error}")
@@ -797,7 +820,7 @@ class _Checker:
             for decorator in function.decorator_list:
                 direct_kind = _mark_kind(decorator, inspection.aliases)
                 kinds: set[str] = set()
-                if direct_kind in _FORBIDDEN_MARKS:
+                if direct_kind in FORBIDDEN_REGRESSION_MARKS:
                     kinds.add(direct_kind)
                 kinds |= _param_mark_kinds(
                     decorator,

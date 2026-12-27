@@ -49,6 +49,8 @@ LOCAL_SCOPE_DIGEST = target_scope_digest(FactoryConfig())
 @pytest.fixture(autouse=True)
 def _environment(monkeypatch: pytest.MonkeyPatch) -> None:
     clean_factory_env(monkeypatch)
+    # The demo configures its broker directly; restore the session's original setting.
+    monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", os.environ.get("KAFKA_BOOTSTRAP_SERVERS", ""))
 
 
 def _report_document(**overrides: Any) -> dict[str, Any]:
@@ -513,41 +515,53 @@ def test_start_kafka_does_not_remove_container_when_docker_run_raises(
         lambda bootstrap: (_ for _ in ()).throw(AssertionError("readiness must not be polled")),
     )
     with pytest.raises(type(exception)) as excinfo:
-        demo._start_kafka()
+        with demo._kafka_broker():
+            pytest.fail("broker unexpectedly started")
     assert excinfo.value is exception
-    assert len(commands) == 1
-    assert commands[0][:2] == ["docker", "run"]
-    assert not any(command[:3] == ["docker", "rm", "-f"] for command in commands)
+    assert [command[1] for command in commands] == ["run", "ps"]
 
 
-def test_start_kafka_cleans_up_container_when_interrupted(
+@pytest.mark.parametrize("interrupt_at", ["launch", "readiness", "body"])
+def test_kafka_broker_cleans_up_owned_container(
+    interrupt_at: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     demo = _load_demo_module()
     commands: list[list[str]] = []
-    expected_name = f"sf-demo-kafka-{os.getpid()}-45678"
+    owned_id = "a" * 64
 
-    class Result:
-        returncode = 0
-        stdout = ""
-        stderr = ""
-
-    def fake_run(command: list[str], **kwargs: Any) -> Result:
+    def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         assert kwargs["capture_output"] is True
         commands.append(list(command))
-        return Result()
+        if command[1] == "run":
+            if interrupt_at == "launch":
+                raise KeyboardInterrupt()
+            return subprocess.CompletedProcess(command, 0, f"{owned_id}\n", "")
+        if command[1] == "ps":
+            run = commands[0]
+            ownership_label = run[run.index("--label") + 1]
+            assert "=" in ownership_label
+            assert command[command.index("--filter") + 1] == f"label={ownership_label}"
+            assert "--all" in command and "--no-trunc" in command
+            return subprocess.CompletedProcess(command, 0, f"{owned_id}\n", "")
+        return subprocess.CompletedProcess(command, 0, "", "")
 
     def fake_ready(bootstrap: str) -> bool:
-        raise KeyboardInterrupt()
+        assert bootstrap == "127.0.0.1:45678"
+        if interrupt_at == "readiness":
+            raise KeyboardInterrupt()
+        return True
 
     monkeypatch.setattr(demo.subprocess, "run", fake_run)
     monkeypatch.setattr(demo, "_free_port", lambda: 45678)
     monkeypatch.setattr(demo, "_broker_ready", fake_ready)
     with pytest.raises(KeyboardInterrupt):
-        demo._start_kafka()
-    cleanup = [command for command in commands if command[:3] == ["docker", "rm", "-f"]]
-    assert cleanup == [["docker", "rm", "-f", expected_name]]
-    assert any(command[:2] == ["docker", "run"] for command in commands)
+        with demo._kafka_broker() as broker:
+            assert interrupt_at == "body"
+            assert broker == "127.0.0.1:45678"
+            raise KeyboardInterrupt()
+    assert [command[1] for command in commands] == ["run", "ps", "rm"]
+    assert commands[-1] == ["docker", "rm", "-f", owned_id]
 
 
 def test_start_kafka_nonzero_run_does_not_remove_container(
@@ -564,8 +578,13 @@ def test_start_kafka_nonzero_run_does_not_remove_container(
             "is already in use\n"
         )
 
-    def fake_run(command: list[str], **kwargs: Any) -> Result:
+    def fake_run(command: list[str], **kwargs: Any) -> Any:
         commands.append(list(command))
+        if command[1] == "ps":
+            run = commands[0]
+            ownership_label = run[run.index("--label") + 1]
+            assert command[command.index("--filter") + 1] == f"label={ownership_label}"
+            return subprocess.CompletedProcess(command, 0, "", "")
         return Result()
 
     def unexpected_ready(bootstrap: str) -> bool:
@@ -575,11 +594,10 @@ def test_start_kafka_nonzero_run_does_not_remove_container(
     monkeypatch.setattr(demo, "_free_port", lambda: 45678)
     monkeypatch.setattr(demo, "_broker_ready", unexpected_ready)
     with pytest.raises(demo.DemoError, match="already in use") as excinfo:
-        demo._start_kafka()
+        with demo._kafka_broker():
+            pytest.fail("broker unexpectedly started")
     assert "failed to start local Kafka container" in str(excinfo.value)
-    assert len(commands) == 1
-    assert commands[0][:2] == ["docker", "run"]
-    assert not any(command[:3] == ["docker", "rm", "-f"] for command in commands)
+    assert [command[1] for command in commands] == ["run", "ps"]
 
 
 def test_eval_script_orders_required_steps_and_fails_on_first_error(

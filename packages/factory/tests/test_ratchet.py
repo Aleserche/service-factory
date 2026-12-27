@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import importlib.util
 import math
+import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -308,6 +309,19 @@ def test_enforcement_import_exception_is_a_finding(
     joined = "\n".join(report.findings)
     assert "enforcement" in joined
     assert "import crashed" in joined
+
+
+def test_checkout_cannot_use_enforcement_from_another_checkout(tmp_path: Path) -> None:
+    _write_ledger(tmp_path / "ratchet" / "lessons.yaml", _ledger_data())
+    for path in {node.split("::")[0] for node in check_ratchet(REPO_ROOT).regression_nodes}:
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO_ROOT / path, target)
+
+    report = check_ratchet(tmp_path)
+
+    assert not report.ok
+    assert any("enforcement" in finding and "outside" in finding for finding in report.findings)
 
 
 def _node_findings_for_source(
@@ -689,10 +703,42 @@ def test_pytest_param_literal_marks_use_last_value(
         assert findings == []
 
 
+@pytest.mark.parametrize("decorator", ["DOCKER", "ALIAS", "MARK()"])
+def test_module_level_decorator_alias_is_rejected(tmp_path: Path, decorator: str) -> None:
+    source = (
+        "import pytest\n"
+        "MARK = pytest.mark.docker\n"
+        "DOCKER = MARK()\n"
+        "ALIAS = DOCKER\n"
+        f"@{decorator}\n"
+        "def test_aliased():\n"
+        "    pass\n"
+    )
+    findings = _node_findings_for_source(tmp_path, source, "test_aliased")
+    assert any("marked docker" in finding for finding in findings)
+
+
+@pytest.mark.parametrize("unpack", ["EXTRA", "ALIAS", "{**ALIAS}"])
+def test_pytest_param_named_options_with_mark_are_rejected(tmp_path: Path, unpack: str) -> None:
+    source = (
+        "import pytest\n"
+        "DOCKER = pytest.mark.docker()\n"
+        "EXTRA = {'marks': DOCKER}\n"
+        "ALIAS = EXTRA\n"
+        f"@pytest.mark.parametrize('value', [pytest.param(1, **{unpack})])\n"
+        "def test_named_options(value):\n"
+        "    assert value\n"
+    )
+    findings = _node_findings_for_source(tmp_path, source, "test_named_options")
+    assert any("forbidden docker mark" in finding for finding in findings)
+
+
 def test_pytest_param_non_literal_unpacking_is_safe(tmp_path: Path) -> None:
     source = (
         "import pytest\n\n"
-        "EXTRA = {'marks': pytest.mark.docker}\n\n\n"
+        "def make_options():\n"
+        "    return {'id': 'value'}\n"
+        "EXTRA = make_options()\n\n\n"
         "@pytest.mark.parametrize('value', [pytest.param(1, **EXTRA)])\n"
         "def test_non_literal_unpacking(value):\n"
         "    assert value\n"
@@ -1116,6 +1162,42 @@ def _write_junit(
     ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
 
 
+@pytest.mark.parametrize(
+    ("mark", "expression"),
+    [
+        ("docker", "docker"),
+        ("skip", "skip(reason='not a regression')"),
+        ("skipif", "skipif(False, reason='currently passes')"),
+        ("xfail", "xfail(strict=False, reason='would XPASS')"),
+    ],
+)
+def test_run_regressions_rejects_marks_added_by_collection_before_execution(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str], mark: str, expression: str
+) -> None:
+    node_path = "packages/factory/tests/test_dynamic.py"
+    test_file = tmp_path / node_path
+    test_file.parent.mkdir(parents=True)
+    test_file.write_text(
+        "from pathlib import Path\ndef test_dynamic():\n    Path('executed').touch()\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "pytest.ini").write_text("[pytest]\nmarkers = docker\n", encoding="utf-8")
+    (tmp_path / "conftest.py").write_text(
+        "import pytest\n"
+        "@pytest.hookimpl(trylast=True)\n"
+        "def pytest_collection_modifyitems(items):\n"
+        f"    items[0].add_marker(pytest.mark.{expression})\n",
+        encoding="utf-8",
+    )
+    node = f"{node_path}::test_dynamic"
+
+    findings = _check_script()._verify_regressions(tmp_path, [node])
+
+    assert findings
+    assert not (tmp_path / "executed").exists()
+    assert f"{node}: forbidden regression mark(s): {mark}" in capfd.readouterr().err
+
+
 def test_cli_run_regressions_runs_unique_nodes(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -1127,7 +1209,7 @@ def test_cli_run_regressions_runs_unique_nodes(
     def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         calls.append((command, kwargs))
         junit_path = _extract_junit_path(command)
-        _write_junit(junit_path, list(command[5:]))
+        _write_junit(junit_path, command[-len(expected_nodes) :])
         return subprocess.CompletedProcess(command, 0, "", "")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
@@ -1141,7 +1223,8 @@ def test_cli_run_regressions_runs_unique_nodes(
     command, kwargs = calls[0]
     assert command[:4] == [sys.executable, "-m", "pytest", "-q"]
     assert command[4].startswith("--junitxml=")
-    assert command[5:] == expected_nodes
+    assert command[5:7] == ["-p", "_service_factory_ratchet_guard"]
+    assert command[7:] == expected_nodes
     assert kwargs.get("cwd") == REPO_ROOT
     assert kwargs.get("check") is False
 

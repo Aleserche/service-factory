@@ -415,8 +415,12 @@ every fixture and scenario, with every run passing G1–G9 with zero manual edit
 repair attempts and zero limit hits. The 2σ noise floor is twice the sample sigma of
 the three wall-clock samples. No speed change is claimed within the noise floor
 (differences inside 2σ are not reported as improvements or regressions), while
-deterministic counters are compared exactly across samples; `--json-out`/`--baseline`
-save and compare later runs.
+deterministic counters are compared exactly across samples. Save a new baseline
+with `uv run python scripts/eval_ratchet.py --json-out baseline.json`, then compare
+with `uv run python scripts/eval_ratchet.py --baseline baseline.json`. The report
+records the persisted run status and requires both it and the resume CLI to say
+`completed`. Only captures marked `valid: true` can serve as baselines; recapture
+older JSON files that lack this validity record.
 
 ## Publishing and profile link
 

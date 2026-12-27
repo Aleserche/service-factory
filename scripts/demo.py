@@ -15,6 +15,7 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from confluent_kafka.admin import AdminClient
 from factory_harness.redaction import Redactor
@@ -83,7 +84,7 @@ def _broker_ready(bootstrap: str) -> bool:
     return len(metadata.brokers) > 0
 
 
-def _start_kafka() -> tuple[str, str]:
+def _start_kafka(ownership_label: str) -> str:
     port = _free_port()
     name = f"sf-demo-kafka-{os.getpid()}-{port}"
     environment = {
@@ -110,6 +111,8 @@ def _start_kafka() -> tuple[str, str]:
         "--rm",
         "--name",
         name,
+        "--label",
+        ownership_label,
         "-p",
         f"127.0.0.1:{port}:9092",
     ]
@@ -117,36 +120,50 @@ def _start_kafka() -> tuple[str, str]:
         command.extend(["-e", f"{key}={value}"])
     command.append("apache/kafka:4.3.2")
     bootstrap = f"127.0.0.1:{port}"
-    container_started = False
-    try:
-        started = subprocess.run(command, capture_output=True, text=True, check=False)
-        if started.returncode != 0:
-            detail = (started.stderr or started.stdout).strip().splitlines()
-            message = detail[-1] if detail else f"exit {started.returncode}"
-            raise DemoError(f"failed to start local Kafka container: {message}")
-        container_started = True
-        deadline = time.monotonic() + 60.0
-        while time.monotonic() < deadline:
-            try:
-                if _broker_ready(bootstrap):
-                    return name, bootstrap
-            except Exception:
-                pass
-            time.sleep(0.5)
-        raise TimeoutError("Kafka broker did not become ready")
-    except BaseException:
-        if container_started:
-            subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False)
-        raise
+    started = subprocess.run(command, capture_output=True, text=True, check=False)
+    if started.returncode != 0:
+        detail = (started.stderr or started.stdout).strip().splitlines()
+        message = detail[-1] if detail else f"exit {started.returncode}"
+        raise DemoError(f"failed to start local Kafka container: {message}")
+    deadline = time.monotonic() + 60.0
+    while time.monotonic() < deadline:
+        try:
+            if _broker_ready(bootstrap):
+                return bootstrap
+        except Exception:
+            pass
+        time.sleep(0.5)
+    raise TimeoutError("Kafka broker did not become ready")
+
+
+def _remove_owned_kafka(ownership_label: str) -> None:
+    # The daemon may have created a container even if the Docker client was interrupted.
+    owned = subprocess.run(
+        ["docker", "ps", "--all", "--quiet", "--no-trunc", "--filter", f"label={ownership_label}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if owned.returncode != 0:
+        return
+    container_ids = [
+        container_id
+        for container_id in owned.stdout.splitlines()
+        if re.fullmatch(r"[0-9a-f]{64}", container_id)
+    ]
+    if container_ids:
+        subprocess.run(["docker", "rm", "-f", *container_ids], capture_output=True, check=False)
 
 
 @contextlib.contextmanager
 def _kafka_broker() -> Iterator[str]:
-    container_name, bootstrap = _start_kafka()
+    ownership_label = f"service-factory.kafka-owner={uuid4().hex}"
     try:
+        bootstrap = _start_kafka(ownership_label)
         yield bootstrap
     finally:
-        subprocess.run(["docker", "rm", "-f", container_name], capture_output=True, check=False)
+        with contextlib.suppress(OSError):
+            _remove_owned_kafka(ownership_label)
 
 
 def _configure_offline_env(repo_root: Path, *, kafka_bootstrap: str | None = None) -> None:
