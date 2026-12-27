@@ -402,7 +402,9 @@ closed without marker or capture-derived correlation), and `contract-dod-key-gro
 matched record for unkeyed checks). The level-5 residual cleanup TOCTOU windows
 (create-to-open and verify-to-rmdir races) remain parked and are not ledger lessons until
 an enforced fix and passing regression exist; they are known residual risks, not active
-rules.
+rules. POSIX exposes no unprivileged descriptor-atomic directory create or remove, so
+these windows require the run directory to be factory-controlled rather than shared with
+a concurrent same-user actor.
 
 ### Held-out ratchet evaluation
 
