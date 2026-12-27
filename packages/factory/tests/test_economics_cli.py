@@ -171,6 +171,32 @@ def test_scripted_run_writes_economics_files(
     assert document["measurement"]["request_source"] == "ledger"
     assert document["totals"]["api_requests"] >= 1
     assert document["stages"]["spec_gate"]["usage"]["input_tokens"]["status"] == "fixture"
+    spec_context = document["stages"]["spec_gate"]["context"]
+    assert spec_context["input_output_ratio"]["status"] == "fixture"
+    assert spec_context["cache_hit_ratio"]["status"] == "unavailable"
+
+
+def test_invalid_optional_economics_input_does_not_change_run_or_approval_outcome(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    runs_dir = configure_scripted(monkeypatch, tmp_path, scenario="echo-chain")
+    monkeypatch.setenv("FACTORY_PRICING_FILE", str(tmp_path / "missing-pricing.json"))
+    code = main(["run", str(ECHO_CHAIN_DIR)])
+    captured = capsys.readouterr()
+    assert code == 0, captured
+    assert "status: paused_for_approval" in captured.out
+    assert "warning: economics report failed:" in captured.err
+    run_id = run_id_from_output(captured.out)
+    run_dir = runs_dir / run_id
+    assert not (run_dir / "economics.json").exists()
+
+    code = main(["approve", run_id, "--by", "Approver"])
+    captured = capsys.readouterr()
+    assert code == 0, captured
+    assert "status: approved_pending_builder" in captured.out
+    assert "warning: economics report failed:" in captured.err
 
 
 def test_live_run_config_snapshots_model_identity(

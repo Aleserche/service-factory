@@ -9,6 +9,8 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from factory_harness.economics.provenance import safe_reference
+
 BillingMode = Literal["payg", "subscription", "credit", "free", "local"]
 
 _MILLION = 1_000_000.0
@@ -161,7 +163,7 @@ def _result(
         "quota_unit": quota_unit,
         "credit_consumption": credit_consumption,
         "components": components or {},
-        "entry_source": entry.source if entry is not None else None,
+        "entry_source": safe_reference(entry.source) if entry is not None else None,
     }
 
 
@@ -283,10 +285,9 @@ def estimate_request_cost(
         )
 
     if mode == "subscription":
-        marginal = entry.per_request if entry.per_request is not None else 0.0
+        marginal = entry.per_request
         allocated = entry.allocated_per_request
         effective = allocated if allocated is not None else marginal
-        estimated_cost_usd = _to_usd(effective, entry)
         total_tokens = _measured_total_tokens(request)
         if entry.quota_per_request is not None:
             quota_consumption: float | int | None = entry.quota_per_request
@@ -297,11 +298,24 @@ def estimate_request_cost(
         else:
             quota_consumption = None
             quota_unit = entry.quota_unit or None
-        components: dict[str, float] = {"marginal": marginal}
+        if effective is None:
+            return _result(
+                status="unavailable",
+                reason="subscription_price_unavailable",
+                request=request,
+                entry=entry,
+                quota_consumption=quota_consumption,
+                quota_unit=quota_unit,
+            )
+        estimated_cost_usd = _to_usd(effective, entry)
+        components: dict[str, float] = {}
+        if marginal is not None:
+            components["marginal"] = marginal
         if allocated is not None:
             components["allocated"] = allocated
+        status = "zero_marginal" if effective == 0 else "estimated"
         return _result(
-            status="estimated",
+            status=status,
             reason=None,
             request=request,
             entry=entry,
@@ -388,13 +402,19 @@ def evaluate_request_costs(
         if entry is None:
             reason = "no_pricing_catalog" if catalog is None else "no_pricing_entry"
             result = _result(status="unavailable", reason=reason, request=request, entry=None)
-            result["pricing_version"] = catalog.pricing_version if catalog is not None else None
-            result["pricing_source"] = catalog.source if catalog is not None else None
+            result["pricing_version"] = (
+                safe_reference(catalog.pricing_version) if catalog is not None else None
+            )
+            result["pricing_source"] = (
+                safe_reference(catalog.source) if catalog is not None else None
+            )
         else:
             result = estimate_request_cost(request, entry)
-            result["pricing_version"] = catalog.pricing_version if catalog is not None else None
+            result["pricing_version"] = (
+                safe_reference(catalog.pricing_version) if catalog is not None else None
+            )
             result["pricing_source"] = (
-                (entry.source or catalog.source) if catalog is not None else None
+                safe_reference(entry.source or catalog.source) if catalog is not None else None
             )
         results.append(result)
     return results

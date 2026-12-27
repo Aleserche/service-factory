@@ -61,8 +61,6 @@ def parse_openai_chat_usage(raw: Any) -> ModelUsage:
 
     input_tokens = _first_int(raw.get("prompt_tokens"), raw.get("input_tokens"))
     output_tokens = _first_int(raw.get("completion_tokens"), raw.get("output_tokens"))
-    if input_tokens is None and output_tokens is None:
-        return ModelUsage(source="unavailable", semantics=OPENAI_CHAT_SEMANTICS)
 
     prompt_details = raw.get("prompt_tokens_details")
     if not isinstance(prompt_details, dict):
@@ -108,6 +106,18 @@ def parse_openai_chat_usage(raw: Any) -> ModelUsage:
     else:
         currency = currency.strip()
 
+    has_valid_field = any(
+        value is not None
+        for value in (
+            input_tokens,
+            output_tokens,
+            cached_input_tokens,
+            cache_write_tokens,
+            reasoning_tokens,
+            provider_total,
+            provider_cost,
+        )
+    )
     return ModelUsage(
         input_tokens=input_tokens,
         output_tokens=output_tokens,
@@ -118,29 +128,44 @@ def parse_openai_chat_usage(raw: Any) -> ModelUsage:
         total_tokens_source=total_source,
         provider_reported_cost=provider_cost,
         provider_cost_currency=currency,
-        source="provider_reported",
+        source="provider_reported" if has_valid_field else "unavailable",
         semantics=OPENAI_CHAT_SEMANTICS,
     )
 
 
 def usage_from_scripted_response(
     *,
-    tokens_in: int,
-    tokens_out: int,
+    tokens_in: int | None,
+    tokens_out: int | None,
     explicit: ModelUsage | None,
 ) -> ModelUsage:
     """Builds fixture usage; scripted values are never labelled provider-measured."""
 
     if explicit is not None:
-        updates: dict[str, Any] = {"source": "scripted_fixture"}
+        has_value = any(
+            value is not None
+            for value in (
+                explicit.input_tokens,
+                explicit.output_tokens,
+                explicit.cached_input_tokens,
+                explicit.cache_write_tokens,
+                explicit.reasoning_tokens,
+                explicit.total_tokens,
+                explicit.provider_reported_cost,
+            )
+        )
+        updates: dict[str, Any] = {
+            "source": "scripted_fixture" if has_value else "unavailable",
+        }
         if explicit.semantics == "unknown":
             updates["semantics"] = "scripted_fixture_v1"
-        if explicit.input_tokens is None and tokens_in >= 0:
-            updates["input_tokens"] = tokens_in
-        if explicit.output_tokens is None and tokens_out >= 0:
-            updates["output_tokens"] = tokens_out
         usage = explicit.model_copy(update=updates)
         return _with_derived_total(usage)
+    if tokens_in is None and tokens_out is None:
+        return ModelUsage(
+            source="unavailable",
+            semantics="scripted_fixture_v1",
+        )
     return _with_derived_total(
         ModelUsage(
             input_tokens=tokens_in,

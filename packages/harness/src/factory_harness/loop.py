@@ -348,6 +348,12 @@ def run_tool_loop(
             if invalid_responses <= max_schema_retries:
                 metrics.record_model_schema_retry(stage)
                 limits.record_schema_retry(stage)
+                store.record_counter_event(
+                    run_id,
+                    "schema_retry",
+                    stage=stage,
+                    model_call_index=call_index,
+                )
                 conversation.append(
                     ModelMessage(
                         role="user",

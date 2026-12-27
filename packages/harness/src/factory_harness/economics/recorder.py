@@ -159,13 +159,38 @@ class RecordingModelAdapter:
         except Exception as exc:
             duration_ms = max(0, int(round((time.monotonic() - started) * 1000)))
             unavailable = isinstance(exc, ModelUnavailableError)
-            self.recorder.store.fail_model_api_request(
-                request_id,
-                outcome="unavailable" if unavailable else "error",
-                error_code="model_unavailable" if unavailable else "adapter_error",
-                duration_ms=duration_ms,
-                billing_status="unknown",
-            )
+            outcome = "unavailable" if unavailable else "error"
+            error_code = "model_unavailable" if unavailable else "adapter_error"
+            preserved_usage = getattr(exc, "usage", None)
+            if isinstance(preserved_usage, ModelUsage):
+                self.recorder.store.complete_model_api_request(
+                    request_id,
+                    request_status="failed",
+                    outcome=outcome,
+                    duration_ms=duration_ms,
+                    finish_reason=None,
+                    error_code=error_code,
+                    input_tokens=preserved_usage.input_tokens,
+                    output_tokens=preserved_usage.output_tokens,
+                    cached_input_tokens=preserved_usage.cached_input_tokens,
+                    cache_write_tokens=preserved_usage.cache_write_tokens,
+                    reasoning_tokens=preserved_usage.reasoning_tokens,
+                    total_tokens=preserved_usage.total_tokens,
+                    total_tokens_source=preserved_usage.total_tokens_source,
+                    provider_reported_cost=preserved_usage.provider_reported_cost,
+                    provider_cost_currency=preserved_usage.provider_cost_currency,
+                    usage_source=preserved_usage.source,
+                    usage_semantics=preserved_usage.semantics,
+                    billing_status=_billing_status(preserved_usage),
+                )
+            else:
+                self.recorder.store.fail_model_api_request(
+                    request_id,
+                    outcome=outcome,
+                    error_code=error_code,
+                    duration_ms=duration_ms,
+                    billing_status="unknown",
+                )
             raise
 
         duration_ms = max(0, int(round((time.monotonic() - started) * 1000)))

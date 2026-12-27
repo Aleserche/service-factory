@@ -115,6 +115,17 @@ next attempt. The replacement request gets reason `resume_recovery`. Cache repla
 no new request. Legacy runs without ledger rows are reconstructed from `model_calls`,
 `trace_events` and `gate_evidence`; missing fields stay unavailable.
 
+A run that started under schema v1 and is resumed under v2 reconciles both sources: v2
+ledger rows are authoritative for logical calls they cover, and uncovered pre-upgrade
+`model_calls` rows are included as `legacy_reconstruction` proxies (`request_source =
+mixed_ledger_and_legacy`). Legacy proxy usage is labelled `estimated` (not
+provider-measured), physical attempt counts are marked unverified, and legacy-derived cost
+is not treated as complete accounted cost. Counter increments (`repair_attempt`,
+`schema_retry`) are appended to `counter_events` as they happen; resume seeds missing
+historical increments from the maximum checkpoint counters before adding new events, and
+reporting takes the maximum of event count and checkpoint counters. Pre-v2 timing,
+pricing fallback, and repair attempts remain explicitly qualified by completeness flags.
+
 ## 4. Cost and pricing
 
 Pricing is loaded from a separate versioned pricing catalog (`pricing_version`, source,
@@ -125,12 +136,14 @@ mode:
   million tokens. Reasoning is included in output unless `reasoning_billed_separately`.
   A rate requiring a token measurement that is unavailable makes that request's estimated
   cost unavailable.
-- `subscription`: explicit marginal per-request cost (default 0 is still a known marginal
-  cost only when declared by the entry), optional explicit allocated per-request cost,
-  optional quota conversion. Allocated cost is unavailable unless supplied by an explicit
-  allocation rule. Effective cost = allocated when available, otherwise marginal, with
-  the basis recorded. Quota consumption (measured tokens and optional normalized units)
-  is reported separately.
+- `subscription`: marginal per-request cost must be explicitly declared; omission is
+  `unavailable` (`subscription_price_unavailable`) and is never treated as free. Optional
+  explicit allocated per-request cost and quota conversion are reported separately. If
+  both marginal and allocated are omitted, accounting cost is unavailable; an explicit
+  `per_request = 0` is a known zero marginal cost (`zero_marginal`). Allocated cost is
+  unavailable unless supplied by an explicit allocation rule. Effective cost = allocated
+  when available, otherwise marginal, with the basis recorded. Quota consumption
+  (measured tokens and optional normalized units) is reported separately.
 - `credit`: explicit per-request or token rates in the catalog's credit unit; credit
   consumption is reported separately; USD conversion exists only if the catalog supplies
   an explicit value.
@@ -141,6 +154,18 @@ plus marginal, allocated, effective and quota/credit consumption. The effective 
 cost used in cost KPIs prefers provider-reported cost when complete and otherwise
 estimated cost. Missing cost is never treated as zero. Pricing changes never mutate usage:
 re-running aggregation with a new catalog version recalculates cost only.
+
+Billing uncertainty is separated from tariff estimates: a request with
+`billing_status = unknown` (for example an interrupted pending request) still shows its
+catalog tariff under `estimated`, but is excluded from `accounted` cost unless the
+provider reported cost or the catalog explicitly guarantees a zero charge (`free`/`local`
+or explicit zero marginal). Legacy reconstructed proposals are also excluded from complete
+accounted cost. Native quantities (`marginal`, `allocated`, `effective`, `credit`,
+`quota`) are grouped by currency/unit (`*_by_currency`, `quota_by_unit`); scalar totals
+sum only USD-converted values and never add USD to credits or tokens to request-quota
+units. Provenance strings (pricing source/version, entry source, attribution source,
+reviewer) are bounded to safe identifiers; unsafe path/URL values are replaced with
+`redacted_reference`.
 
 ## 5. Context accounting and CAF
 
@@ -159,8 +184,13 @@ Per request, disjoint estimated categories are stored:
 (salted digest + kind) introduced in the run; `introduced_tokens` per request is the sum
 of newly seen units in that request. `repeated_tokens = estimated_request_tokens -
 introduced_tokens` (clamped at zero), and repeated context is attributed to the stage
-where it is retransmitted. `compaction_saved_tokens` is the sum of
-`max(0, before - after)` recorded by context compaction events.
+where it is retransmitted. Component categories use the same additive units as the
+request estimate (whole serialized tool-schema array is one tool-definition unit), so a
+first request with all-new content has zero repeated tokens.
+`compaction_saved_tokens` is the sum of `max(0, before - after)` recorded by context
+compaction events. Cache-hit ratio requires provider-measured cached and input tokens;
+input/output ratio preserves fixture provenance and marks reconstructed legacy usage
+`estimated`.
 
 `cache_hit_ratio = sum(cached_input_tokens) / sum(input_tokens)` only when every
 contributing request has both values measured; otherwise unavailable.
@@ -207,6 +237,13 @@ interventions (human decisions + resume invocations), final outcome. An interrup
 pending request contributes explicit unknown billing uncertainty; cost ratios that depend
 on complete cost are unavailable when coverage is incomplete.
 
+Timing coverage is tracked explicitly. An unfinished stage span makes wall-clock time
+`partial` (known elapsed time is retained) even when an older `metrics.json` exists; KPI
+consumers require `measured` wall-clock time and otherwise return `time_incomplete`.
+Gate group keys are unique per execution (`verifier-attempt-<n>-g<k>`) so repeated verifier
+attempts or resumes cannot merge spans; release target work is recorded as
+`operation = release` spans and is unavailable (not zero) for runs without them.
+
 ## 7. KPI definitions
 
 Let a cohort be an explicitly supplied set of attempt records (run ids). All formulas are
@@ -235,8 +272,14 @@ A missing independent acceptance never falls back to G1–G9.
 ## 8. Reports and artifacts
 
 - Per-run files written beside report/metrics: `economics.json` (machine-readable) and
-  `economics.md` (human-readable). Existing `report.json` and `metrics.json` schemas stay
-  backwards compatible; economics files are separate.
+  `economics.md` (human-readable). `economics.json` includes a sanitized `requests` audit
+  array keyed by physical request/ledger ID with provider/model/outcome/billing certainty,
+  normalized usage and evaluated pricing fields (status, currency, pricing version/source,
+  estimated/marginal/allocated/effective/quota/credit values). Existing `report.json`
+  and `metrics.json` schemas stay backwards compatible; economics files are separate.
+- Optional pricing/acceptance file errors never change run or approval outcomes; they are
+  reported as warnings on stderr while the run/approval result stands. Cohort inputs with
+  duplicate run IDs are rejected fail-closed.
 - Aggregate cohort report via CLI/script writes machine-readable JSON and Markdown;
   historical sanitized output lives under `docs/live-runs/economics/`.
 - Reports contain bounded classifications and digests only; no prompts, raw tool

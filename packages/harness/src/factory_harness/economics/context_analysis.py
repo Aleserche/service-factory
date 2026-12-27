@@ -25,8 +25,8 @@ class ContextAnalysis:
     estimator: str = CONTEXT_ESTIMATOR
 
 
-def _unit_digest(run_id: str, content: str) -> str:
-    payload = canonical_json([run_id, "context-unit-v1", content]).encode("utf-8")
+def _unit_digest(run_id: str, kind: str, content: str) -> str:
+    payload = canonical_json([run_id, "context-unit-v1", kind, content]).encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
 
 
@@ -51,11 +51,11 @@ def analyze_request_context(run_id: str, request: ModelRequest) -> ContextAnalys
         counts[kind] += tokens
         if tokens <= 0:
             return
-        digest = _unit_digest(run_id, content)
+        digest = _unit_digest(run_id, kind, content)
         units.setdefault(digest, (digest, kind, tokens))
 
-    for schema in request.tool_schemas or []:
-        add_unit("tool_definitions", canonical_json(schema))
+    if request.tool_schemas:
+        add_unit("tool_definitions", canonical_json(request.tool_schemas))
 
     selected_assigned = False
     seen_assistant = False

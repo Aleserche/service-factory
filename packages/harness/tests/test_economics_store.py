@@ -135,6 +135,25 @@ def test_v1_database_is_migrated_additively(tmp_path: Path) -> None:
         conn.close()
 
 
+def test_existing_v2_database_gets_missing_additive_economics_tables(tmp_path: Path) -> None:
+    db_path = tmp_path / "runs" / RUN_ID / "state.sqlite3"
+    store = _new_store(tmp_path)
+    store.close()
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute("DROP TABLE counter_events")
+        conn.execute("PRAGMA user_version = 2")
+        conn.commit()
+    finally:
+        conn.close()
+    reopened = RunStore(db_path)
+    try:
+        assert "counter_events" in reopened.list_tables()
+        assert reopened.get_run(RUN_ID)["run_id"] == RUN_ID
+    finally:
+        reopened.close()
+
+
 def test_fresh_schema_has_economics_tables(tmp_path: Path) -> None:
     store = _new_store(tmp_path)
     try:
@@ -301,6 +320,39 @@ def test_context_units_compaction_and_spans_are_idempotent(tmp_path: Path) -> No
         assert spans[0]["status"] == "pass"
         assert spans[0]["duration_ms"] == 123
         assert spans[0]["finished_at"] is not None
+    finally:
+        store.close()
+
+
+def test_counter_events_record_count_and_seed_without_double_counting(tmp_path: Path) -> None:
+    store = _new_store(tmp_path)
+    try:
+        store.record_counter_event(RUN_ID, "repair_attempt", stage="verifier_repair")
+        store.record_counter_event(RUN_ID, "schema_retry", stage="builder")
+        assert store.counter_event_counts(RUN_ID) == {
+            "repair_attempt": 1,
+            "schema_retry": 1,
+        }
+        assert store.seed_counter_events(RUN_ID, "repair_attempt", 3) == 2
+        assert store.seed_counter_events(RUN_ID, "repair_attempt", 2) == 0
+        assert store.counter_event_counts(RUN_ID)["repair_attempt"] == 3
+
+        store.commit_step(
+            RUN_ID,
+            "verifier_repair",
+            "stage_result",
+            {"repair_attempts": 1, "schema_retries": 4},
+            0,
+        )
+        store.commit_step(
+            RUN_ID,
+            "dod_report",
+            "run_report",
+            {"repair_attempts": 5, "schema_retries": 2},
+            0,
+        )
+        assert store.max_checkpoint_counter(RUN_ID, "repair_attempts") == 5
+        assert store.max_checkpoint_counter(RUN_ID, "schema_retries") == 4
     finally:
         store.close()
 

@@ -61,9 +61,30 @@ def test_economics_report_script_is_deterministic_sanitized_and_uses_attribution
                     run_id: {
                         "model_id": "documented-model",
                         "provider": "opencode",
-                        "source": "documented",
+                        "source": "https://example.com/attribution.json",
                     }
                 },
+            }
+        ),
+        encoding="utf-8",
+    )
+    pricing = tmp_path / "pricing.json"
+    pricing.write_text(
+        json.dumps(
+            {
+                "schema_version": "1",
+                "pricing_version": "/tmp/pricing-v1",
+                "source": "https://example.com/pricing.json",
+                "entries": [
+                    {
+                        "provider": "opencode",
+                        "model_id": "model-a",
+                        "billing_mode": "payg",
+                        "input_per_million": 1.0,
+                        "output_per_million": 2.0,
+                        "source": "/home/alice/rate-card.json",
+                    }
+                ],
             }
         ),
         encoding="utf-8",
@@ -82,6 +103,8 @@ def test_economics_report_script_is_deterministic_sanitized_and_uses_attribution
                 "live",
                 "--attribution",
                 str(attribution),
+                "--pricing",
+                str(pricing),
                 "--output-json",
                 str(json_out),
                 "--output-md",
@@ -95,10 +118,15 @@ def test_economics_report_script_is_deterministic_sanitized_and_uses_attribution
     document = json.loads(first_json.read_text(encoding="utf-8"))
     assert document["cohort"]["total_attempts"] == 1
     assert document["runs"][0]["model_ids"] == ["documented-model"]
-    assert document["runs"][0]["model_attribution_source"] == "documented"
-    assert document["kpis"]["cost_per_attempt"]["status"] == "unavailable"
+    assert document["runs"][0]["model_attribution_source"] == "redacted_reference"
+    assert document["cohort"]["pricing_versions"] == ["redacted_reference"]
+    assert document["kpis"]["cost_per_attempt"]["status"] == "estimated"
     text = first_json.read_text(encoding="utf-8") + first_md.read_text(encoding="utf-8")
     assert str(tmp_path) not in text
+    assert "https://" not in text
+    assert "/home/" not in text
+    assert "/tmp/" not in text
+    assert "redacted_reference" in text
     assert scan_sensitive_text(text) == []
 
 

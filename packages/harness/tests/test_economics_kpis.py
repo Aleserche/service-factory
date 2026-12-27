@@ -310,6 +310,48 @@ def test_incomplete_cost_tokens_and_time_make_kpis_unavailable() -> None:
     assert _kpi(cohort, "time_per_successful_service")["status"] == "unavailable"
 
 
+def test_duplicate_run_ids_are_rejected_and_partial_by_model_metrics_are_unavailable() -> None:
+    first = _doc(
+        "run-1",
+        created_at="2026-12-27T10:00:00Z",
+        success=True,
+        model_id="model-a",
+        cost=0.1,
+        tokens=100,
+        wall=10.0,
+    )
+    duplicate = _doc(
+        "run-1",
+        created_at="2026-12-27T10:00:00Z",
+        success=True,
+        model_id="model-a",
+        cost=0.1,
+        tokens=100,
+        wall=10.0,
+    )
+    with pytest.raises(ValueError, match="duplicate run_id"):
+        aggregate_cohort([first, duplicate])
+
+    partial = _doc(
+        "run-2",
+        created_at="2026-12-27T11:00:00Z",
+        success=True,
+        model_id="model-a",
+        cost=0.2,
+        tokens=None,
+        tokens_status="unavailable",
+        wall=None,
+    )
+    cohort = aggregate_cohort([first, partial])
+    model = cohort["by_model"]["model-a"]
+    assert model["tokens_per_successful_service"]["status"] == "unavailable"
+    assert model["tokens_per_successful_service"]["value"] is None
+    assert model["time_per_successful_service"]["status"] == "unavailable"
+    assert model["time_per_successful_service"]["value"] is None
+    assert model["context_caf"]["status"] == "unavailable"
+    assert model["context_caf"]["value"] is None
+
+
 def _make_store_run(tmp_path: Path, run_id: str, *, input_tokens: int, output_tokens: int) -> Path:
     run_dir = tmp_path / run_id
     store = RunStore(run_dir / "state.sqlite3")

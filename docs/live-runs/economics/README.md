@@ -29,11 +29,13 @@ uv run python scripts/economics_report.py --runs-dir runs --mode live \
 
 Historical runs predate the physical request ledger, context tables and gate spans, so:
 
-- tokens in/out are reconstructed from `model_calls` / `metrics.json` and labelled
-  `measured` (provider-recorded) where present; `20261226T132217Z-pingpong-11328b` has
-  no recorded usage and remains unavailable;
+- tokens in/out are reconstructed from `model_calls` / `metrics.json` as estimated
+  logical-row proxies (`legacy_recorded`); legacy physical attempt counts and cost coverage
+  are explicitly unverified. `20261226T132217Z-pingpong-11328b` has no recorded usage and
+  remains unavailable;
 - cached input, cache write, reasoning tokens, provider-reported cost, estimated cost
-  (no pricing catalog) and context amplification (CAF) are `unavailable`;
+  (no pricing catalog), retry cost (legacy retry reasons are unknown) and context
+  amplification (CAF) are `unavailable`;
 - wall-clock, model call/tool durations and gate statuses are recoverable;
 - independent acceptance and quality-level evidence do not exist, so acceptance KPIs are
   `unavailable` (never substituted with G1–G9);
@@ -89,8 +91,9 @@ Using the committed per-run evidence (`archive/2026-12-26/` and the current
 
 The 2026-12-27 attempts also include one rejected spec (DeepSeek) and one
 protected-file-violation failure (Hy4) before the passing reruns. Repair/retry overhead
-ratios and cost per successful service are unavailable because cost is unavailable;
-repair attempt counts and request/outcome counts remain recorded per run.
+ratios and cost per successful service are unavailable because cost is unavailable and
+legacy retry reasons are unknown; repair attempt counts and request/outcome counts remain
+recorded per run from durable events/checkpoints where available.
 
 ## Interpretation limits
 

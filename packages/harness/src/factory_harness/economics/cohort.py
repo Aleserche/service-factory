@@ -11,6 +11,7 @@ from typing import Any
 
 from factory_harness.economics.aggregation import build_run_economics
 from factory_harness.economics.pricing import PricingCatalog
+from factory_harness.economics.provenance import safe_reference
 from factory_harness.state.store import RunStore
 
 COMPLETE_COST_STATUSES = frozenset({"measured", "estimated", "zero_marginal"})
@@ -96,7 +97,7 @@ def _apply_attribution(
         doc["model"] = {
             "ids": [record["model_id"]],
             "providers": list(providers),
-            "attribution_source": record.get("source") or "documented",
+            "attribution_source": safe_reference(record.get("source")) or "documented",
         }
     return doc
 
@@ -439,7 +440,9 @@ def _by_model(
             lambda doc: _as_dict(doc.get("context")).get("unique_introduced_tokens"),
         )
         if (
-            input_sum["value"] is not None
+            input_sum["status"] in COMPLETE_TOKEN_STATUSES
+            and unique_sum["status"] in COMPLETE_TOKEN_STATUSES
+            and input_sum["value"] is not None
             and unique_sum["value"] is not None
             and unique_sum["value"] > 0
         ):
@@ -516,32 +519,30 @@ def _by_model(
                 "cost": stage_cost,
             }
         success_count = len(successful)
+        total_complete = (
+            total_sum["status"] in COMPLETE_TOKEN_STATUSES
+            and str(total_sum["status"]) != "partial"
+            and total_sum["value"] is not None
+        )
+        wall_complete = wall_sum["status"] == "measured" and wall_sum["value"] is not None
         if success_count == 0:
             cost_per_success = _mv(None, "unavailable", "zero_denominator")
             tokens_per_success = _mv(None, "unavailable", "zero_denominator")
             time_per_success = _mv(None, "unavailable", "zero_denominator")
-        elif not cost["complete"]:
-            cost_per_success = _mv(None, "unavailable", "cost_incomplete")
-            tokens_per_success = (
-                _mv(float(total_sum["value"]) / success_count, "estimated", None)
-                if total_sum["value"] is not None
-                else _mv(None, "unavailable", "tokens_incomplete")
-            )
-            time_per_success = (
-                _mv(float(wall_sum["value"]) / success_count, "estimated", None)
-                if wall_sum["value"] is not None
-                else _mv(None, "unavailable", "time_incomplete")
-            )
         else:
-            cost_per_success = _mv(float(cost["value"]) / success_count, "estimated", None)
+            cost_per_success = (
+                _mv(None, "unavailable", "cost_incomplete")
+                if not cost["complete"]
+                else _mv(float(cost["value"]) / success_count, "estimated", None)
+            )
             tokens_per_success = (
-                _mv(float(total_sum["value"]) / success_count, "estimated", None)
-                if total_sum["value"] is not None
+                _mv(float(total_sum["value"]) / success_count, str(total_sum["status"]), None)
+                if total_complete
                 else _mv(None, "unavailable", "tokens_incomplete")
             )
             time_per_success = (
-                _mv(float(wall_sum["value"]) / success_count, "estimated", None)
-                if wall_sum["value"] is not None
+                _mv(float(wall_sum["value"]) / success_count, "measured", None)
+                if wall_complete
                 else _mv(None, "unavailable", "time_incomplete")
             )
 
@@ -600,6 +601,10 @@ def aggregate_cohort(
     """Computes cohort KPIs with explicit unavailable/zero-denominator semantics."""
     if not run_documents:
         raise ValueError("at least one run document is required for cohort aggregation")
+    run_ids = [str(doc.get("run_id") or "") for doc in run_documents]
+    duplicates = sorted({run_id for run_id in run_ids if run_ids.count(run_id) > 1})
+    if duplicates:
+        raise ValueError(f"duplicate run_id in cohort: {', '.join(duplicates)}")
     docs = [_apply_attribution(doc, model_attribution) for doc in run_documents]
     docs.sort(key=lambda doc: (str(doc.get("created_at") or ""), str(doc.get("run_id") or "")))
     acceptances = {str(doc.get("run_id") or ""): _acceptance_for(doc, acceptance) for doc in docs}

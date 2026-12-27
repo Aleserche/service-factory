@@ -30,6 +30,7 @@ ECONOMICS_TABLES: tuple[str, ...] = (
     "context_units",
     "context_compaction_events",
     "operation_spans",
+    "counter_events",
 )
 TABLES: tuple[str, ...] = (*V1_TABLES, *ECONOMICS_TABLES)
 
@@ -259,6 +260,18 @@ CREATE TABLE IF NOT EXISTS operation_spans (
 
 CREATE INDEX IF NOT EXISTS idx_operation_spans_run
     ON operation_spans (run_id, stage);
+
+CREATE TABLE IF NOT EXISTS counter_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id TEXT NOT NULL REFERENCES runs(run_id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    stage TEXT,
+    model_call_index INTEGER,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_counter_events_run
+    ON counter_events (run_id, kind);
 """
 
 _TRACE_FIELDS: tuple[str, ...] = (
@@ -330,6 +343,11 @@ class RunStore:
             elif version == 1:
                 conn.executescript(_ECONOMICS_SCHEMA_SQL)
                 conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+                conn.commit()
+            elif version == SCHEMA_VERSION:
+                # Keep additive v2 tables present for databases created during the v2
+                # development revision before all ledger tables were finalized.
+                conn.executescript(_ECONOMICS_SCHEMA_SQL)
                 conn.commit()
         except Exception:
             conn.close()
@@ -1030,6 +1048,7 @@ class RunStore:
         outcome: str,
         duration_ms: int | None,
         billing_status: str,
+        request_status: str = "completed",
         input_tokens: int | None = None,
         output_tokens: int | None = None,
         cached_input_tokens: int | None = None,
@@ -1049,7 +1068,7 @@ class RunStore:
             cursor = conn.execute(
                 """
                 UPDATE model_api_requests
-                SET status = 'completed', outcome = ?, error_code = ?, finish_reason = ?,
+                SET status = ?, outcome = ?, error_code = ?, finish_reason = ?,
                     billing_status = ?, finished_at = ?, duration_ms = ?,
                     input_tokens = ?, output_tokens = ?, cached_input_tokens = ?,
                     cache_write_tokens = ?, reasoning_tokens = ?, total_tokens = ?,
@@ -1058,6 +1077,7 @@ class RunStore:
                 WHERE id = ?
                 """,
                 (
+                    request_status,
                     outcome,
                     error_code,
                     finish_reason,
@@ -1340,6 +1360,92 @@ class RunStore:
                 .fetchall()
             )
         return [dict(row) for row in rows]
+
+    def record_counter_event(
+        self,
+        run_id: str,
+        kind: str,
+        *,
+        stage: str | None = None,
+        model_call_index: int | None = None,
+    ) -> int:
+        with self._lock, self._connection() as conn:
+            cursor = conn.execute(
+                """
+                INSERT INTO counter_events (run_id, kind, stage, model_call_index, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (run_id, kind, stage, model_call_index, utc_now()),
+            )
+            assert cursor.lastrowid is not None
+            return int(cursor.lastrowid)
+
+    def counter_event_counts(self, run_id: str) -> dict[str, int]:
+        with self._lock:
+            rows = (
+                self._connection()
+                .execute(
+                    "SELECT kind, COUNT(*) AS count FROM counter_events "
+                    "WHERE run_id = ? GROUP BY kind ORDER BY kind",
+                    (run_id,),
+                )
+                .fetchall()
+            )
+        return {str(row["kind"]): int(row["count"]) for row in rows}
+
+    def seed_counter_events(
+        self,
+        run_id: str,
+        kind: str,
+        target_count: int,
+        *,
+        stage: str = "legacy",
+    ) -> int:
+        """Backfills missing historical counter increments without double counting."""
+        target = max(0, int(target_count))
+        with self._lock, self._connection() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS count FROM counter_events WHERE run_id = ? AND kind = ?",
+                (run_id, kind),
+            ).fetchone()
+            existing = int(row["count"]) if row is not None else 0
+            missing = max(0, target - existing)
+            now = utc_now()
+            for _ in range(missing):
+                conn.execute(
+                    """
+                    INSERT INTO counter_events (run_id, kind, stage, model_call_index, created_at)
+                    VALUES (?, ?, ?, NULL, ?)
+                    """,
+                    (run_id, kind, stage, now),
+                )
+            return missing
+
+    def max_checkpoint_counter(self, run_id: str, key: str) -> int:
+        maximum = 0
+        with self._lock:
+            rows = (
+                self._connection()
+                .execute(
+                    "SELECT counters_json FROM checkpoints WHERE run_id = ? ORDER BY id",
+                    (run_id,),
+                )
+                .fetchall()
+            )
+        for row in rows:
+            raw = row["counters_json"]
+            if not isinstance(raw, str):
+                continue
+            try:
+                parsed = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(parsed, dict):
+                continue
+            value = parsed.get(key)
+            if isinstance(value, int) and not isinstance(value, bool):
+                maximum = max(maximum, value)
+        return maximum
 
     # -- maintenance --------------------------------------------------------
     def list_tables(self) -> list[str]:

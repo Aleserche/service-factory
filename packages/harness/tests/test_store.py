@@ -85,8 +85,9 @@ def test_schema_has_eight_tables_wal_and_user_version(tmp_path: Path) -> None:
             "context_units",
             "context_compaction_events",
             "operation_spans",
+            "counter_events",
         }
-        assert len(store.list_tables()) == 13
+        assert len(store.list_tables()) == 14
     finally:
         store.close()
 

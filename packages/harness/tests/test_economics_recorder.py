@@ -415,6 +415,40 @@ def test_real_openai_adapter_is_wrapped_by_bind_economics(tmp_path: Path) -> Non
         store.close()
 
 
+def test_failed_response_with_reported_usage_is_preserved(tmp_path: Path) -> None:
+    store = _setup(tmp_path)
+    try:
+        call_id, _ = _start_call(store)
+        usage = ModelUsage(
+            input_tokens=9,
+            output_tokens=3,
+            total_tokens=12,
+            total_tokens_source="provider_reported",
+            source="provider_reported",
+            semantics="openai_chat_completions_v1",
+        )
+        inner = _SequenceAdapter([ModelUnavailableError("invalid choices", usage=usage)])
+        recorder = EconomicsRecorder(store=store, run_id=RUN_ID, redactor=Redactor())
+        adapter = RecordingModelAdapter(inner, recorder, provider="p", adapter_kind="custom")
+        with call_scope(call_id, reason="initial"):
+            try:
+                adapter.complete(_request())
+            except ModelUnavailableError:
+                pass
+            else:  # pragma: no cover
+                raise AssertionError("expected ModelUnavailableError")
+        row = store.list_model_api_requests(RUN_ID)[0]
+        assert row["status"] == "failed"
+        assert row["outcome"] == "unavailable"
+        assert row["billing_status"] == "measured"
+        assert row["usage_source"] == "provider_reported"
+        assert row["input_tokens"] == 9
+        assert row["output_tokens"] == 3
+        assert row["total_tokens"] == 12
+    finally:
+        store.close()
+
+
 def test_tool_loop_records_resume_recovery_schema_retry_tool_continuation_and_repair_cycle(
     tmp_path: Path,
 ) -> None:

@@ -33,12 +33,12 @@
       "first_attempts": 1,
       "input_tokens": {
         "reason": null,
-        "status": "measured",
+        "status": "estimated",
         "value": 1314385.0
       },
       "output_tokens": {
         "reason": null,
-        "status": "measured",
+        "status": "estimated",
         "value": 126598.0
       },
       "repair_cost": {
@@ -71,18 +71,18 @@
           },
           "input_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 1272734.0
           },
           "logical_calls": 69,
           "output_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 99385.0
           },
           "total_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 1372119.0
           },
           "wall_clock_s": {
@@ -158,18 +158,18 @@
           },
           "input_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 14856.0
           },
           "logical_calls": 4,
           "output_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 2550.0
           },
           "total_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 17406.0
           },
           "wall_clock_s": {
@@ -216,18 +216,18 @@
           },
           "input_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 12690.0
           },
           "logical_calls": 9,
           "output_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 21809.0
           },
           "total_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 34499.0
           },
           "wall_clock_s": {
@@ -245,18 +245,18 @@
           },
           "input_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 14105.0
           },
           "logical_calls": 4,
           "output_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 2854.0
           },
           "total_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 16959.0
           },
           "wall_clock_s": {
@@ -274,7 +274,7 @@
       "successful_attempts": 1,
       "time_per_successful_service": {
         "reason": null,
-        "status": "estimated",
+        "status": "measured",
         "value": 912.4200000000001
       },
       "tokens_per_successful_service": {
@@ -284,7 +284,7 @@
       },
       "total_tokens": {
         "reason": null,
-        "status": "measured",
+        "status": "estimated",
         "value": 1440983.0
       },
       "unique_introduced_tokens": {
@@ -331,12 +331,12 @@
       "first_attempts": 1,
       "input_tokens": {
         "reason": null,
-        "status": "measured",
+        "status": "estimated",
         "value": 278619.0
       },
       "output_tokens": {
         "reason": null,
-        "status": "measured",
+        "status": "estimated",
         "value": 27127.0
       },
       "repair_cost": {
@@ -369,18 +369,18 @@
           },
           "input_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 273589.0
           },
           "logical_calls": 18,
           "output_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 16104.0
           },
           "total_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 289693.0
           },
           "wall_clock_s": {
@@ -456,18 +456,18 @@
           },
           "input_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 3632.0
           },
           "logical_calls": 1,
           "output_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 2914.0
           },
           "total_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 6546.0
           },
           "wall_clock_s": {
@@ -514,18 +514,18 @@
           },
           "input_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 1398.0
           },
           "logical_calls": 1,
           "output_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 8109.0
           },
           "total_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 9507.0
           },
           "wall_clock_s": {
@@ -570,7 +570,7 @@
       "successful_attempts": 1,
       "time_per_successful_service": {
         "reason": null,
-        "status": "estimated",
+        "status": "measured",
         "value": 280.522
       },
       "tokens_per_successful_service": {
@@ -580,7 +580,7 @@
       },
       "total_tokens": {
         "reason": null,
-        "status": "measured",
+        "status": "estimated",
         "value": 305746.0
       },
       "unique_introduced_tokens": {
@@ -627,12 +627,12 @@
       "first_attempts": 1,
       "input_tokens": {
         "reason": null,
-        "status": "measured",
+        "status": "estimated",
         "value": 544364.0
       },
       "output_tokens": {
         "reason": null,
-        "status": "measured",
+        "status": "estimated",
         "value": 59024.0
       },
       "repair_cost": {
@@ -665,18 +665,18 @@
           },
           "input_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 386541.0
           },
           "logical_calls": 23,
           "output_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 19482.0
           },
           "total_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 406023.0
           },
           "wall_clock_s": {
@@ -752,18 +752,18 @@
           },
           "input_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 3951.0
           },
           "logical_calls": 1,
           "output_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 1183.0
           },
           "total_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 5134.0
           },
           "wall_clock_s": {
@@ -810,18 +810,18 @@
           },
           "input_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 1489.0
           },
           "logical_calls": 1,
           "output_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 1370.0
           },
           "total_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 2859.0
           },
           "wall_clock_s": {
@@ -839,18 +839,18 @@
           },
           "input_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 152383.0
           },
           "logical_calls": 9,
           "output_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 36989.0
           },
           "total_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 189372.0
           },
           "wall_clock_s": {
@@ -866,7 +866,7 @@
       "successful_attempts": 1,
       "time_per_successful_service": {
         "reason": null,
-        "status": "estimated",
+        "status": "measured",
         "value": 250.877
       },
       "tokens_per_successful_service": {
@@ -876,7 +876,7 @@
       },
       "total_tokens": {
         "reason": null,
-        "status": "measured",
+        "status": "estimated",
         "value": 603388.0
       },
       "unique_introduced_tokens": {
@@ -961,18 +961,18 @@
           },
           "input_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 734177.0
           },
           "logical_calls": 42,
           "output_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 30172.0
           },
           "total_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 764349.0
           },
           "wall_clock_s": {
@@ -1019,18 +1019,18 @@
           },
           "input_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 7264.0
           },
           "logical_calls": 2,
           "output_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 4932.0
           },
           "total_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 12196.0
           },
           "wall_clock_s": {
@@ -1077,18 +1077,18 @@
           },
           "input_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 486667.0
           },
           "logical_calls": 39,
           "output_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 104257.0
           },
           "total_tokens": {
             "reason": null,
-            "status": "measured",
+            "status": "estimated",
             "value": 590924.0
           },
           "wall_clock_s": {
@@ -1331,7 +1331,7 @@
       "status": "rejected_spec",
       "success": false,
       "total_tokens": 8808.0,
-      "total_tokens_status": "measured",
+      "total_tokens_status": "estimated",
       "wall_clock_s": 108.944,
       "wall_clock_status": "measured"
     },
@@ -1365,13 +1365,13 @@
       "retry_cost": null,
       "retry_cost_status": "unavailable",
       "run_id": "20261226T133319Z-pingpong-6e7985",
-      "schema_retries": 0,
+      "schema_retries": 1,
       "service_name": "pingpong",
       "spec_digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8",
       "status": "limit_exceeded",
       "success": false,
       "total_tokens": 97528.0,
-      "total_tokens_status": "measured",
+      "total_tokens_status": "estimated",
       "wall_clock_s": 73.697,
       "wall_clock_status": "measured"
     },
@@ -1405,13 +1405,13 @@
       "retry_cost": null,
       "retry_cost_status": "unavailable",
       "run_id": "20261226T133506Z-pingpong-a92929",
-      "schema_retries": 0,
+      "schema_retries": 2,
       "service_name": "pingpong",
       "spec_digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8",
       "status": "limit_exceeded",
       "success": false,
       "total_tokens": 634699.0,
-      "total_tokens_status": "measured",
+      "total_tokens_status": "estimated",
       "wall_clock_s": 303.939,
       "wall_clock_status": "measured"
     },
@@ -1451,7 +1451,7 @@
       "status": "rejected_spec",
       "success": false,
       "total_tokens": 10383.0,
-      "total_tokens_status": "measured",
+      "total_tokens_status": "estimated",
       "wall_clock_s": 50.173,
       "wall_clock_status": "measured"
     },
@@ -1491,7 +1491,7 @@
       "status": "failed",
       "success": false,
       "total_tokens": 128713.0,
-      "total_tokens_status": "measured",
+      "total_tokens_status": "estimated",
       "wall_clock_s": 106.318,
       "wall_clock_status": "measured"
     },
@@ -1525,13 +1525,13 @@
       "retry_cost": null,
       "retry_cost_status": "unavailable",
       "run_id": "20261226T134541Z-pingpong-1eecf7",
-      "schema_retries": 1,
+      "schema_retries": 2,
       "service_name": "pingpong",
       "spec_digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8",
       "status": "completed",
       "success": true,
       "total_tokens": 580043.0,
-      "total_tokens_status": "measured",
+      "total_tokens_status": "estimated",
       "wall_clock_s": 428.466,
       "wall_clock_status": "measured"
     },
@@ -1571,7 +1571,7 @@
       "status": "failed",
       "success": false,
       "total_tokens": 621063.0,
-      "total_tokens_status": "measured",
+      "total_tokens_status": "estimated",
       "wall_clock_s": 807.409,
       "wall_clock_status": "measured"
     },
@@ -1605,13 +1605,13 @@
       "retry_cost": null,
       "retry_cost_status": "unavailable",
       "run_id": "20261226T153215Z-pingpong-4f000d",
-      "schema_retries": 0,
+      "schema_retries": 1,
       "service_name": "pingpong",
       "spec_digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8",
       "status": "failed",
       "success": false,
       "total_tokens": 767409.0,
-      "total_tokens_status": "measured",
+      "total_tokens_status": "estimated",
       "wall_clock_s": 532.878,
       "wall_clock_status": "measured"
     },
@@ -1651,7 +1651,7 @@
       "status": "completed",
       "success": true,
       "total_tokens": 305746.0,
-      "total_tokens_status": "measured",
+      "total_tokens_status": "estimated",
       "wall_clock_s": 280.522,
       "wall_clock_status": "measured"
     },
@@ -1691,7 +1691,7 @@
       "status": "completed",
       "success": true,
       "total_tokens": 603388.0,
-      "total_tokens_status": "measured",
+      "total_tokens_status": "estimated",
       "wall_clock_s": 250.877,
       "wall_clock_status": "measured"
     }

@@ -93,7 +93,18 @@ class OpenAICompatibleAdapter:
             raise ModelUnavailableError(f"model transport error: {type(exc).__name__}") from exc
 
         if response.status_code >= 400:
-            raise ModelUnavailableError(f"model endpoint returned HTTP {response.status_code}")
+            preserved_usage = None
+            try:
+                error_body = response.json()
+                if isinstance(error_body, dict):
+                    parsed_usage = parse_openai_chat_usage(error_body.get("usage"))
+                    if parsed_usage.source != "unavailable":
+                        preserved_usage = parsed_usage
+            except ValueError:
+                pass
+            raise ModelUnavailableError(
+                f"model endpoint returned HTTP {response.status_code}", usage=preserved_usage
+            )
 
         try:
             body = response.json()
@@ -116,30 +127,35 @@ class OpenAICompatibleAdapter:
     def _parse_body(body: Any, request: ModelRequest) -> ModelResponse:
         if not isinstance(body, dict):
             raise ModelUnavailableError("model response body is invalid")
-        choices = body.get("choices")
-        if not isinstance(choices, list) or not choices:
-            raise ModelUnavailableError("model response has no choices")
-        choice = choices[0]
-        if not isinstance(choice, dict):
-            raise ModelUnavailableError("model response choice is invalid")
-        message = choice.get("message")
-        if not isinstance(message, dict):
-            raise ModelUnavailableError("model response message is invalid")
-
-        content = message.get("content")
-        if content is not None and not isinstance(content, str):
-            raise ModelUnavailableError("model response content is invalid")
-        raw_tool_calls = message.get("tool_calls") or []
-        if not isinstance(raw_tool_calls, list) or any(
-            not isinstance(tool_call, dict) for tool_call in raw_tool_calls
-        ):
-            raise ModelUnavailableError("model response tool_calls is invalid")
-        tool_calls: list[dict[str, Any]] = list(raw_tool_calls)
-
         raw_usage = body.get("usage")
         if raw_usage is not None and not isinstance(raw_usage, dict):
             raise ModelUnavailableError("model response usage is invalid")
         usage = parse_openai_chat_usage(raw_usage)
+        preserved_usage = usage if usage.source != "unavailable" else None
+
+        def invalid(message: str) -> ModelUnavailableError:
+            return ModelUnavailableError(message, usage=preserved_usage)
+
+        choices = body.get("choices")
+        if not isinstance(choices, list) or not choices:
+            raise invalid("model response has no choices")
+        choice = choices[0]
+        if not isinstance(choice, dict):
+            raise invalid("model response choice is invalid")
+        message = choice.get("message")
+        if not isinstance(message, dict):
+            raise invalid("model response message is invalid")
+
+        content = message.get("content")
+        if content is not None and not isinstance(content, str):
+            raise invalid("model response content is invalid")
+        raw_tool_calls = message.get("tool_calls") or []
+        if not isinstance(raw_tool_calls, list) or any(
+            not isinstance(tool_call, dict) for tool_call in raw_tool_calls
+        ):
+            raise invalid("model response tool_calls is invalid")
+        tool_calls: list[dict[str, Any]] = list(raw_tool_calls)
+
         tokens_in = usage.input_tokens or 0
         tokens_out = usage.output_tokens or 0
 
@@ -147,7 +163,7 @@ class OpenAICompatibleAdapter:
         if finish_reason is None:
             finish_reason = "stop"
         if not isinstance(finish_reason, str):
-            raise ModelUnavailableError("model response finish_reason is invalid")
+            raise invalid("model response finish_reason is invalid")
 
         structured: Any | None = None
         if request.response_schema is not None and isinstance(content, str):

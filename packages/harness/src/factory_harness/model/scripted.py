@@ -41,9 +41,11 @@ class ScriptedAdapter:
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
             response = ModelResponse.model_validate(payload)
+            has_tokens_in = isinstance(payload, dict) and "tokens_in" in payload
+            has_tokens_out = isinstance(payload, dict) and "tokens_out" in payload
             usage = usage_from_scripted_response(
-                tokens_in=response.tokens_in,
-                tokens_out=response.tokens_out,
+                tokens_in=response.tokens_in if has_tokens_in else None,
+                tokens_out=response.tokens_out if has_tokens_out else None,
                 explicit=response.usage,
             )
             return response.model_copy(update={"usage": usage})

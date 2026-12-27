@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from factory_harness.economics.pricing import PricingCatalog, evaluate_request_costs
+from factory_harness.economics.provenance import safe_reference
 
 CANONICAL_STAGES: tuple[str, ...] = (
     "spec_gate",
@@ -109,6 +110,7 @@ def _normalize_request(row: Mapping[str, Any]) -> dict[str, Any]:
     normalized.setdefault("usage_source", "unavailable")
     normalized.setdefault("usage_semantics", "unknown")
     normalized.setdefault("total_tokens_source", "unavailable")
+    normalized.setdefault("record_origin", "ledger")
     return normalized
 
 
@@ -162,11 +164,15 @@ def _legacy_requests(
             usage_source = (
                 "scripted_fixture"
                 if adapter in {"scripted", "fault_injecting"}
-                else "provider_reported"
+                else "legacy_recorded"
             )
         elif status != "completed":
             if not (tokens_in in (None, 0) and tokens_out in (None, 0)):
-                usage_source = "provider_reported"
+                usage_source = (
+                    "scripted_fixture"
+                    if adapter in {"scripted", "fault_injecting"}
+                    else "legacy_recorded"
+                )
         if usage_source == "unavailable":
             input_tokens = None
             output_tokens = None
@@ -184,8 +190,8 @@ def _legacy_requests(
         billing = (
             "fixture"
             if usage_source == "scripted_fixture"
-            else "measured"
-            if usage_source == "provider_reported"
+            else "legacy_uncertain"
+            if usage_source == "legacy_recorded"
             else "unknown"
         )
         model_id = default_model if isinstance(default_model, str) and default_model else "unknown"
@@ -228,6 +234,7 @@ def _legacy_requests(
                 "provider_cost_currency": None,
                 "usage_source": usage_source,
                 "usage_semantics": "legacy_model_calls_v1",
+                "record_origin": "legacy_reconstruction",
                 "created_at": call.get("created_at"),
             }
         )
@@ -288,6 +295,24 @@ def _aggregate_optional_cost(
     return _mv(total, "estimated", None)
 
 
+def _grouped_estimated(
+    evaluated: Sequence[Mapping[str, Any]],
+    field: str,
+    unit_field: str,
+) -> dict[str, dict[str, Any]]:
+    groups: dict[str, list[float]] = defaultdict(list)
+    for item in evaluated:
+        value = _safe_float(item.get(field))
+        if value is None:
+            continue
+        unit = item.get(unit_field)
+        unit_key = unit if isinstance(unit, str) and unit else "unknown"
+        groups[unit_key].append(value)
+    return {
+        unit: _mv(float(sum(values)), "estimated", None) for unit, values in sorted(groups.items())
+    }
+
+
 def _unavailable_cost(reason: str) -> dict[str, Any]:
     return {
         "status": "unavailable",
@@ -301,7 +326,12 @@ def _unavailable_cost(reason: str) -> dict[str, Any]:
         "effective": _mv(None, "unavailable", reason),
         "quota_consumption": _mv(None, "unavailable", reason),
         "quota_units": [],
+        "quota_by_unit": {},
         "credit_consumption": _mv(None, "unavailable", reason),
+        "credit_by_currency": {},
+        "marginal_by_currency": {},
+        "allocated_by_currency": {},
+        "effective_by_currency": {},
         "coverage": {
             "requests": 0,
             "provider_reported": 0,
@@ -332,7 +362,12 @@ def _aggregate_cost(
             "effective": _mv(None, "unavailable", "no_requests"),
             "quota_consumption": _mv(None, "unavailable", "no_requests"),
             "quota_units": [],
+            "quota_by_unit": {},
             "credit_consumption": _mv(None, "unavailable", "no_requests"),
+            "credit_by_currency": {},
+            "marginal_by_currency": {},
+            "allocated_by_currency": {},
+            "effective_by_currency": {},
             "coverage": {
                 "requests": 0,
                 "provider_reported": 0,
@@ -391,25 +426,41 @@ def _aggregate_cost(
         unavailable_reason=estimated_reasons[0] if estimated_reasons else "cost_unavailable",
     )
 
+    marginal_by_currency = _grouped_estimated(evaluated, "marginal_cost", "currency")
+    marginal_values = [
+        _safe_float(item.get("marginal_cost"))
+        if isinstance(item.get("currency"), str) and str(item.get("currency")).upper() == "USD"
+        else None
+        for item in evaluated
+    ]
     marginal_mv = _aggregate_optional_cost(
-        [_safe_float(item.get("marginal_cost")) for item in evaluated],
+        marginal_values,
         statuses=[
-            "zero_marginal" if _safe_float(item.get("marginal_cost")) == 0.0 else "estimated"
-            for item in evaluated
+            "zero_marginal" if value == 0.0 else "estimated" if value is not None else "unavailable"
+            for value in marginal_values
         ],
         unavailable_reason="marginal_cost_unavailable",
     )
+    allocated_by_currency = _grouped_estimated(evaluated, "allocated_cost", "currency")
+    allocated_values = [
+        _safe_float(item.get("allocated_cost"))
+        if isinstance(item.get("currency"), str) and str(item.get("currency")).upper() == "USD"
+        else None
+        for item in evaluated
+    ]
     allocated_mv = _aggregate_optional_cost(
-        [_safe_float(item.get("allocated_cost")) for item in evaluated],
+        allocated_values,
         statuses=[
             "zero_marginal"
-            if _safe_float(item.get("allocated_cost")) == 0.0
-            and item.get("billing_mode") in {"free", "local"}
+            if value == 0.0 and item.get("billing_mode") in {"free", "local"}
             else "estimated"
-            for item in evaluated
+            if value is not None
+            else "unavailable"
+            for item, value in zip(evaluated, allocated_values, strict=True)
         ],
         unavailable_reason="allocated_cost_unavailable",
     )
+    effective_by_currency = _grouped_estimated(evaluated, "effective_cost", "currency")
     effective_mv = _aggregate_optional_cost(
         [
             _safe_float(item.get("effective_cost_usd"))
@@ -425,25 +476,44 @@ def _aggregate_cost(
         statuses=[str(item.get("status") or "") for item in evaluated],
         unavailable_reason="effective_cost_unavailable",
     )
-    quota_values = [_safe_float(item.get("quota_consumption")) for item in evaluated]
-    quota_mv = _aggregate_optional_cost(
-        quota_values,
-        unavailable_reason="quota_consumption_unavailable",
-    )
-    quota_units = sorted(
-        {
-            str(item.get("quota_unit"))
-            for item in evaluated
-            if isinstance(item.get("quota_unit"), str) and item.get("quota_unit")
-        }
-    )
-    credit_mv = _aggregate_optional_cost(
-        [_safe_float(item.get("credit_consumption")) for item in evaluated],
-        unavailable_reason="credit_consumption_unavailable",
-    )
+    quota_by_unit = _grouped_estimated(evaluated, "quota_consumption", "quota_unit")
+    quota_units = sorted(quota_by_unit)
+    quota_present = [
+        (_safe_float(item.get("quota_consumption")), item.get("quota_unit"))
+        for item in evaluated
+        if _safe_float(item.get("quota_consumption")) is not None
+    ]
+    if len(quota_by_unit) == 1:
+        unit, group = next(iter(quota_by_unit.items()))
+        quota_status = "estimated" if len(quota_present) == len(evaluated) else "partial"
+        quota_mv = _mv(
+            group["value"],
+            quota_status,
+            None if quota_status == "estimated" else "some_requests_missing_quota",
+            unit=unit,
+        )
+    elif len(quota_by_unit) > 1:
+        quota_mv = _mv(None, "unavailable", "mixed_quota_units")
+    else:
+        quota_mv = _aggregate_optional_cost(
+            [_safe_float(item.get("quota_consumption")) for item in evaluated],
+            unavailable_reason="quota_consumption_unavailable",
+        )
+    credit_by_currency = _grouped_estimated(evaluated, "credit_consumption", "currency")
+    if len(credit_by_currency) == 1:
+        unit, group = next(iter(credit_by_currency.items()))
+        credit_mv = _mv(group["value"], "estimated", None, unit=unit)
+    elif len(credit_by_currency) > 1:
+        credit_mv = _mv(None, "unavailable", "mixed_credit_currencies")
+    else:
+        credit_mv = _aggregate_optional_cost(
+            [_safe_float(item.get("credit_consumption")) for item in evaluated],
+            unavailable_reason="credit_consumption_unavailable",
+        )
 
     used_values: list[float | None] = []
     kinds: list[str] = []
+    unavailable_reasons: list[str] = []
     for row, item in zip(requests, evaluated, strict=True):
         provider_cost = _safe_float(row.get("provider_reported_cost"))
         currency = row.get("provider_cost_currency")
@@ -451,10 +521,26 @@ def _aggregate_cost(
             used_values.append(provider_cost)
             kinds.append("provider_reported")
             continue
+        billing_uncertain = str(row.get("billing_status") or "unknown") == "unknown"
+        legacy_unverified = (
+            row.get("record_origin") == "legacy_reconstruction"
+            or row.get("usage_source") == "legacy_recorded"
+        )
+        explicit_zero = item.get("status") == "zero_marginal"
+        if billing_uncertain and not explicit_zero:
+            used_values.append(None)
+            kinds.append("unavailable")
+            unavailable_reasons.append("billing_uncertainty_unresolved")
+            continue
+        if legacy_unverified and not explicit_zero:
+            used_values.append(None)
+            kinds.append("unavailable")
+            unavailable_reasons.append("legacy_cost_coverage_unverified")
+            continue
         estimated_usd = _safe_float(item.get("estimated_cost_usd"))
         effective_usd = _safe_float(item.get("effective_cost_usd"))
         effective_native = _safe_float(item.get("effective_cost"))
-        if item.get("status") == "zero_marginal":
+        if explicit_zero:
             used_values.append(0.0)
             kinds.append("zero_marginal")
         elif item.get("status") != "unavailable" and estimated_usd is not None:
@@ -473,6 +559,8 @@ def _aggregate_cost(
         else:
             used_values.append(None)
             kinds.append("unavailable")
+            if item.get("reason"):
+                unavailable_reasons.append(str(item.get("reason")))
 
     coverage = {
         "requests": n,
@@ -504,7 +592,13 @@ def _aggregate_cost(
         top_reason = "incomplete_cost_coverage"
         top_value = float(sum(known))
     else:
-        reason = estimated_reasons[0] if estimated_reasons else "cost_unavailable"
+        reason = (
+            unavailable_reasons[0]
+            if unavailable_reasons
+            else estimated_reasons[0]
+            if estimated_reasons
+            else "cost_unavailable"
+        )
         accounted = _mv(None, "unavailable", reason)
         top_status = "unavailable"
         top_reason = reason
@@ -536,12 +630,77 @@ def _aggregate_cost(
         "effective": effective_mv,
         "quota_consumption": quota_mv,
         "quota_units": quota_units,
+        "quota_by_unit": quota_by_unit,
         "credit_consumption": credit_mv,
+        "credit_by_currency": credit_by_currency,
+        "marginal_by_currency": marginal_by_currency,
+        "allocated_by_currency": allocated_by_currency,
+        "effective_by_currency": effective_by_currency,
         "coverage": coverage,
         "pricing_versions": pricing_versions,
         "pricing_sources": pricing_sources,
         "provider_cost_currencies": sorted(provider_currencies),
     }
+
+
+def _request_audit(
+    requests: Sequence[Mapping[str, Any]],
+    evaluated: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    audit: list[dict[str, Any]] = []
+    for row, item in zip(requests, evaluated, strict=True):
+        audit.append(
+            {
+                "request_id": row.get("id"),
+                "logical_call_id": row.get("logical_call_id"),
+                "stage": _normalize_stage(row.get("stage")),
+                "model_call_index": row.get("model_call_index"),
+                "attempt": row.get("attempt"),
+                "provider": row.get("provider"),
+                "model_id": row.get("model_id"),
+                "status": row.get("status"),
+                "outcome": row.get("outcome"),
+                "error_code": row.get("error_code"),
+                "reason": row.get("reason"),
+                "fallback_index": row.get("fallback_index"),
+                "repair_cycle": row.get("repair_cycle"),
+                "billing_status": row.get("billing_status"),
+                "record_origin": row.get("record_origin", "ledger"),
+                "duration_ms": row.get("duration_ms"),
+                "usage": {
+                    "input_tokens": row.get("input_tokens"),
+                    "output_tokens": row.get("output_tokens"),
+                    "cached_input_tokens": row.get("cached_input_tokens"),
+                    "cache_write_tokens": row.get("cache_write_tokens"),
+                    "reasoning_tokens": row.get("reasoning_tokens"),
+                    "total_tokens": row.get("total_tokens"),
+                    "total_tokens_source": row.get("total_tokens_source"),
+                    "provider_reported_cost": row.get("provider_reported_cost"),
+                    "provider_cost_currency": row.get("provider_cost_currency"),
+                    "source": row.get("usage_source"),
+                    "semantics": row.get("usage_semantics"),
+                },
+                "pricing": {
+                    "status": item.get("status"),
+                    "reason": item.get("reason"),
+                    "billing_mode": item.get("billing_mode"),
+                    "currency": item.get("currency"),
+                    "pricing_version": item.get("pricing_version"),
+                    "pricing_source": item.get("pricing_source"),
+                    "entry_source": item.get("entry_source"),
+                    "estimated_cost": item.get("estimated_cost"),
+                    "estimated_cost_usd": item.get("estimated_cost_usd"),
+                    "marginal_cost": item.get("marginal_cost"),
+                    "allocated_cost": item.get("allocated_cost"),
+                    "effective_cost": item.get("effective_cost"),
+                    "effective_cost_usd": item.get("effective_cost_usd"),
+                    "quota_consumption": item.get("quota_consumption"),
+                    "quota_unit": item.get("quota_unit"),
+                    "credit_consumption": item.get("credit_consumption"),
+                },
+            }
+        )
+    return audit
 
 
 def _aggregate_tokens(
@@ -681,6 +840,16 @@ def _tool_duration(stage: str, trace: Sequence[Mapping[str, Any]]) -> dict[str, 
 def _gate_timings(
     stage: str, spans: Sequence[Mapping[str, Any]]
 ) -> tuple[dict[str, Any], dict[str, Any]]:
+    if stage == "release_verify":
+        release_spans = [
+            item
+            for item in spans
+            if item.get("stage") == stage and item.get("operation") == "release"
+        ]
+        if not release_spans:
+            unavailable = _mv(None, "unavailable", "release_spans_unavailable")
+            return unavailable, _mv(None, "unavailable", "release_spans_unavailable")
+        return _duration_from_spans(release_spans), _mv(0.0, "measured", None)
     gate_spans = [
         item for item in spans if item.get("stage") == stage and item.get("operation") == "gate"
     ]
@@ -736,6 +905,15 @@ def _operation_duration(parts: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     return _mv(value, "measured", None)
 
 
+def _ratio_status(requests: Sequence[Mapping[str, Any]]) -> str:
+    sources = {str(row.get("usage_source") or "unavailable") for row in requests}
+    if sources == {"provider_reported"}:
+        return "measured"
+    if sources == {"scripted_fixture"}:
+        return "fixture"
+    return "estimated"
+
+
 def _context_bundle(
     *,
     requests: Sequence[Mapping[str, Any]],
@@ -787,6 +965,8 @@ def _context_bundle(
         ]
         if any(cached is None or inp is None for cached, inp in pairs):
             cache_ratio = _mv(None, "unavailable", "cached_or_input_tokens_unavailable")
+        elif any(str(row.get("usage_source") or "") != "provider_reported" for row in requests):
+            cache_ratio = _mv(None, "unavailable", "cache_tokens_not_provider_measured")
         else:
             known_pairs = [
                 (float(cached), float(inp))
@@ -821,7 +1001,7 @@ def _context_bundle(
                 io_ratio = _mv(None, "unavailable", "zero_denominator")
             else:
                 total_in = sum(inp for inp, _ in known_values)
-                io_ratio = _mv(total_in / total_out, "measured", None)
+                io_ratio = _mv(total_in / total_out, _ratio_status(requests), None)
 
     input_mv = _aggregate_tokens(requests, "input_tokens")
     if (
@@ -891,18 +1071,18 @@ def _latest_gates(store: Any, run_id: str) -> dict[str, str]:
     return dict(sorted(gates.items()))
 
 
-def _latest_counters(store: Any, run_id: str) -> dict[str, Any]:
-    checkpoint = store.latest_checkpoint(run_id)
-    if checkpoint is None:
-        return {}
-    raw = checkpoint.get("counters_json")
-    if not isinstance(raw, str):
-        return {}
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError:
-        return {}
-    return parsed if isinstance(parsed, dict) else {}
+def _counter_values(store: Any, run_id: str) -> dict[str, int]:
+    event_counts = store.counter_event_counts(run_id)
+    return {
+        "repair_attempts": max(
+            store.max_checkpoint_counter(run_id, "repair_attempts"),
+            int(event_counts.get("repair_attempt", 0)),
+        ),
+        "schema_retries": max(
+            store.max_checkpoint_counter(run_id, "schema_retries"),
+            int(event_counts.get("schema_retry", 0)),
+        ),
+    }
 
 
 def _failure_details(
@@ -995,7 +1175,7 @@ def _model_metadata(
         }
     )
     if legacy_overrides and legacy_overrides.get("model_id"):
-        source = "documented"
+        source = safe_reference(legacy_overrides.get("source")) or "documented"
     elif used_legacy and not ids:
         source = "unknown"
     elif used_legacy:
@@ -1018,7 +1198,7 @@ def _model_metadata(
         if isinstance(alias, str) and alias:
             ids = [alias]
             source = "run_config"
-    return {"ids": ids, "providers": providers, "attribution_source": source}
+    return {"ids": ids, "providers": providers, "attribution_source": safe_reference(source)}
 
 
 def _normalize_stage(stage: Any) -> str:
@@ -1064,9 +1244,16 @@ def _bundle_for_subset(
                 )
             ]
         )
-        gate_stages = {str(s.get("stage")) for s in spans if s.get("operation") == "gate"}
+        gate_stages = {
+            str(s.get("stage")) for s in spans if s.get("operation") in {"gate", "release"}
+        }
         if any(_normalize_stage(row.get("stage")) == "verifier_repair" for row in requests):
             gate_stages.add("verifier_repair")
+        release_present = any(
+            s.get("operation") == "stage" and s.get("name") == "release_verify" for s in spans
+        ) or any(_normalize_stage(event.get("stage")) == "release_verify" for event in trace)
+        if release_present:
+            gate_stages.add("release_verify")
         gate_duration = _sum_stage_metric_values(
             [_gate_timings(item, spans)[0] for item in sorted(gate_stages)]
         )
@@ -1093,7 +1280,7 @@ def _bundle_for_subset(
     repair_pairs = [
         (row, item)
         for row, item in zip(requests, evaluated, strict=True)
-        if row.get("stage") == "verifier_repair" or stage == "verifier_repair"
+        if row.get("repair_cycle") is not None
     ]
     fallback_pairs = [
         (row, item)
@@ -1160,26 +1347,37 @@ def _total_wall_clock(
     trace: Sequence[Mapping[str, Any]],
     stages: Sequence[str],
 ) -> dict[str, Any]:
+    unfinished_stage = any(
+        span.get("operation") == "stage"
+        and (span.get("duration_ms") is None or span.get("status") == "running")
+        for span in spans
+    )
     metrics_value = _metrics_wall_clock(metrics_doc)
     if metrics_value is not None:
+        if unfinished_stage:
+            return _mv(
+                round(metrics_value, 6),
+                "partial",
+                "unfinished_stage_span",
+            )
         return _mv(round(metrics_value, 6), "measured", None)
     stage_values = []
     for stage in stages:
-        value = _stage_wall_clock(stage, spans=spans, metrics_doc=metrics_doc, trace=trace)
-        if value["value"] is not None:
-            stage_values.append(value)
-    if not stage_values:
-        return _mv(None, "unavailable", "no_wall_clock")
-    total = sum(float(item["value"]) for item in stage_values)
-    status = (
-        "partial"
-        if any(item["status"] in {"partial", "unavailable"} for item in stage_values)
-        else "measured"
+        stage_values.append(
+            _stage_wall_clock(stage, spans=spans, metrics_doc=metrics_doc, trace=trace)
+        )
+    known = [item for item in stage_values if item.get("value") is not None]
+    if not known:
+        reason = "unfinished_stage_span" if unfinished_stage else "no_wall_clock"
+        return _mv(None, "unavailable", reason)
+    total = sum(float(item["value"]) for item in known)
+    incomplete = unfinished_stage or any(
+        item.get("status") in {"partial", "unavailable"} for item in stage_values
     )
     return _mv(
         round(total, 6),
-        status,
-        None if status == "measured" else "some_stage_durations_unavailable",
+        "partial" if incomplete else "measured",
+        "some_stage_durations_unavailable" if incomplete else None,
     )
 
 
@@ -1238,7 +1436,7 @@ def _acceptance_for_run(
         "quality_score": score,
         "quality_threshold": threshold,
         "meets_quality_threshold": meets,
-        "reviewer": record.get("reviewer"),
+        "reviewer": safe_reference(record.get("reviewer")),
     }
 
 
@@ -1254,12 +1452,34 @@ def build_run_economics(
 
     run = store.get_run(run_id)
     ledger_rows = store.list_model_api_requests(run_id)
-    used_legacy = not ledger_rows
-    if used_legacy:
-        requests = _legacy_requests(store, run_id, run, legacy_overrides)
+    ledger_requests = [_normalize_request(row) for row in ledger_rows]
+    ledger_call_ids = {
+        int(row["logical_call_id"])
+        for row in ledger_requests
+        if isinstance(row.get("logical_call_id"), int)
+    }
+    legacy_candidates = _legacy_requests(store, run_id, run, legacy_overrides)
+    legacy_only = [
+        row
+        for row in legacy_candidates
+        if not isinstance(row.get("logical_call_id"), int)
+        or row.get("logical_call_id") not in ledger_call_ids
+    ]
+    used_legacy = bool(legacy_only)
+    if ledger_requests and legacy_only:
+        requests = sorted(
+            [*ledger_requests, *legacy_only],
+            key=lambda row: (
+                str(row.get("started_at") or row.get("created_at") or ""),
+                str(row.get("id") or ""),
+            ),
+        )
+        request_source = "mixed_ledger_and_legacy"
+    elif legacy_only:
+        requests = legacy_only
         request_source = "legacy_reconstruction"
     else:
-        requests = [_normalize_request(row) for row in ledger_rows]
+        requests = ledger_requests
         request_source = "ledger"
     model_calls = store.list_model_calls(run_id)
     trace = store.list_trace_events(run_id)
@@ -1305,7 +1525,7 @@ def build_run_economics(
         trace=trace,
         observed_stages=ordered_stages,
     )
-    counters = _latest_counters(store, run_id)
+    counters = _counter_values(store, run_id)
     approvals = store.list_approvals(run_id)
     resumes = sum(1 for event in trace if event.get("event") == "resume")
     manual = {
@@ -1396,14 +1616,17 @@ def build_run_economics(
 
     warnings: list[str] = []
     if used_legacy:
-        warnings.append("legacy_reconstruction_without_physical_ledger")
+        warnings.append("legacy_logical_rows_as_physical_proxy")
+        warnings.append("legacy_physical_attempts_unverified")
+    if ledger_requests and legacy_only:
+        warnings.append("mixed_pre_v2_and_v2_accounting")
     if any(row.get("status") == "interrupted" for row in requests):
         warnings.append("interrupted_provider_request_billing_unknown")
     if any(row.get("billing_status") == "unknown" for row in requests):
         warnings.append("billing_uncertainty_present")
     if requests and pricing is None:
         warnings.append("no_pricing_catalog")
-    if totals["cost"]["status"] == "partial":
+    if totals["cost"]["status"] in {"partial", "unavailable"} and requests:
         warnings.append("incomplete_cost_coverage")
     if requests and not contexts:
         warnings.append("context_metrics_unavailable")
@@ -1432,10 +1655,14 @@ def build_run_economics(
         },
         "measurement": {
             "request_source": request_source,
+            "legacy_proxy_requests": len(legacy_only),
+            "physical_request_count_status": ("unverified" if legacy_only else "verified"),
             "usage_sources": dict(sorted(usage_sources.items())),
             "context_estimator": CONTEXT_ESTIMATOR,
-            "pricing_version": pricing.pricing_version if pricing is not None else None,
-            "pricing_source": pricing.source if pricing is not None else None,
+            "pricing_version": (
+                safe_reference(pricing.pricing_version) if pricing is not None else None
+            ),
+            "pricing_source": safe_reference(pricing.source) if pricing is not None else None,
             "warnings": warnings,
         },
         "wall_clock": totals["wall_clock"],
@@ -1443,6 +1670,7 @@ def build_run_economics(
         "stages": stages,
         "context": totals["context"],
         "cost": totals["cost"],
+        "requests": _request_audit(requests, evaluated),
         "acceptance": _acceptance_for_run(run_id, acceptance),
     }
 

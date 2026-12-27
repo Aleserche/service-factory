@@ -11,7 +11,7 @@ failed-run accounting and cohort KPIs.
 - [Metrics dictionary](metrics-dictionary.json) — machine-readable metric definitions.
 - [Gap analysis](gap-analysis.md) — current-state audit and implementation gaps.
 - ADRs:
-  - [0001 — append-only economic ledger](adr/0001-ledger-first-model-api-accounting.md)
+  - [0001 — append-only economic ledger](adr/0001-ledger-first-economic-accounting.md)
   - [0002 — pricing separated from usage](adr/0002-pricing-separated-from-usage.md)
   - [0003 — deterministic context measurement](adr/0003-context-measurement-proxy.md)
   - [0004 — attempt and KPI semantics](adr/0004-attempt-kpi-semantics.md)

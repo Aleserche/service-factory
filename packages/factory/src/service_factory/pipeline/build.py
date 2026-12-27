@@ -682,6 +682,7 @@ def run_verifier_repair_stage(
         previous_signature = _failure_signature(gates)
         repair_attempts += 1
         limits.record_repair_attempt(stage)
+        store.record_counter_event(run_id, "repair_attempt", stage=stage)
         metrics.record_repair_attempt(stage)
         failing = [gate for gate in gates if gate.status != "pass"]
         prior_tool_calls = sum(

@@ -78,13 +78,13 @@
 | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
 | 20261226T132217Z-pingpong-11328b | 2026-12-26T13:22:18Z | unknown | limit_exceeded | False | limit_exceeded | 0 | 0 | 0 | True | unavailable | unavailable | unavailable | 120.367 | unavailable | unavailable | unavailable |
 | 20261226T132455Z-pingpong-640608 | 2026-12-26T13:24:55Z | unknown | rejected_spec | False | rejected_spec | 0 | 0 | 0 | True | 1711.0 | 7097.0 | 8808.0 | 108.944 | unavailable | unavailable | unavailable |
-| 20261226T133319Z-pingpong-6e7985 | 2026-12-26T13:33:19Z | deepseek-v4.1-flash | limit_exceeded | False | limit_exceeded | 0 | 0 | 2 | True | 88797.0 | 8731.0 | 97528.0 | 73.697 | unavailable | unavailable | unavailable |
-| 20261226T133506Z-pingpong-a92929 | 2026-12-26T13:35:07Z | deepseek-v4.1-flash | limit_exceeded | False | limit_exceeded | 0 | 0 | 2 | False | 589719.0 | 44980.0 | 634699.0 | 303.939 | unavailable | unavailable | unavailable |
+| 20261226T133319Z-pingpong-6e7985 | 2026-12-26T13:33:19Z | deepseek-v4.1-flash | limit_exceeded | False | limit_exceeded | 0 | 1 | 2 | True | 88797.0 | 8731.0 | 97528.0 | 73.697 | unavailable | unavailable | unavailable |
+| 20261226T133506Z-pingpong-a92929 | 2026-12-26T13:35:07Z | deepseek-v4.1-flash | limit_exceeded | False | limit_exceeded | 0 | 2 | 2 | False | 589719.0 | 44980.0 | 634699.0 | 303.939 | unavailable | unavailable | unavailable |
 | 20261226T134201Z-pingpong-6a52b5 | 2026-12-26T13:42:01Z | unknown | rejected_spec | False | rejected_spec | 0 | 2 | 0 | False | 4239.0 | 6144.0 | 10383.0 | 50.173 | unavailable | unavailable | unavailable |
 | 20261226T134308Z-pingpong-98f5b9 | 2026-12-26T13:43:08Z | deepseek-v4.1-flash | failed | False | model_output_invalid | 0 | 0 | 2 | False | 113231.0 | 15482.0 | 128713.0 | 106.318 | unavailable | unavailable | unavailable |
-| 20261226T134541Z-pingpong-1eecf7 | 2026-12-26T13:45:41Z | deepseek-v4.1-flash | completed | True |  | 1 | 1 | 2 | False | 522638.0 | 57405.0 | 580043.0 | 428.466 | unavailable | unavailable | unavailable |
+| 20261226T134541Z-pingpong-1eecf7 | 2026-12-26T13:45:41Z | deepseek-v4.1-flash | completed | True |  | 1 | 2 | 2 | False | 522638.0 | 57405.0 | 580043.0 | 428.466 | unavailable | unavailable | unavailable |
 | 20261226T151509Z-pingpong-3d3e58 | 2026-12-26T15:15:10Z | unknown | failed | False | model_output_invalid | 0 | 0 | 2 | False | 517013.0 | 104050.0 | 621063.0 | 807.409 | unavailable | unavailable | unavailable |
-| 20261226T153215Z-pingpong-4f000d | 2026-12-26T15:32:15Z | unknown | failed | False | gate_failed | 3 | 0 | 2 | False | 715316.0 | 52093.0 | 767409.0 | 532.878 | unavailable | unavailable | unavailable |
+| 20261226T153215Z-pingpong-4f000d | 2026-12-26T15:32:15Z | unknown | failed | False | gate_failed | 3 | 1 | 2 | False | 715316.0 | 52093.0 | 767409.0 | 532.878 | unavailable | unavailable | unavailable |
 | 20261226T154421Z-pingpong-33d004 | 2026-12-26T15:44:22Z | hy4-flash | completed | True |  | 0 | 0 | 2 | True | 278619.0 | 27127.0 | 305746.0 | 280.522 | unavailable | unavailable | unavailable |
 | 20261226T155854Z-pingpong-b2db6a | 2026-12-26T15:58:54Z | muse-ember-1.1 | completed | True |  | 1 | 0 | 2 | True | 544364.0 | 59024.0 | 603388.0 | 250.877 | unavailable | unavailable | unavailable |
 | 20261227T151038Z-pingpong-c46e48 | 2026-12-27T15:10:38Z | deepseek-v4.1-flash | rejected_spec | False | rejected_spec | 0 | 0 | 0 | False | 1395.0 | 5002.0 | 6397.0 | 46.423 | unavailable | unavailable | unavailable |

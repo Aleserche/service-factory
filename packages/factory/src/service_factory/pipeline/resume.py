@@ -404,6 +404,16 @@ def resume_run(
 
         metrics = HarnessMetrics()
         store.interrupt_pending_model_api_requests(run_id)
+        for event_kind, counter_key in (
+            ("repair_attempt", "repair_attempts"),
+            ("schema_retry", "schema_retries"),
+        ):
+            store.seed_counter_events(
+                run_id,
+                event_kind,
+                store.max_checkpoint_counter(run_id, counter_key),
+                stage="legacy",
+            )
         adapter = bind_economics(adapter, store=store, run_id=run_id, redactor=redactor)
         preserved_pause_s = 0.0
         existing_pause_metrics_path = run_dir / "metrics.json"
@@ -503,6 +513,7 @@ def resume_run(
             run_id=run_id,
         )
         finalization_errors: list[str] = []
+        economics_warnings: list[str] = []
         current_stage = resume_stage
         stage_started = False
         stage_started_at = 0.0
@@ -703,6 +714,14 @@ def resume_run(
                 runner.start_stage(release_cfg, model_stage=False)
                 stage_started = True
                 target = None
+                release_span_id = store.start_operation_span(
+                    run_id,
+                    stage="release_verify",
+                    operation="release",
+                    name=config.target_kind,
+                )
+                release_started = time.monotonic()
+                release_span_status = "error"
                 target_unavailable_code: str | None = None
                 target_unavailable_message = ""
                 try:
@@ -728,11 +747,16 @@ def resume_run(
                     except ReleaseTargetUnavailable as exc:
                         target_unavailable_code = "target_unavailable"
                         target_unavailable_message = redactor.redact_text(str(exc))
+                        release_span_status = "unavailable"
                         release_stage_result = unavailable_release_result(
                             spec=spec,
                             target_kind=config.target_kind,
                             message=target_unavailable_message,
                             redactor=redactor,
+                        )
+                    else:
+                        release_span_status = (
+                            "pass" if release_stage_result.evidence.status == "pass" else "fail"
                         )
                 finally:
                     cleanup = getattr(target, "cleanup", None) if target is not None else None
@@ -745,6 +769,11 @@ def resume_run(
                             if isinstance(cleanup_errors, list):
                                 for item in cleanup_errors:
                                     finalization_errors.append(f"release cleanup failed: {item}")
+                    store.finish_operation_span(
+                        release_span_id,
+                        status=release_span_status,
+                        duration_ms=max(0, int(round((time.monotonic() - release_started) * 1000))),
+                    )
                 release_evidence = release_stage_result.evidence
                 runner.commit_artifacts(
                     current_stage,
@@ -1207,7 +1236,7 @@ def resume_run(
             try:
                 write_run_economics(run_dir, store, run_id, redactor)
             except Exception as exc:
-                finalization_errors.append(f"write_economics failed: {exc}")
+                economics_warnings.append(f"economics report failed: {exc}")
 
         if finalization_errors:
             exit_code = 1
@@ -1237,6 +1266,8 @@ def resume_run(
             print(redactor.redact_text(line), file=out_stream)
         if error_message is not None:
             print(redactor.redact_text(f"error: {error_message}"), file=err_stream)
+        for warning in economics_warnings:
+            print(redactor.redact_text(f"warning: {warning}"), file=err_stream)
         return exit_code
     finally:
         if store is not None:

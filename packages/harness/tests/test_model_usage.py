@@ -63,6 +63,25 @@ def test_parse_openai_usage_missing_is_unavailable_not_zero() -> None:
     assert usage.provider_reported_cost is None
 
 
+def test_parse_openai_usage_preserves_valid_secondary_fields_without_primary_counts() -> None:
+    usage = parse_openai_chat_usage(
+        {
+            "total_tokens": 25,
+            "cache_write_tokens": 4,
+            "provider_reported_cost": 0.4,
+            "provider_cost_currency": "USD",
+        }
+    )
+    assert usage.source == "provider_reported"
+    assert usage.input_tokens is None
+    assert usage.output_tokens is None
+    assert usage.cache_write_tokens == 4
+    assert usage.total_tokens == 25
+    assert usage.total_tokens_source == "provider_reported"
+    assert usage.provider_reported_cost == 0.4
+    assert usage.provider_cost_currency == "USD"
+
+
 def test_parse_openai_usage_rejects_invalid_subset_values() -> None:
     usage = parse_openai_chat_usage(
         {
@@ -186,6 +205,71 @@ def test_scripted_adapter_marks_fixture_usage_without_claiming_measurement(
     assert second.usage.cached_input_tokens == 20
     assert second.usage.reasoning_tokens == 1
     assert second.usage.total_tokens == 58
+
+
+def test_openai_invalid_response_payload_preserves_parsed_usage() -> None:
+    from factory_harness.model import ModelUnavailableError
+    from factory_harness.model.openai_compatible import OpenAICompatibleAdapter
+
+    request = ModelRequest(messages=[ModelMessage(role="user", content="hi")])
+    try:
+        OpenAICompatibleAdapter._parse_body(
+            {
+                "choices": [],
+                "usage": {"prompt_tokens": 9, "completion_tokens": 3, "total_tokens": 12},
+            },
+            request,
+        )
+    except ModelUnavailableError as exc:
+        assert exc.usage is not None
+        assert exc.usage.input_tokens == 9
+        assert exc.usage.output_tokens == 3
+        assert exc.usage.total_tokens == 12
+    else:  # pragma: no cover
+        raise AssertionError("invalid choices should raise ModelUnavailableError")
+
+
+def test_scripted_fixture_without_usage_fields_is_unavailable_not_zero(tmp_path: Path) -> None:
+    stage_dir = tmp_path / "scenario" / "spec_gate"
+    stage_dir.mkdir(parents=True)
+    (stage_dir / "1.json").write_text(
+        json.dumps({"structured": {"findings": []}, "finish_reason": "stop", "tool_calls": []}),
+        encoding="utf-8",
+    )
+    (stage_dir / "2.json").write_text(
+        json.dumps(
+            {
+                "structured": {"findings": []},
+                "usage": {"input_tokens": 5, "source": "scripted_fixture"},
+                "finish_reason": "stop",
+                "tool_calls": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    adapter = ScriptedAdapter(tmp_path)
+    first = adapter.complete(
+        ModelRequest(
+            messages=[ModelMessage(role="user", content="x")],
+            metadata={"scenario": "scenario", "stage": "spec_gate", "model_call_index": 1},
+        )
+    )
+    assert first.usage is not None
+    assert first.usage.source == "unavailable"
+    assert first.usage.input_tokens is None
+    assert first.usage.output_tokens is None
+
+    second = adapter.complete(
+        ModelRequest(
+            messages=[ModelMessage(role="user", content="x")],
+            metadata={"scenario": "scenario", "stage": "spec_gate", "model_call_index": 2},
+        )
+    )
+    assert second.usage is not None
+    assert second.usage.source == "scripted_fixture"
+    assert second.usage.input_tokens == 5
+    assert second.usage.output_tokens is None
+    assert second.usage.total_tokens is None
 
 
 def test_model_response_defaults_are_backwards_compatible() -> None:

@@ -8,6 +8,7 @@ from factory_harness.economics.aggregation import (
     build_run_economics,
     load_acceptance_file,
 )
+from factory_harness.economics.cohort import aggregate_cohort
 from factory_harness.economics.context_analysis import analyze_request_context
 from factory_harness.economics.pricing import PricingCatalog, PricingEntry
 from factory_harness.economics.report import render_economics_markdown, write_economics_files
@@ -453,6 +454,45 @@ def test_interrupted_pending_request_is_reported_unknown_not_zero(tmp_path: Path
         store.close()
 
 
+def test_interrupted_subscription_request_is_not_complete_known_cost(tmp_path: Path) -> None:
+    store = _store(tmp_path, status="running")
+    try:
+        call = _logical_call(store, "builder", 1)
+        store.start_model_api_request(
+            RUN_ID,
+            logical_call_id=call,
+            stage="builder",
+            model_call_index=1,
+            attempt=1,
+            scenario="default",
+            request_digest="sha256:" + "a" * 64,
+            provider="opencode",
+            adapter="opencode",
+            model_id="model-a",
+            reason="initial",
+            fallback_index=0,
+            repair_cycle=None,
+        )
+        subscription = PricingEntry(
+            provider="opencode",
+            model_id="model-a",
+            billing_mode="subscription",
+            per_request=5.0,
+            source="test-plan",
+        )
+        catalog = PricingCatalog(pricing_version="v1", source="test-plan", entries=[subscription])
+        doc = build_run_economics(store, RUN_ID, pricing=catalog)
+        cost = doc["totals"]["cost"]
+        assert cost["accounted"]["status"] == "unavailable"
+        assert cost["accounted"]["value"] is None
+        assert cost["accounted"]["reason"] == "billing_uncertainty_unresolved"
+        assert cost["estimated"]["value"] == pytest.approx(5.0)
+        assert cost["status"] == "unavailable"
+        assert "billing_uncertainty_present" in doc["measurement"]["warnings"]
+    finally:
+        store.close()
+
+
 def test_legacy_database_without_ledger_is_reconstructed(tmp_path: Path) -> None:
     store = _store(tmp_path, status="completed")
     try:
@@ -471,10 +511,12 @@ def test_legacy_database_without_ledger_is_reconstructed(tmp_path: Path) -> None
         assert stage["api_requests"] == 1
         assert stage["usage"]["input_tokens"] == {
             "value": 12.0,
-            "status": "measured",
+            "status": "estimated",
             "reason": None,
         }
         assert stage["usage"]["cached_input_tokens"]["status"] == "unavailable"
+        assert doc["measurement"]["legacy_proxy_requests"] == 1
+        assert doc["measurement"]["physical_request_count_status"] == "unverified"
         assert stage["cost"]["status"] == "unavailable"
         assert doc["context"]["caf"]["status"] == "unavailable"
     finally:
@@ -535,6 +577,303 @@ def test_write_economics_files_writes_redacted_json_and_markdown(tmp_path: Path)
         assert "secret-token-value" not in md_path.read_text(encoding="utf-8")
         assert json_path.name == "economics.json"
         assert md_path.name == "economics.md"
+    finally:
+        store.close()
+
+
+def test_migration_plus_resume_keeps_pre_upgrade_consumption(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    try:
+        _gates(store, {})
+        for stage, call_index, tokens_in, tokens_out in (
+            ("spec_gate", 1, 10, 2),
+            ("planner", 1, 20, 3),
+        ):
+            call_id, _ = store.start_model_call(
+                RUN_ID, stage, "default", f"sha256:{call_index:064x}", "opencode", attempt=1
+            )
+            store.complete_model_call(
+                call_id, {"structured": {"ok": True}}, tokens_in, tokens_out, "stop", 100
+            )
+        builder_call = _logical_call(store, "builder", 1)
+        _request(
+            store,
+            builder_call,
+            stage="builder",
+            index=1,
+            input_tokens=30,
+            output_tokens=5,
+            cached_input_tokens=0,
+            total_tokens=35,
+        )
+        doc = build_run_economics(
+            store,
+            RUN_ID,
+            pricing=_catalog(),
+            legacy_overrides={"model_id": "model-a", "provider": "opencode"},
+        )
+        assert doc["measurement"]["request_source"] == "mixed_ledger_and_legacy"
+        assert doc["measurement"]["legacy_proxy_requests"] == 2
+        assert "mixed_pre_v2_and_v2_accounting" in doc["measurement"]["warnings"]
+        assert {"spec_gate", "planner", "builder"} <= set(doc["stages"])
+        assert doc["totals"]["usage"]["input_tokens"]["value"] == pytest.approx(60.0)
+        assert doc["totals"]["usage"]["output_tokens"]["value"] == pytest.approx(10.0)
+        assert doc["totals"]["usage"]["input_tokens"]["status"] == "estimated"
+        assert doc["totals"]["cost"]["accounted"]["status"] == "partial"
+        assert doc["totals"]["cost"]["accounted"]["value"] == pytest.approx(0.00004)
+        origins = [item["record_origin"] for item in doc["requests"]]
+        assert origins.count("legacy_reconstruction") == 2
+        assert origins.count("ledger") == 1
+        assert len(doc["requests"]) == 3
+    finally:
+        store.close()
+
+
+def test_request_audit_trail_and_unsafe_provenance_are_redacted(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    try:
+        _gates(store, {})
+        call = _logical_call(store, "spec_gate", 1)
+        request_id = _request(
+            store,
+            call,
+            stage="spec_gate",
+            index=1,
+            cached_input_tokens=40,
+            reasoning_tokens=3,
+        )
+        catalog = PricingCatalog(
+            pricing_version="/tmp/pricing/v1",
+            source="https://example.com/rates.json",
+            entries=[
+                PricingEntry(
+                    provider="opencode",
+                    model_id="model-a",
+                    billing_mode="payg",
+                    input_per_million=1.0,
+                    cached_input_per_million=0.5,
+                    output_per_million=2.0,
+                    source="/home/alice/card.json",
+                )
+            ],
+        )
+        acceptance = {
+            RUN_ID: {
+                "accepted": True,
+                "quality_score": 8.0,
+                "reviewer": "https://example.com/reviewer",
+            }
+        }
+        doc = build_run_economics(store, RUN_ID, pricing=catalog, acceptance=acceptance)
+        audit = doc["requests"][0]
+        assert audit["request_id"] == request_id
+        assert audit["provider"] == "opencode"
+        assert audit["pricing"]["status"] == "estimated"
+        assert audit["pricing"]["pricing_version"] == "redacted_reference"
+        assert audit["pricing"]["pricing_source"] == "redacted_reference"
+        assert audit["pricing"]["entry_source"] == "redacted_reference"
+        assert doc["measurement"]["pricing_source"] == "redacted_reference"
+        assert doc["measurement"]["pricing_version"] == "redacted_reference"
+        assert doc["acceptance"]["reviewer"] == "redacted_reference"
+
+        json_path, md_path = write_economics_files(
+            tmp_path / RUN_ID, store, RUN_ID, pricing=catalog, acceptance=acceptance
+        )
+        for path in (json_path, md_path):
+            text = path.read_text(encoding="utf-8")
+            assert "/tmp/" not in text
+            assert "/home/" not in text
+            assert "https://" not in text
+            assert "redacted_reference" in text
+    finally:
+        store.close()
+
+
+def test_unfinished_stage_span_makes_wall_time_partial_and_kpi_unavailable(
+    tmp_path: Path,
+) -> None:
+    store = _store(tmp_path)
+    try:
+        _gates(store, {})
+        span = store.start_operation_span(
+            RUN_ID, stage="spec_gate", operation="stage", name="spec_gate"
+        )
+        store.finish_operation_span(span, status="pass", duration_ms=1000)
+        store.start_operation_span(RUN_ID, stage="builder", operation="stage", name="builder")
+        doc = build_run_economics(store, RUN_ID)
+        wall = doc["totals"]["wall_clock"]
+        assert wall["status"] == "partial"
+        assert wall["value"] == pytest.approx(1.0)
+        cohort = aggregate_cohort([doc])
+        kpi = cohort["kpis"]["time_per_successful_service"]
+        assert kpi["status"] == "unavailable"
+        assert kpi["reason"] == "time_incomplete"
+        assert kpi["value"] is None
+    finally:
+        store.close()
+
+
+def test_release_span_is_reported_and_missing_release_span_is_unavailable(
+    tmp_path: Path,
+) -> None:
+    store = _store(tmp_path / "with-release")
+    try:
+        _gates(store, {})
+        stage_span = store.start_operation_span(
+            RUN_ID, stage="release_verify", operation="stage", name="release_verify"
+        )
+        store.finish_operation_span(stage_span, status="pass", duration_ms=1000)
+        release_span = store.start_operation_span(
+            RUN_ID, stage="release_verify", operation="release", name="local"
+        )
+        store.finish_operation_span(release_span, status="pass", duration_ms=300)
+        doc = build_run_economics(store, RUN_ID)
+        release = doc["stages"]["release_verify"]
+        assert release["gate_duration"]["value"] == pytest.approx(0.3)
+        assert release["operation_duration"]["value"] == pytest.approx(0.3)
+        assert release["gate_duration"]["status"] == "measured"
+    finally:
+        store.close()
+
+    store = _store(tmp_path / "without-release")
+    try:
+        _gates(store, {})
+        stage_span = store.start_operation_span(
+            RUN_ID, stage="release_verify", operation="stage", name="release_verify"
+        )
+        store.finish_operation_span(stage_span, status="pass", duration_ms=1000)
+        doc = build_run_economics(store, RUN_ID)
+        release = doc["stages"]["release_verify"]
+        assert release["gate_duration"]["status"] == "unavailable"
+        assert release["gate_duration"]["reason"] == "release_spans_unavailable"
+    finally:
+        store.close()
+
+
+def test_counter_events_are_accounted_when_checkpoints_lag(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    try:
+        _gates(store, {})
+        store.commit_step(
+            RUN_ID,
+            "builder",
+            "stage_result",
+            {"repair_attempts": 1, "schema_retries": 0},
+            0,
+        )
+        store.record_counter_event(RUN_ID, "repair_attempt", stage="verifier_repair")
+        store.record_counter_event(RUN_ID, "repair_attempt", stage="verifier_repair")
+        store.record_counter_event(RUN_ID, "schema_retry", stage="builder")
+        doc = build_run_economics(store, RUN_ID)
+        assert doc["outcome"]["repair_attempts"] == 2
+        assert doc["outcome"]["schema_retries"] == 1
+    finally:
+        store.close()
+
+
+def test_mixed_pricing_units_are_grouped_and_not_summed_blindly(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    try:
+        _gates(store, {})
+        call = _logical_call(store, "spec_gate", 1)
+        _request(
+            store,
+            call,
+            stage="spec_gate",
+            index=1,
+            provider="p1",
+            model_id="m1",
+            input_tokens=10,
+            output_tokens=5,
+            cached_input_tokens=0,
+            total_tokens=15,
+        )
+        _request(
+            store,
+            call,
+            stage="spec_gate",
+            index=2,
+            provider="p2",
+            model_id="m2",
+            input_tokens=10,
+            output_tokens=5,
+            cached_input_tokens=0,
+            total_tokens=15,
+        )
+        _request(
+            store,
+            call,
+            stage="spec_gate",
+            index=3,
+            provider="p3",
+            model_id="m3",
+            input_tokens=1,
+            output_tokens=0,
+            cached_input_tokens=0,
+            total_tokens=1,
+        )
+        _request(
+            store,
+            call,
+            stage="spec_gate",
+            index=4,
+            provider="p4",
+            model_id="m4",
+            input_tokens=1,
+            output_tokens=0,
+            cached_input_tokens=0,
+            total_tokens=1,
+        )
+        catalog = PricingCatalog(
+            pricing_version="mixed-v1",
+            source="test",
+            entries=[
+                PricingEntry(
+                    provider="p1",
+                    model_id="m1",
+                    billing_mode="payg",
+                    input_per_million=1.0,
+                    cached_input_per_million=0.5,
+                    output_per_million=2.0,
+                ),
+                PricingEntry(
+                    provider="p2",
+                    model_id="m2",
+                    billing_mode="credit",
+                    currency="credits",
+                    input_per_million=2.0,
+                    output_per_million=4.0,
+                    credit_usd_value=0.25,
+                ),
+                PricingEntry(
+                    provider="p3",
+                    model_id="m3",
+                    billing_mode="subscription",
+                    per_request=0.01,
+                    quota_per_request=2.0,
+                    quota_unit="requests",
+                ),
+                PricingEntry(
+                    provider="p4",
+                    model_id="m4",
+                    billing_mode="subscription",
+                    per_request=0.02,
+                    quota_per_request=5.0,
+                    quota_unit="tokens",
+                ),
+            ],
+        )
+        doc = build_run_economics(store, RUN_ID, pricing=catalog)
+        cost = doc["totals"]["cost"]
+        assert set(cost["marginal_by_currency"]) == {"USD", "credits"}
+        assert cost["marginal_by_currency"]["credits"]["value"] == pytest.approx(0.00004)
+        assert cost["credit_by_currency"]["credits"]["value"] == pytest.approx(0.00004)
+        assert cost["credit_consumption"]["unit"] == "credits"
+        assert set(cost["quota_by_unit"]) == {"requests", "tokens"}
+        assert cost["quota_consumption"]["status"] == "unavailable"
+        assert cost["quota_consumption"]["reason"] == "mixed_quota_units"
+        assert cost["accounted"]["status"] == "estimated"
+        assert cost["accounted"]["value"] == pytest.approx(0.03003)
     finally:
         store.close()
 

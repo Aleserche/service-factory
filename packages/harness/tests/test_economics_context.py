@@ -52,19 +52,48 @@ def test_analyze_request_context_splits_categories_and_units() -> None:
     assert "tttt" not in digest_text
 
 
-def test_analyze_request_context_deduplicates_identical_units() -> None:
+def test_analyze_request_context_deduplicates_units_by_kind_and_content() -> None:
     request = ModelRequest(
         messages=[
             ModelMessage(role="user", content="same"),
             ModelMessage(role="user", content="same"),
+            ModelMessage(role="assistant", content="same"),
+            ModelMessage(role="assistant", content="same"),
         ]
     )
     analysis = analyze_request_context(RUN_ID, request)
     assert analysis.component_counts["selected_context"] == 1
-    assert analysis.component_counts["conversation_history"] == 1
-    assert analysis.estimated_request_tokens == 2
-    assert len(analysis.units) == 1
-    assert analysis.units[0][2] == 1
+    assert analysis.component_counts["conversation_history"] == 3
+    assert analysis.estimated_request_tokens == 4
+    # Same content in different kinds is distinct; repeated assistant content deduplicates.
+    assert len(analysis.units) == 2
+    assert sum(tokens for _, _, tokens in analysis.units) == 2
+    assert {kind for _, kind, _ in analysis.units} == {
+        "selected_context",
+        "conversation_history",
+    }
+
+
+def test_context_components_reconcile_with_request_estimate() -> None:
+    request = ModelRequest(
+        messages=[
+            ModelMessage(role="system", content="policy"),
+            ModelMessage(role="user", content="task"),
+            ModelMessage(
+                role="assistant",
+                content="",
+                tool_calls=[{"id": "c1", "type": "function", "function": {"name": "list_files"}}],
+            ),
+            ModelMessage(role="tool", content='{"files":[]}', tool_call_id="c1", name="list_files"),
+        ],
+        tool_schemas=[
+            {"type": "function", "function": {"name": "list_files"}},
+            {"type": "function", "function": {"name": "finish_stage"}},
+        ],
+    )
+    analysis = analyze_request_context(RUN_ID, request)
+    assert sum(analysis.component_counts.values()) == analysis.estimated_request_tokens
+    assert sum(tokens for _, _, tokens in analysis.units) == analysis.estimated_request_tokens
 
 
 def test_compaction_result_reports_original_and_saved_tokens() -> None:

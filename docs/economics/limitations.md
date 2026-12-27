@@ -47,8 +47,15 @@
 - A provider request interrupted in flight may already have been billed. If no response
   was committed locally, the ledger marks the request `interrupted` with
   `billing_status = unknown`; the replacement request is recorded separately as
-  `resume_recovery`. Cost coverage becomes partial/unavailable until external billing
-  evidence exists.
+  `resume_recovery`. Tariff estimates remain visible separately, but accounted cost stays
+  partial/unavailable until provider-reported cost, explicit zero-charge pricing, or
+  external billing evidence exists.
+- A run migrated from schema v1 and resumed under v2 reconciles covered v2 ledger rows
+  with uncovered pre-upgrade logical rows. Pre-upgrade usage is estimated proxy data, not
+  provider-measured physical attempts; its cost coverage remains incomplete.
+- Pricing provenance (source/version) and independent reviewer identifiers are exported
+  only as bounded safe identifiers; path/URL-like values are replaced with
+  `redacted_reference`.
 - HTTP transport/error failures are conservatively marked with unknown billing unless a
   provider response supplied usage. There is no provider idempotency key mechanism.
 - Cache replay and duplicate-response faults do not create paid provider requests. A
@@ -72,6 +79,9 @@
 - The 16 historical live runs in local `runs/` (11 from 2026-12-26, 5 from 2026-12-27)
   predate the physical ledger, context tables and gate spans. Their tokens/time are
   reconstructed from `model_calls`, `trace_events`, `gate_evidence` and `metrics.json`.
+  Reconstructed legacy logical rows are exposed as physical-request proxies with estimated
+  token provenance and unverified physical attempt counts; their cost coverage is not
+  treated as complete even if a pricing catalog is later supplied.
 - Cached/cache-write/reasoning tokens, provider-reported cost, context component/unique
   tokens, CAF and gate overlap are unavailable for historical runs.
 - Model attribution is endogenous only where an approval note or committed document

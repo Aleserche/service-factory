@@ -14,6 +14,10 @@ class ModelAdapterError(RuntimeError):
 class ModelUnavailableError(ModelAdapterError):
     """Raised when the model endpoint is unreachable, errors, or returns invalid output."""
 
+    def __init__(self, message: str | None = None, *, usage: ModelUsage | None = None) -> None:
+        self.usage = usage
+        super().__init__(message)
+
 
 class ScriptedFixtureMissing(ModelAdapterError):
     """Raised when a scripted model request has no matching fixture file."""

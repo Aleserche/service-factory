@@ -776,7 +776,10 @@ def _run_verifier_gates_serial(
 ) -> list[GateEvidence]:
     definitions = _gate_definitions()
     gates: list[GateEvidence] = []
-    parallel_group = f"verifier-attempt-{attempt}"
+    existing_groups = sum(
+        1 for span in store.list_operation_spans(run_id) if span.get("operation") == "gate_group"
+    )
+    parallel_group = f"verifier-attempt-{attempt}-g{existing_groups + 1}"
     group_span_id = store.start_operation_span(
         run_id,
         stage="verifier_repair",
@@ -934,7 +937,10 @@ def _run_verifier_gates_parallel(
         rooms[gate_id] = room
 
     executor: ThreadPoolExecutor | None = None
-    parallel_group = f"verifier-attempt-{attempt}"
+    existing_groups = sum(
+        1 for span in store.list_operation_spans(run_id) if span.get("operation") == "gate_group"
+    )
+    parallel_group = f"verifier-attempt-{attempt}-g{existing_groups + 1}"
     group_span_id: int | None = None
     group_started = time.monotonic()
     group_status = "ok"

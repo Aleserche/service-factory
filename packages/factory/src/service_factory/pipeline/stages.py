@@ -299,6 +299,7 @@ def run_validate(
 
     store = RunStore(run_dir / "state.sqlite3")
     finalization_errors: list[str] = []
+    economics_warnings: list[str] = []
     try:
         store.create_run(
             run_id,
@@ -493,7 +494,7 @@ def run_validate(
             try:
                 write_run_economics(run_dir, store, run_id, redactor)
             except Exception as exc:
-                finalization_errors.append(f"write_economics failed: {exc}")
+                economics_warnings.append(f"economics report failed: {exc}")
     finally:
         store.close()
 
@@ -521,6 +522,8 @@ def run_validate(
             print(redactor.redact_text(detail), file=err_stream)
     if error_message is not None:
         print(redactor.redact_text(f"error: {error_message}"), file=err_stream)
+    for warning in economics_warnings:
+        print(redactor.redact_text(f"warning: {warning}"), file=err_stream)
     return exit_code
 
 
@@ -569,6 +572,7 @@ def run_pipeline(
 
     store = RunStore(run_dir / "state.sqlite3")
     finalization_errors: list[str] = []
+    economics_warnings: list[str] = []
     try:
         store.create_run(
             run_id,
@@ -970,7 +974,7 @@ def run_pipeline(
             try:
                 write_run_economics(run_dir, store, run_id, redactor)
             except Exception as exc:
-                finalization_errors.append(f"write_economics failed: {exc}")
+                economics_warnings.append(f"economics report failed: {exc}")
     finally:
         store.close()
 
@@ -1001,6 +1005,8 @@ def run_pipeline(
             print(redactor.redact_text(detail), file=err_stream)
     if error_message is not None:
         print(redactor.redact_text(f"error: {error_message}"), file=err_stream)
+    for warning in economics_warnings:
+        print(redactor.redact_text(f"warning: {warning}"), file=err_stream)
     return exit_code
 
 

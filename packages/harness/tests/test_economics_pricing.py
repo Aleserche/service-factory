@@ -264,7 +264,7 @@ def test_free_cost_without_usage_is_zero_marginal() -> None:
     assert result["quota_unit"] is None
 
 
-def test_subscription_marginal_zero_and_allocated_unavailable_with_quota() -> None:
+def test_subscription_without_explicit_price_is_unavailable_not_free() -> None:
     entry = _entry(billing_mode="subscription", currency="USD")
     request = {
         "input_tokens": 100,
@@ -275,16 +275,27 @@ def test_subscription_marginal_zero_and_allocated_unavailable_with_quota() -> No
 
     result = estimate_request_cost(request, entry)
 
-    assert result["status"] == "estimated"
+    assert result["status"] == "unavailable"
+    assert result["reason"] == "subscription_price_unavailable"
     assert result["billing_mode"] == "subscription"
-    assert result["marginal_cost"] == 0.0
+    assert result["marginal_cost"] is None
     assert result["allocated_cost"] is None
-    assert result["estimated_cost"] == 0.0
-    assert result["effective_cost"] == 0.0
-    assert result["effective_cost_usd"] == 0.0
+    assert result["estimated_cost"] is None
+    assert result["effective_cost"] is None
+    assert result["effective_cost_usd"] is None
     assert result["quota_consumption"] == 300
     assert result["quota_unit"] == "tokens"
     assert request == original
+
+
+def test_subscription_explicit_allocated_without_marginal_is_available() -> None:
+    entry = _entry(billing_mode="subscription", allocated_per_request=2.5, currency="USD")
+    result = estimate_request_cost({"total_tokens": 10}, entry)
+    assert result["status"] == "estimated"
+    assert result["marginal_cost"] is None
+    assert result["allocated_cost"] == pytest.approx(2.5)
+    assert result["estimated_cost"] == pytest.approx(2.5)
+    assert result["effective_cost"] == pytest.approx(2.5)
 
 
 def test_subscription_explicit_allocated_and_quota_unit() -> None:
@@ -317,11 +328,39 @@ def test_subscription_quota_defaults_and_explicit_marginal_zero() -> None:
 
     result = estimate_request_cost({"input_tokens": 10, "output_tokens": 5}, entry)
 
-    assert result["status"] == "estimated"
+    assert result["status"] == "zero_marginal"
     assert result["marginal_cost"] == 0.0
+    assert result["estimated_cost"] == 0.0
     assert result["effective_cost"] == 0.0
     assert result["quota_consumption"] == pytest.approx(2.0)
     assert result["quota_unit"] == "quota_units"
+
+
+def test_unsafe_pricing_provenance_is_replaced_with_safe_reference() -> None:
+    catalog = PricingCatalog(
+        pricing_version="file:/tmp/pricing-v1.json",
+        source="https://example.com/rates.json",
+        entries=[
+            _entry(
+                input_per_million=1.0,
+                output_per_million=2.0,
+                source="/home/alice/rate-card.json",
+            )
+        ],
+    )
+    results = evaluate_request_costs(
+        [{"provider": "openai", "model_id": "gpt-test", "input_tokens": 10, "output_tokens": 5}],
+        catalog,
+    )
+    result = results[0]
+    rendered = json.dumps(result)
+    assert "/tmp/" not in rendered
+    assert "/home/" not in rendered
+    assert "https://" not in rendered
+    assert result["pricing_version"] == "redacted_reference"
+    assert result["pricing_source"] == "redacted_reference"
+    assert result["entry_source"] == "redacted_reference"
+    assert result["status"] == "estimated"
 
 
 def test_credit_consumption_separate_from_usd_without_conversion() -> None:

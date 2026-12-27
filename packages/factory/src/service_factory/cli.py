@@ -204,7 +204,13 @@ def _run_approval_command(args: argparse.Namespace, *, config: FactoryConfig) ->
                 redactor=redactor,
             )
             write_trace_jsonl(run_dir, store, run_id, redactor=redactor)
-            write_run_economics(run_dir, store, run_id, redactor)
+            try:
+                write_run_economics(run_dir, store, run_id, redactor)
+            except Exception as exc:
+                print(
+                    redactor.redact_text(f"warning: economics report failed: {exc}"),
+                    file=sys.stderr,
+                )
             print(redactor.redact_text(f"run_id: {outcome.run_id}"), file=sys.stdout)
             print(redactor.redact_text(f"status: {outcome.status}"), file=sys.stdout)
             print(redactor.redact_text(f"decision: {outcome.decision}"), file=sys.stdout)

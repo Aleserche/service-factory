@@ -108,6 +108,12 @@ def call_model_structured[T](
                     if metrics is not None:
                         metrics.record_model_schema_retry(stage)
                     limits.record_schema_retry(stage)
+                    store.record_counter_event(
+                        run_id,
+                        "schema_retry",
+                        stage=stage,
+                        model_call_index=call_index,
+                    )
                     previous_error = last_error
                     request_reason = "schema_retry"
                     continue
@@ -260,6 +266,12 @@ def call_model_structured[T](
                 if metrics is not None:
                     metrics.record_model_schema_retry(stage)
                 limits.record_schema_retry(stage)
+                store.record_counter_event(
+                    run_id,
+                    "schema_retry",
+                    stage=stage,
+                    model_call_index=call_index,
+                )
                 previous_error = last_error
                 request_reason = "schema_retry"
                 continue
