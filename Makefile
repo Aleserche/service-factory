@@ -1,4 +1,4 @@
-.PHONY: check test docker-test format lint lock demo publish publish-pingpong scan-published eval record-demo-approval bench-gates ratchet
+.PHONY: check test docker-test format lint lock demo publish publish-pingpong scan-published eval record-demo-approval bench-gates ratchet eval-ratchet
 
 check:
 	uv run ruff format --check .
@@ -46,3 +46,6 @@ bench-gates:
 
 ratchet:
 	uv run python scripts/check_ratchet.py --run-regressions
+
+eval-ratchet:
+	uv run python scripts/eval_ratchet.py
