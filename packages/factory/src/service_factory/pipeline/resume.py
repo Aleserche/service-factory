@@ -76,7 +76,7 @@ from service_factory.pipeline.transitions import (
     transition_after_verifier,
 )
 from service_factory.planner.models import Plan
-from service_factory.release.scope import resolve_target_scope_config, target_scope_digest
+from service_factory.release.scope import resolve_target_scope_config, resolved_target_scope_digest
 from service_factory.render import render_workspace
 from service_factory.spec.models import NormalizedSpec
 
@@ -326,7 +326,7 @@ def resume_run(
         try:
             manifest = load_template_manifest()
             existing_gate_results, base_wall = _read_metrics_context(run_dir)
-            resume_scope_digest = target_scope_digest(config)
+            resume_scope_digest = resolved_target_scope_digest(config)
             spec, plan, resume_stage = _validate_resume_inputs(
                 store,
                 run_dir,

@@ -284,6 +284,7 @@ def _decide_run(
     redactor: Redactor,
     decided_at: str | None,
     target_scope_digest: str | None = None,
+    metadata_redactor: Redactor | None = None,
 ) -> ApprovalOutcome:
     if not approver.strip():
         raise ApprovalError("approver must be a non-empty name")
@@ -300,8 +301,9 @@ def _decide_run(
     _parse_timestamp(decided)
     pause_s = pause_duration_seconds(run_row, decided)
     active_s = active_wall_seconds(run_row, decided)
-    safe_approver = redactor.redact_text(approver)
-    safe_note = redactor.redact_text(note)
+    metadata = metadata_redactor or redactor
+    safe_approver = metadata.redact_text(approver)
+    safe_note = metadata.redact_text(note)
     scope_digest = target_scope_digest if decision == "yes" else None
     run_store.record_approval(
         run_id,
@@ -392,6 +394,7 @@ def approve_run(
     target_scope_digest: str,
     note: str = "",
     redactor: Redactor | None = None,
+    metadata_redactor: Redactor | None = None,
     decided_at: str | None = None,
 ) -> ApprovalOutcome:
     """Records a digests-bound human approval and advances to approved_pending_builder."""
@@ -405,6 +408,7 @@ def approve_run(
         redactor=redactor or Redactor(),
         decided_at=decided_at,
         target_scope_digest=target_scope_digest,
+        metadata_redactor=metadata_redactor,
     )
 
 
@@ -416,6 +420,7 @@ def reject_run(
     approver: str,
     note: str = "",
     redactor: Redactor | None = None,
+    metadata_redactor: Redactor | None = None,
     decided_at: str | None = None,
 ) -> ApprovalOutcome:
     """Records a digests-bound human rejection and ends the run."""
@@ -428,6 +433,7 @@ def reject_run(
         note=note,
         redactor=redactor or Redactor(),
         decided_at=decided_at,
+        metadata_redactor=metadata_redactor,
     )
 
 
@@ -544,9 +550,11 @@ def import_recorded_approval(
     *,
     target_scope_digest: str,
     redactor: Redactor | None = None,
+    metadata_redactor: Redactor | None = None,
 ) -> ApprovalOutcome:
     """Imports a pre-recorded replay approval artifact bound to the current run."""
     redact = redactor or Redactor()
+    metadata = metadata_redactor or redact
     try:
         raw = Path(artifact_path).read_bytes()
     except OSError as exc:
@@ -585,8 +593,8 @@ def import_recorded_approval(
         )
 
     source_digest = sha256_bytes(raw)
-    safe_approver = redact.redact_text(artifact.approver)
-    safe_note = redact.redact_text(artifact.note)
+    safe_approver = metadata.redact_text(artifact.approver)
+    safe_note = metadata.redact_text(artifact.note)
     run_store.record_approval(
         run_id,
         decision="yes",

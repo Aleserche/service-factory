@@ -80,14 +80,15 @@ def _redactor_for(config: FactoryConfig) -> Redactor:
     return make_config_redactor(config)
 
 
-def _approval_redactor_for(config: FactoryConfig) -> Redactor:
+def _metadata_redactor_for(config: FactoryConfig) -> Redactor:
     values = [*config.secret_values(), *target_scope_redaction_values(config)]
     return Redactor(secret_values=list(dict.fromkeys(values)))
 
 
 def _run_approval_command(args: argparse.Namespace, *, config: FactoryConfig) -> int:
     """Handles approve/reject/verify-approval without constructing a model adapter."""
-    redactor = _approval_redactor_for(config)
+    redactor = _redactor_for(config)
+    metadata_redactor = _metadata_redactor_for(config)
     target_digest = target_scope_digest(config)
     run_id = str(args.run_id)
     if args.command == "approve" and args.from_artifact and args.note:
@@ -132,6 +133,7 @@ def _run_approval_command(args: argparse.Namespace, *, config: FactoryConfig) ->
                         args.from_artifact,
                         target_scope_digest=target_digest,
                         redactor=redactor,
+                        metadata_redactor=metadata_redactor,
                     )
                 else:
                     outcome = approve_run(
@@ -142,6 +144,7 @@ def _run_approval_command(args: argparse.Namespace, *, config: FactoryConfig) ->
                         target_scope_digest=target_digest,
                         note=args.note,
                         redactor=redactor,
+                        metadata_redactor=metadata_redactor,
                     )
             elif args.command == "reject":
                 outcome = reject_run(
@@ -151,6 +154,7 @@ def _run_approval_command(args: argparse.Namespace, *, config: FactoryConfig) ->
                     approver=args.approver,
                     note=args.note,
                     redactor=redactor,
+                    metadata_redactor=metadata_redactor,
                 )
             else:
                 return 2
@@ -211,7 +215,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             return _run_approval_command(args, config=config)
         except Exception as exc:
-            redactor = _approval_redactor_for(config)
+            redactor = _redactor_for(config)
             print(redactor.redact_text(f"error: {exc}"), file=sys.stderr)
             return 1
 

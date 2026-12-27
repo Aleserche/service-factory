@@ -40,7 +40,12 @@ from service_factory.pipeline.artifacts import (
     ARTIFACT_NORMALIZED_SPEC,
     ARTIFACT_PLAN,
 )
-from service_factory.release.scope import target_scope_digest, target_scope_document
+from service_factory.release.scope import (
+    resolve_target_scope_config,
+    resolved_target_scope_digest,
+    target_scope_digest,
+    target_scope_document,
+)
 from service_factory.spec.deterministic import run_deterministic_validation
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -764,3 +769,143 @@ def test_resume_pins_resolved_scope_paths_against_symlink_retarget(
     assert release_config.kubeconfig == kubeconfig_a.resolve()
     assert release_config.gitops_repo != gitops_b.resolve()
     assert release_config.kubeconfig != kubeconfig_b.resolve()
+
+
+def test_target_scope_digest_matches_for_symlink_and_resolved_configs(tmp_path: Path) -> None:
+    gitops_real = tmp_path / "gitops-real"
+    gitops_real.mkdir()
+    kubeconfig_real = tmp_path / "kubeconfig-real"
+    kubeconfig_real.write_text("apiVersion: v1\n", encoding="utf-8")
+    gitops_link = tmp_path / "gitops-link"
+    gitops_link.symlink_to(gitops_real, target_is_directory=True)
+    kubeconfig_link = tmp_path / "kubeconfig-link"
+    kubeconfig_link.symlink_to(kubeconfig_real)
+    unresolved = _kube_config(gitops_repo=gitops_link, kubeconfig=kubeconfig_link)
+    resolved = resolve_target_scope_config(unresolved)
+    assert resolved.gitops_repo == gitops_real.resolve()
+    assert resolved.kubeconfig == kubeconfig_real.resolve()
+    assert resolve_target_scope_config(resolved) == resolved
+    assert target_scope_document(unresolved) == target_scope_document(resolved)
+    assert target_scope_digest(unresolved) == target_scope_digest(resolved)
+    assert resolved_target_scope_digest(resolved) == target_scope_digest(resolved)
+    assert resolved_target_scope_digest(resolved) != resolved_target_scope_digest(unresolved)
+
+
+def test_scope_value_redaction_preserves_run_id_for_approval_verify_reject_and_replay(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_scripted(monkeypatch, tmp_path)
+    kube_env = _set_kube_env(monkeypatch, tmp_path, gitops_branch="scope-branch-secret")
+    monkeypatch.setenv("FACTORY_ARGOCD_APP", "pingpong")
+    kube_env["FACTORY_ARGOCD_APP"] = "pingpong"
+    scope_digest = target_scope_digest(load_config())
+
+    run_dir, run_id = start_paused_run(monkeypatch, tmp_path, capsys, PINGPONG_DIR)
+    assert "pingpong" in run_id
+    note = (
+        f"approved pingpong {kube_env['FACTORY_GITOPS_BRANCH']} {kube_env['FACTORY_GITOPS_REPO']}"
+    )
+    code = main(["approve", run_id, "--by", "Alice pingpong", "--note", note])
+    captured = capsys.readouterr()
+    assert code == 0, captured
+    code = main(["verify-approval", run_id])
+    captured = capsys.readouterr()
+    assert code == 0, captured
+    assert "status: verified" in captured.out
+
+    artifact_path = run_dir / "artifacts" / "human_gate" / "approval_record.json"
+    document = json.loads(artifact_path.read_text(encoding="utf-8"))
+    payload = document["payload"]
+    assert document["run_id"] == run_id
+    assert payload["run_id"] == run_id
+    assert payload["target_scope_digest"] == scope_digest
+    assert payload["approver"] == "Alice [REDACTED]"
+    assert "pingpong" not in payload["approver"]
+    assert "pingpong" not in payload["note"]
+    assert kube_env["FACTORY_GITOPS_BRANCH"] not in payload["note"]
+    assert kube_env["FACTORY_GITOPS_REPO"] not in payload["note"]
+    with RunStore(run_dir / "state.sqlite3") as store:
+        row = store.latest_approval(run_id)
+    assert row is not None
+    assert row["run_id"] == run_id
+    assert row["approver"] == "Alice [REDACTED]"
+    assert "pingpong" not in row["note"]
+
+    replay_root = tmp_path / "replay"
+    replay_root.mkdir()
+    configure_scripted(monkeypatch, replay_root)
+    replay_run_dir, replay_run_id = start_paused_run(monkeypatch, replay_root, capsys, PINGPONG_DIR)
+    assert "pingpong" in replay_run_id
+    with RunStore(replay_run_dir / "state.sqlite3") as store:
+        digests = compute_run_digests(store, replay_run_dir, replay_run_id)
+    replay_artifact = tmp_path / "replay-scope.json"
+    replay_artifact.write_text(
+        json.dumps(
+            {
+                "schema_version": "2",
+                "target_scope_digest": scope_digest,
+                "decision": "yes",
+                **digests.model_dump(mode="json"),
+                "approver": "Bob pingpong",
+                "decided_at": "2026-12-26T12:00:00Z",
+                "note": f"replay pingpong {kube_env['FACTORY_GITOPS_BRANCH']}",
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    code = main(["approve", replay_run_id, "--from-artifact", str(replay_artifact)])
+    captured = capsys.readouterr()
+    assert code == 0, captured
+    code = main(["verify-approval", replay_run_id])
+    captured = capsys.readouterr()
+    assert code == 0, captured
+    replay_doc = json.loads(
+        (replay_run_dir / "artifacts" / "human_gate" / "approval_record.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    replay_payload = replay_doc["payload"]
+    assert replay_doc["run_id"] == replay_run_id
+    assert replay_payload["run_id"] == replay_run_id
+    assert replay_payload["approver"] == "Bob [REDACTED]"
+    assert "pingpong" not in replay_payload["approver"]
+    assert "pingpong" not in replay_payload["note"]
+    assert kube_env["FACTORY_GITOPS_BRANCH"] not in replay_payload["note"]
+    with RunStore(replay_run_dir / "state.sqlite3") as store:
+        replay_row = store.latest_approval(replay_run_id)
+    assert replay_row is not None
+    assert replay_row["run_id"] == replay_run_id
+    assert "pingpong" not in replay_row["note"]
+
+    reject_root = tmp_path / "reject"
+    reject_root.mkdir()
+    configure_scripted(monkeypatch, reject_root)
+    reject_run_dir, reject_run_id = start_paused_run(monkeypatch, reject_root, capsys, PINGPONG_DIR)
+    code = main(
+        [
+            "reject",
+            reject_run_id,
+            "--by",
+            "Carol pingpong",
+            "--note",
+            f"reject pingpong {kube_env['FACTORY_GITOPS_BRANCH']}",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 0, captured
+    reject_doc = json.loads(
+        (reject_run_dir / "artifacts" / "human_gate" / "approval_record.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    reject_payload = reject_doc["payload"]
+    assert reject_doc["run_id"] == reject_run_id
+    assert reject_payload["run_id"] == reject_run_id
+    assert reject_payload["target_scope_digest"] is None
+    assert reject_payload["approver"] == "Carol [REDACTED]"
+    assert "pingpong" not in reject_payload["note"]
+    assert kube_env["FACTORY_GITOPS_BRANCH"] not in reject_payload["note"]

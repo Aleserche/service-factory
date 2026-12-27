@@ -89,29 +89,33 @@ def target_scope_redaction_values(config: FactoryConfig) -> tuple[str, ...]:
     return tuple(values)
 
 
-def _kubernetes_parameters(config: FactoryConfig) -> dict[str, str | None]:
+def _path_text(value: Path | None) -> str | None:
+    if value is None or str(value) == "":
+        return None
+    return str(value)
+
+
+def _kubernetes_parameters_resolved(config: FactoryConfig) -> dict[str, str | None]:
     registry = _optional_text(config.registry)
     return {
         "registry": registry.rstrip("/") if registry is not None else None,
         "buildkit_addr": _optional_text(config.buildkit_addr),
-        "gitops_repo": _resolved_path(config.gitops_repo),
+        "gitops_repo": _path_text(config.gitops_repo),
         "gitops_branch": _optional_text(config.gitops_branch),
         "gitops_remote": _optional_text(config.gitops_remote),
         "argocd_url": _optional_text(config.argocd_url),
         "argocd_app": _optional_text(config.argocd_app),
-        "kubeconfig": _resolved_path(config.kubeconfig),
+        "kubeconfig": _path_text(config.kubeconfig),
     }
 
 
-def target_scope_document(config: FactoryConfig) -> dict[str, Any]:
-    """Returns the canonical approval scope document for the configured release target."""
-
+def _target_scope_document_resolved(config: FactoryConfig) -> dict[str, Any]:
     if config.target_kind == "kubernetes":
         return {
             "schema_version": SCOPE_SCHEMA_VERSION,
             "target_kind": "kubernetes",
             "actions": list(KUBERNETES_TARGET_ACTIONS),
-            "parameters": _kubernetes_parameters(config),
+            "parameters": _kubernetes_parameters_resolved(config),
         }
     return {
         "schema_version": SCOPE_SCHEMA_VERSION,
@@ -121,10 +125,22 @@ def target_scope_document(config: FactoryConfig) -> dict[str, Any]:
     }
 
 
+def target_scope_document(config: FactoryConfig) -> dict[str, Any]:
+    """Returns the canonical approval scope document for the configured release target."""
+
+    return _target_scope_document_resolved(resolve_target_scope_config(config))
+
+
 def target_scope_digest(config: FactoryConfig) -> str:
     """Returns the canonical SHA-256 digest of the configured target action scope."""
 
-    return canonical_sha256(target_scope_document(resolve_target_scope_config(config)))
+    return canonical_sha256(target_scope_document(config))
+
+
+def resolved_target_scope_digest(config: FactoryConfig) -> str:
+    """Hashes a config whose scoped paths were already resolved once."""
+
+    return canonical_sha256(_target_scope_document_resolved(config))
 
 
 __all__ = [
@@ -132,6 +148,7 @@ __all__ = [
     "LOCAL_TARGET_ACTIONS",
     "SCOPE_SCHEMA_VERSION",
     "resolve_target_scope_config",
+    "resolved_target_scope_digest",
     "target_scope_digest",
     "target_scope_document",
     "target_scope_redaction_values",
