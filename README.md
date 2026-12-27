@@ -333,21 +333,23 @@ absolute or parent-relative paths). A workspace with symlinks or an incomplete s
 failed room preparation (for example an external change between snapshot and copy), falls
 back to the unchanged serial loop.
 
-Measured on the rendered `specs/pingpong` workspace with default scripted builder writes
-and Docker/Kafka, 3 paired samples with a fresh run directory and store per sample
-(`make bench-gates`, Docker required):
+Measured on 2026-12-27 on the Linux host running the benchmark, on the rendered
+`specs/pingpong` workspace with default scripted builder writes and Docker/Kafka, 3 paired
+samples with a fresh run directory and store per sample
+(`uv run python scripts/bench_gates.py --samples 3`, Docker required):
 
 | gate | serial sample range | parallel sample range |
 | --- | --- | --- |
-| G3 static quality | 0.15-0.17 s | 0.15-0.17 s |
-| G4 unit tests | 0.22-0.25 s | 0.23-0.30 s |
-| G5 integration tests | 8.38-8.89 s | 8.39-8.91 s |
-| total gate phase | 8.76-9.27 s | 8.44-8.64 s |
+| G3 static quality | 0.15-0.16 s | 0.16 s |
+| G4 unit tests | 0.23-0.24 s | 0.24-0.25 s |
+| G5 integration tests | 8.37-8.97 s | 8.45-9.00 s |
+| total gate phase | 8.78-9.37 s | 8.47-9.02 s |
 
-The saving is G3+G4 overlapping the G5 critical path: 0.26-0.83 s per gate phase (median
-0.40 s), positive in all three pairs — about 5% of the gate phase and about 1.4% of a
-fresh 28.4 s demo run. The ceiling in this fixture is G3+G4 because G5 dominates; the
-relative saving grows with more unit tests or a faster external Kafka broker. Run
+The saving is G3+G4 overlapping the G5 critical path: 0.23-0.40 s per gate phase (from
+unrounded times, median 0.32 s), positive in all three pairs — about 3-4% of the gate
+phase and about 1% (0.8-1.4%) of a fresh 28.4 s demo run. The ceiling in this fixture is
+G3+G4 because G5 dominates; the relative saving grows with more unit tests or a faster
+external Kafka broker. Run
 `make bench-gates` (or `uv run python scripts/bench_gates.py --samples N`) to reproduce:
 it prints per-sample per-gate and total wall times plus per-pair saving and
 median/min/max, and exits non-zero if any gate fails.
