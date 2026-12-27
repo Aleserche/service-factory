@@ -944,8 +944,133 @@ def test_existing_v2_recovered_pre_upgrade_pending_remains_unverified(
         assert doc["totals"]["usage"]["input_tokens"]["status"] == "partial"
         assert doc["totals"]["cost"]["accounted"]["status"] == "partial"
         assert doc["totals"]["cost"]["accounted"]["reason"] is not None
+
+        free_catalog = PricingCatalog(
+            pricing_version="free-v1",
+            source="test",
+            entries=[
+                PricingEntry(
+                    provider="opencode",
+                    model_id="model-a",
+                    billing_mode="free",
+                    source="test",
+                )
+            ],
+        )
+        free_doc = build_run_economics(
+            reopened,
+            RUN_ID,
+            pricing=free_catalog,
+            legacy_overrides={"model_id": "model-a", "provider": "opencode"},
+        )
+        free_accounted = free_doc["totals"]["cost"]["accounted"]
+        assert free_accounted["status"] == "partial"
+        assert free_accounted["reason"] == "incomplete_cost_coverage"
+        assert free_doc["totals"]["cost"]["coverage"]["unavailable"] == 1
     finally:
         reopened.close()
+
+
+def test_pseudonyms_are_stable_between_per_run_and_cohort_without_attribution(
+    tmp_path: Path,
+) -> None:
+    store = _store(tmp_path)
+    try:
+        _gates(store, {})
+        call_id, _ = store.start_model_call(
+            RUN_ID, "spec_gate", "default", "sha256:" + "3" * 64, "opencode", attempt=1
+        )
+        store.complete_model_call(call_id, {"structured": {"ok": True}}, 10, 5, "stop", 100)
+        _set_legacy_boundary(store, call_id)
+        doc = build_run_economics(
+            store,
+            RUN_ID,
+            legacy_overrides={"model_id": "org/model", "provider": "opencode"},
+        )
+        model_id = doc["model"]["ids"][0]
+        assert model_id.startswith("redacted_reference_")
+        cohort = aggregate_cohort([doc])
+        assert cohort["runs"][0]["model_ids"] == [model_id]
+        assert list(cohort["by_model"]) == [model_id]
+    finally:
+        store.close()
+
+
+def test_existing_v2_state_row_gets_unrecoverable_count_after_column_upgrade(
+    tmp_path: Path,
+) -> None:
+    store = _store(tmp_path / "state-row")
+    try:
+        _gates(store, {})
+        call_id, _ = store.start_model_call(
+            RUN_ID, "builder", "default", "sha256:" + "1" * 64, "opencode", attempt=1
+        )
+        store.complete_model_call(call_id, {"structured": {"ok": True}}, 10, 5, "stop", 100)
+        _request(
+            store,
+            call_id,
+            stage="builder",
+            index=1,
+            input_tokens=10,
+            output_tokens=5,
+            cached_input_tokens=0,
+            total_tokens=15,
+            reason="resume_recovery",
+        )
+    finally:
+        store.close()
+    with sqlite3.connect(tmp_path / "state-row" / RUN_ID / "state.sqlite3") as conn:
+        conn.execute("ALTER TABLE run_migration_state DROP COLUMN unrecoverable_legacy_attempts")
+    reopened = RunStore(tmp_path / "state-row" / RUN_ID / "state.sqlite3")
+    try:
+        assert reopened.legacy_model_call_boundary(RUN_ID) == 0
+        assert reopened.legacy_unrecoverable_attempts(RUN_ID) == 1
+        doc = build_run_economics(
+            reopened,
+            RUN_ID,
+            legacy_overrides={"model_id": "model-a", "provider": "opencode"},
+        )
+        assert doc["measurement"]["request_source"] == "mixed_ledger_and_legacy"
+        assert doc["measurement"]["physical_request_count_status"] == "unverified"
+        assert "legacy_pre_upgrade_attempt_unrecoverable" in doc["measurement"]["warnings"]
+    finally:
+        reopened.close()
+
+
+def test_legacy_proxy_cost_stays_unverified_under_free_pricing(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    try:
+        _gates(store, {})
+        call_id, _ = store.start_model_call(
+            RUN_ID, "spec_gate", "default", "sha256:" + "2" * 64, "opencode", attempt=1
+        )
+        store.complete_model_call(call_id, {"structured": {"ok": True}}, 10, 5, "stop", 100)
+        _set_legacy_boundary(store, call_id)
+        free_catalog = PricingCatalog(
+            pricing_version="free-v1",
+            source="test",
+            entries=[
+                PricingEntry(
+                    provider="opencode",
+                    model_id="model-a",
+                    billing_mode="free",
+                    source="test",
+                )
+            ],
+        )
+        doc = build_run_economics(
+            store,
+            RUN_ID,
+            pricing=free_catalog,
+            legacy_overrides={"model_id": "model-a", "provider": "opencode"},
+        )
+        accounted = doc["totals"]["cost"]["accounted"]
+        assert accounted["status"] == "unavailable"
+        assert accounted["reason"] == "legacy_cost_coverage_unverified"
+        assert doc["totals"]["cost"]["coverage"]["unavailable"] == 1
+        assert doc["totals"]["cost"]["coverage"]["zero_marginal"] == 0
+    finally:
+        store.close()
 
 
 def test_fresh_v2_resume_recovery_request_is_not_marked_unrecoverable(

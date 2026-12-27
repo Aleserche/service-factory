@@ -36,6 +36,24 @@ ECONOMICS_TABLES: tuple[str, ...] = (
 )
 TABLES: tuple[str, ...] = (*V1_TABLES, *ECONOMICS_TABLES)
 
+
+def _unrecoverable_resume_count(rows: Iterable[Any]) -> int:
+    seen_logical_calls: set[int] = set()
+    unrecoverable = 0
+    for ledger in rows:
+        logical = ledger["logical_call_id"]
+        logical_id = int(logical) if logical is not None else None
+        if (
+            ledger["reason"] == "resume_recovery"
+            and logical_id is not None
+            and logical_id not in seen_logical_calls
+        ):
+            unrecoverable += 1
+        if logical_id is not None:
+            seen_logical_calls.add(logical_id)
+    return unrecoverable
+
+
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS runs (
     run_id TEXT PRIMARY KEY,
@@ -398,7 +416,8 @@ class RunStore:
             migration_columns = {
                 row[1] for row in conn.execute("PRAGMA table_info(run_migration_state)").fetchall()
             }
-            if "unrecoverable_legacy_attempts" not in migration_columns:
+            added_unrecoverable_column = "unrecoverable_legacy_attempts" not in migration_columns
+            if added_unrecoverable_column:
                 conn.execute(
                     "ALTER TABLE run_migration_state ADD COLUMN "
                     "unrecoverable_legacy_attempts INTEGER NOT NULL DEFAULT 0"
@@ -437,19 +456,7 @@ class RunStore:
                     for item in ledger_rows
                     if item["logical_call_id"] is not None
                 }
-                unrecoverable = 0
-                seen_logical_calls: set[int] = set()
-                for ledger in ledger_rows:
-                    logical = ledger["logical_call_id"]
-                    logical_id = int(logical) if logical is not None else None
-                    if (
-                        ledger["reason"] == "resume_recovery"
-                        and logical_id is not None
-                        and logical_id not in seen_logical_calls
-                    ):
-                        unrecoverable += 1
-                    if logical_id is not None:
-                        seen_logical_calls.add(logical_id)
+                unrecoverable = _unrecoverable_resume_count(ledger_rows)
                 if not call_ids:
                     boundary = 0
                 elif not ledger_rows:
@@ -472,6 +479,34 @@ class RunStore:
                     ") VALUES (?, ?, ?, ?)",
                     (target_run, boundary, unrecoverable, now),
                 )
+            if added_unrecoverable_column:
+                existing_runs = conn.execute(
+                    """
+                    SELECT r.run_id
+                    FROM runs r
+                    JOIN run_migration_state rms ON rms.run_id = r.run_id
+                    ORDER BY r.run_id
+                    """
+                ).fetchall()
+                for existing in existing_runs:
+                    target_run = str(existing["run_id"])
+                    ledger_rows = conn.execute(
+                        """
+                        SELECT logical_call_id, reason FROM model_api_requests
+                        WHERE run_id = ? ORDER BY id
+                        """,
+                        (target_run,),
+                    ).fetchall()
+                    unrecoverable = _unrecoverable_resume_count(ledger_rows)
+                    if unrecoverable:
+                        conn.execute(
+                            """
+                            UPDATE run_migration_state
+                            SET unrecoverable_legacy_attempts = ?
+                            WHERE run_id = ?
+                            """,
+                            (unrecoverable, target_run),
+                        )
             columns = {
                 row[1] for row in conn.execute("PRAGMA table_info(counter_events)").fetchall()
             }

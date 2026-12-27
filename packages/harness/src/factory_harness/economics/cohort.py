@@ -11,7 +11,7 @@ from typing import Any
 
 from factory_harness.economics.aggregation import build_run_economics
 from factory_harness.economics.pricing import PricingCatalog
-from factory_harness.economics.provenance import safe_reference
+from factory_harness.economics.provenance import SAFE_REFERENCE_PATTERN, safe_reference
 from factory_harness.state.store import RunStore
 
 COMPLETE_COST_STATUSES = frozenset({"measured", "estimated", "zero_marginal"})
@@ -90,14 +90,24 @@ def load_model_attribution(path: str | Path) -> dict[str, dict[str, Any]]:
     return result
 
 
-def _safe_model_refs(values: Any) -> list[str]:
+def _safe_model_refs(values: Any, *, already_sanitized: bool = False) -> list[str]:
     if not isinstance(values, list):
         return []
-    return [
-        safe_reference(item) or "redacted_reference"
-        for item in values
-        if isinstance(item, str) and item
-    ]
+    result: list[str] = []
+    for item in values:
+        if not isinstance(item, str) or not item:
+            continue
+        if already_sanitized and SAFE_REFERENCE_PATTERN.fullmatch(item):
+            result.append(item)
+        else:
+            result.append(safe_reference(item) or "redacted_reference")
+    return result
+
+
+def _safe_scalar(value: Any, *, already_sanitized: bool = False) -> str | None:
+    if already_sanitized and isinstance(value, str) and SAFE_REFERENCE_PATTERN.fullmatch(value):
+        return value
+    return safe_reference(value)
 
 
 def _apply_attribution(
@@ -107,9 +117,14 @@ def _apply_attribution(
     doc = deepcopy(dict(document))
     run_id = doc.get("run_id")
     existing_model = _as_dict(doc.get("model"))
-    ids = _safe_model_refs(existing_model.get("ids"))
-    providers = _safe_model_refs(existing_model.get("providers"))
-    attribution_source = safe_reference(existing_model.get("attribution_source"))
+    existing_sanitized = existing_model.get("identifiers_sanitized") is True
+    ids = _safe_model_refs(existing_model.get("ids"), already_sanitized=existing_sanitized)
+    providers = _safe_model_refs(
+        existing_model.get("providers"), already_sanitized=existing_sanitized
+    )
+    attribution_source = _safe_scalar(
+        existing_model.get("attribution_source"), already_sanitized=existing_sanitized
+    )
     if attribution and isinstance(run_id, str) and run_id in attribution:
         record = attribution[run_id]
         ids = _safe_model_refs([record.get("model_id")])
@@ -121,6 +136,7 @@ def _apply_attribution(
             "ids": ids,
             "providers": providers,
             "attribution_source": attribution_source,
+            "identifiers_sanitized": True,
         }
     return doc
 
@@ -332,7 +348,11 @@ def _ratio_kpis(
 
 def _model_key(doc: Mapping[str, Any]) -> str:
     model = _as_dict(doc.get("model"))
-    cleaned = sorted(_safe_model_refs(model.get("ids")))
+    cleaned = sorted(
+        _safe_model_refs(
+            model.get("ids"), already_sanitized=model.get("identifiers_sanitized") is True
+        )
+    )
     return ",".join(cleaned) if cleaned else "unknown"
 
 
@@ -387,8 +407,13 @@ def _run_summary(
         "service_name": doc.get("service_name"),
         "spec_digest": doc.get("spec_digest"),
         "factory_version": doc.get("factory_version"),
-        "model_ids": _safe_model_refs(model.get("ids")),
-        "model_attribution_source": safe_reference(model.get("attribution_source")),
+        "model_ids": _safe_model_refs(
+            model.get("ids"), already_sanitized=model.get("identifiers_sanitized") is True
+        ),
+        "model_attribution_source": _safe_scalar(
+            model.get("attribution_source"),
+            already_sanitized=model.get("identifiers_sanitized") is True,
+        ),
         "physical_request_count_status": _physical_status(doc),
         "legacy_proxy_requests": int(
             _as_dict(doc.get("measurement")).get("legacy_proxy_requests") or 0

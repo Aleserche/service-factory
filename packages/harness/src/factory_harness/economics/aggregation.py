@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -49,7 +50,8 @@ def _safe_float(value: Any) -> float | None:
     if isinstance(value, bool) or value is None:
         return None
     if isinstance(value, (int, float)):
-        return float(value)
+        number = float(value)
+        return number if math.isfinite(number) else None
     return None
 
 
@@ -623,7 +625,7 @@ def _aggregate_cost(
             kinds.append("unavailable")
             unavailable_reasons.append("billing_uncertainty_unresolved")
             continue
-        if legacy_unverified and not explicit_zero:
+        if legacy_unverified:
             used_values.append(None)
             kinds.append("unavailable")
             unavailable_reasons.append("legacy_cost_coverage_unverified")
@@ -1289,7 +1291,12 @@ def _model_metadata(
         if isinstance(alias, str) and alias:
             ids = [safe_reference(alias) or "redacted_reference"]
             source = "run_config"
-    return {"ids": ids, "providers": providers, "attribution_source": safe_reference(source)}
+    return {
+        "ids": ids,
+        "providers": providers,
+        "attribution_source": safe_reference(source),
+        "identifiers_sanitized": True,
+    }
 
 
 def _normalize_stage(stage: Any) -> str:

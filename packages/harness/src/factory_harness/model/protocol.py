@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any, Literal, Protocol, Self, runtime_checkable
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 TOKEN_INT_MAX = (1 << 63) - 1
 
@@ -73,19 +74,31 @@ TotalTokensSource = Literal["provider_reported", "derived", "unavailable"]
 class ModelUsage(BaseModel):
     """Normalized token usage and cost reported or supplied by one response."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
-    input_tokens: int | None = Field(default=None, ge=0, le=TOKEN_INT_MAX)
-    output_tokens: int | None = Field(default=None, ge=0, le=TOKEN_INT_MAX)
-    cached_input_tokens: int | None = Field(default=None, ge=0, le=TOKEN_INT_MAX)
-    cache_write_tokens: int | None = Field(default=None, ge=0, le=TOKEN_INT_MAX)
-    reasoning_tokens: int | None = Field(default=None, ge=0, le=TOKEN_INT_MAX)
-    total_tokens: int | None = Field(default=None, ge=0, le=TOKEN_INT_MAX)
+    input_tokens: int | None = Field(default=None, strict=True, ge=0, le=TOKEN_INT_MAX)
+    output_tokens: int | None = Field(default=None, strict=True, ge=0, le=TOKEN_INT_MAX)
+    cached_input_tokens: int | None = Field(default=None, strict=True, ge=0, le=TOKEN_INT_MAX)
+    cache_write_tokens: int | None = Field(default=None, strict=True, ge=0, le=TOKEN_INT_MAX)
+    reasoning_tokens: int | None = Field(default=None, strict=True, ge=0, le=TOKEN_INT_MAX)
+    total_tokens: int | None = Field(default=None, strict=True, ge=0, le=TOKEN_INT_MAX)
     total_tokens_source: TotalTokensSource = "unavailable"
-    provider_reported_cost: float | None = Field(default=None, ge=0)
+    provider_reported_cost: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     provider_cost_currency: str | None = None
     source: UsageSource = "unavailable"
     semantics: str = "unknown"
+
+    @field_validator("provider_reported_cost", mode="before")
+    @classmethod
+    def _validate_provider_cost(cls, value: Any) -> float | None:
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("provider_reported_cost must be a finite number")
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError("provider_reported_cost must be finite")
+        return number
 
     @model_validator(mode="after")
     def _validate_token_subsets(self) -> Self:
@@ -110,8 +123,8 @@ class ModelResponse(BaseModel):
     content: str | None = None
     structured: Any | None = None
     tool_calls: list[dict[str, Any]] = Field(default_factory=list)
-    tokens_in: int = 0
-    tokens_out: int = 0
+    tokens_in: int = Field(default=0, strict=True, ge=0, le=TOKEN_INT_MAX)
+    tokens_out: int = Field(default=0, strict=True, ge=0, le=TOKEN_INT_MAX)
     finish_reason: str = "stop"
     usage: ModelUsage | None = None
 

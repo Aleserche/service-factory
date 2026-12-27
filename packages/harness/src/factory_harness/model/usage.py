@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from factory_harness.model.protocol import TOKEN_INT_MAX, ModelUsage
@@ -30,7 +31,7 @@ def _optional_cost(value: Any) -> float | None:
         return None
     if isinstance(value, (int, float)):
         number = float(value)
-        return number if number >= 0 else None
+        return number if math.isfinite(number) and number >= 0 else None
     return None
 
 

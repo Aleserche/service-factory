@@ -376,6 +376,99 @@ def test_scripted_fixture_rejects_invalid_subset_and_overflow_after_merge(
             )
 
 
+def test_usage_rejects_lax_coercions_and_nonfinite_cost() -> None:
+    from factory_harness.model.protocol import ModelUsage
+
+    for payload in (
+        {"input_tokens": True},
+        {"input_tokens": "2"},
+        {"input_tokens": 2.0},
+        {"provider_reported_cost": float("inf")},
+    ):
+        with pytest.raises(ValueError):
+            ModelUsage.model_validate(payload)
+    parsed = parse_openai_chat_usage(
+        {
+            "prompt_tokens": 5,
+            "completion_tokens": 2,
+            "provider_reported_cost": float("inf"),
+            "provider_cost_currency": "USD",
+        }
+    )
+    assert parsed.provider_reported_cost is None
+    assert parsed.provider_cost_currency is None
+
+
+def test_scripted_fixture_rejects_lax_numeric_types_and_infinite_cost(
+    tmp_path: Path,
+) -> None:
+    cases = [
+        {
+            "structured": {"findings": []},
+            "tokens_in": True,
+            "tokens_out": 2,
+            "finish_reason": "stop",
+            "tool_calls": [],
+        },
+        {
+            "structured": {"findings": []},
+            "tokens_in": "2",
+            "tokens_out": 2,
+            "finish_reason": "stop",
+            "tool_calls": [],
+        },
+        {
+            "structured": {"findings": []},
+            "tokens_in": 2.0,
+            "tokens_out": 2,
+            "finish_reason": "stop",
+            "tool_calls": [],
+        },
+        {
+            "structured": {"findings": []},
+            "tokens_in": 2,
+            "tokens_out": 2,
+            "usage": {
+                "input_tokens": True,
+                "output_tokens": 2,
+                "source": "scripted_fixture",
+            },
+            "finish_reason": "stop",
+            "tool_calls": [],
+        },
+        {
+            "structured": {"findings": []},
+            "tokens_in": 2,
+            "tokens_out": 2,
+            "usage": {
+                "input_tokens": 2,
+                "output_tokens": 2,
+                "provider_reported_cost": float("inf"),
+                "source": "scripted_fixture",
+            },
+            "finish_reason": "stop",
+            "tool_calls": [],
+        },
+    ]
+    adapter = ScriptedAdapter(tmp_path)
+    for index, payload in enumerate(cases, start=1):
+        scenario = f"lax-{index}"
+        stage_dir = tmp_path / scenario / "spec_gate"
+        stage_dir.mkdir(parents=True)
+        (stage_dir / "1.json").write_text(json.dumps(payload), encoding="utf-8")
+        with pytest.raises(ModelAdapterError):
+            adapter.complete(
+                ModelRequest(
+                    messages=[ModelMessage(role="user", content="x")],
+                    metadata={
+                        "scenario": scenario,
+                        "stage": "spec_gate",
+                        "model_call_index": 1,
+                    },
+                )
+            )
+
+
 def test_model_response_defaults_are_backwards_compatible() -> None:
     response = ModelResponse()
     assert response.tokens_in == 0

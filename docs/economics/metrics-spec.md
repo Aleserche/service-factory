@@ -69,11 +69,14 @@ Every numeric economic value is reported with a status:
 `total_tokens` preserves provider-reported total when present; if absent and both input
 and output are measured, it is derived with `total_tokens_source = "derived"`. Cached
 input tokens and reasoning tokens are subsets and are never added to input/output totals.
-Token counts are validated as non-negative signed 64-bit integers; cached input must not
-exceed input, reasoning must not exceed output, and a merged/derived total exceeding the
-SQLite signed 64-bit range is rejected before recording (provider responses with
-out-of-range counts normalize to unavailable rather than overflow storage; invalid
-scripted fixtures fail closed as adapter errors).
+Token counts are validated as strict JSON integers (booleans, numeric strings and
+fractional/whole floats are rejected), non-negative and within the signed 64-bit range;
+cached input must not exceed input, reasoning must not exceed output, and a merged/derived
+total exceeding the signed 64-bit range is rejected before recording (provider responses
+with out-of-range counts normalize to unavailable rather than overflow storage; invalid
+scripted fixtures fail closed as adapter errors). Provider-reported cost must be a finite
+non-negative number; infinite/NaN/non-numeric values are rejected or normalized to
+unavailable and never emitted as invalid JSON.
 
 ### 2.4 Provider usage semantics
 
@@ -125,7 +128,9 @@ A `RunStore` schema migration (user_version 2) adds:
   physical proxies. If an older already-v2 binary reused a pre-v2 pending logical call and
   recorded only a `resume_recovery` ledger request (no earlier ledger row for that logical
   call), the backfill records an unrecoverable-attempt count instead of reporting verified
-  coverage.
+  coverage; when the unrecoverable-count column is added to an existing schema it also
+  recomputes counts for runs that already have a migration-state row from an earlier v2
+  revision.
 
 Rows are written before a provider call (`pending`) and completed afterwards. A process
 crash leaves the row pending; resume or reporting marks it explicitly as
@@ -190,8 +195,9 @@ Billing uncertainty is separated from tariff estimates: a request with
 `billing_status = unknown` (for example an interrupted pending request) still shows its
 catalog tariff under `estimated`, but is excluded from `accounted` cost unless the
 provider reported cost or the catalog explicitly guarantees a zero charge (`free`/`local`
-or explicit zero marginal). Legacy reconstructed proposals are also excluded from complete
-accounted cost. Native quantities (`marginal`, `allocated`, `effective`, `credit`,
+or explicit zero marginal). Legacy reconstructed proposals are always excluded from
+accounted cost—even under free/local or explicit zero-marginal pricing—so their cost
+coverage remains unavailable/partial. Native quantities (`marginal`, `allocated`, `effective`, `credit`,
 `quota`) are grouped by currency/unit (`*_by_currency`, `quota_by_unit`); scalar totals
 sum only USD-converted values and never add USD to credits or tokens to request-quota
 units. Provenance strings (pricing source/version, entry source, attribution source,
@@ -201,9 +207,12 @@ non-sensitive pseudonym `redacted_reference_<digest>`. The `redacted_reference_*
 is reserved: literal identifiers in it are pseudonymized too, so a literal identifier can
 never collide with a redacted identity. Distinct unsafe values receive distinct
 pseudonyms, so redaction never merges separate models, providers, currencies or quota
-units in accounting groups; the raw value is not present in the artifact.
-Unconverted token usage is always labelled `tokens`, never relabelled as a configured
-request quota unit.
+units in accounting groups; the raw value is not present in the artifact. Per-run reports
+mark their sanitized model metadata (`model.identifiers_sanitized = true`); cohort
+aggregation preserves those pseudonyms when no attribution override is supplied so
+cross-artifact model correlation stays stable, while attribution inputs are treated as raw
+and sanitized. Unconverted token usage is always labelled `tokens`, never relabelled as a
+configured request quota unit.
 
 ## 5. Context accounting and CAF
 
