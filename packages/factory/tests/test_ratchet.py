@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import copy
 import importlib.util
 import math
@@ -14,6 +15,7 @@ from typing import Any
 import pytest
 import yaml
 from pydantic import ValidationError
+from service_factory import ratchet
 from service_factory.ratchet import (
     BOUNDARIES,
     LAYERS,
@@ -992,6 +994,56 @@ def test_pytest_param_named_options_follow_dict_mutations(
         "def test_node(value):\n"
         "    assert value\n"
         f"{later_mutation}\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_node")
+
+    if marked:
+        assert any("forbidden docker mark" in finding for finding in findings), findings
+    else:
+        assert findings == []
+
+
+def test_repeated_mark_lists_do_not_repeat_resolution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original_mark_kind = ratchet._mark_kind
+    scans = 0
+
+    def count_mark_scan(node: ast.AST, aliases: ratchet._AliasScope) -> str | None:
+        nonlocal scans
+        scans += 1
+        return original_mark_kind(node, aliases)
+
+    monkeypatch.setattr(ratchet, "_mark_kind", count_mark_scan)
+    assignments = "marks = [marks, marks]\n" * 12
+    source = (
+        "import pytest\n"
+        "marks = ()\n"
+        f"{assignments}"
+        "@pytest.mark.parametrize('value', [pytest.param(1, marks=marks)])\n"
+        "def test_node(value):\n"
+        "    assert value\n"
+    )
+
+    assert _node_findings_for_source(tmp_path, source, "test_node") == []
+    assert scans < 120
+
+
+@pytest.mark.parametrize(
+    ("initial_marks", "marked"), [("()", False), ("[pytest.mark.docker]", True)]
+)
+def test_long_chain_of_self_assignments_preserves_marks(
+    tmp_path: Path, initial_marks: str, marked: bool
+) -> None:
+    assignments = "marks = marks\n" * 1_100
+    source = (
+        "import pytest\n"
+        f"marks = {initial_marks}\n"
+        f"{assignments}"
+        "@pytest.mark.parametrize('value', [pytest.param(1, marks=marks)])\n"
+        "def test_node(value):\n"
+        "    assert value\n"
     )
 
     findings = _node_findings_for_source(tmp_path, source, "test_node")

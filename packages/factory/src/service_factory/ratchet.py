@@ -7,6 +7,7 @@ import importlib
 import math
 import re
 import sys
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
@@ -458,9 +459,9 @@ class _AliasScope:
         bindings = self.bindings.get(name, ())
         if self.parent is None and final_module and bindings:
             return bindings[-1][1]
-        for bound_at, target in reversed(bindings):
-            if bound_at <= position:
-                return target
+        binding_index = bisect_right(bindings, position, key=lambda binding: binding[0])
+        if binding_index:
+            return bindings[binding_index - 1][1]
         if self.is_function and name in self.global_names:
             return self.module.resolve(name, position, final_module=True)
         if self.parameters is not None and (name in self.parameters or name in self.bindings):
@@ -691,22 +692,31 @@ def _mark_kinds_in_spec(
     assignments: dict[str, list[_ModuleAssignment]],
 ) -> set[str]:
     kinds: set[str] = set()
-    kind = _mark_kind(node, aliases)
-    if kind in FORBIDDEN_REGRESSION_MARKS:
-        kinds.add(kind)
-    if isinstance(node, ast.Name):
-        previous = _assignments_before(node.id, (node.lineno, node.col_offset), assignments)
-        # Each RHS comes from an earlier source position. A definite assignment
-        # replaces older values; a branch of unknown truth may leave them intact.
-        for assignment in reversed(previous):
-            kinds |= _mark_kinds_in_spec(assignment.value, aliases, assignments)
-            if not assignment.conditional:
-                break
-        return kinds
-    if isinstance(node, ast.Attribute):
-        return kinds
-    for child in ast.iter_child_nodes(node):
-        kinds |= _mark_kinds_in_spec(child, aliases, assignments)
+    pending = [node]
+    visited: set[ast.AST] = set()
+    while pending:
+        expression = pending.pop()
+        if expression in visited:
+            continue
+        # AST identity includes the source position: repeated reads can share an
+        # RHS without conflating different assignments to the same name.
+        visited.add(expression)
+        kind = _mark_kind(expression, aliases)
+        if kind in FORBIDDEN_REGRESSION_MARKS:
+            kinds.add(kind)
+        if isinstance(expression, ast.Name):
+            history = assignments.get(expression.id, ())
+            position = (expression.lineno, expression.col_offset)
+            end = bisect_left(history, position, key=lambda assignment: assignment.position)
+            # A definite assignment replaces older values; a branch of unknown
+            # truth may leave them intact.
+            for index in range(end - 1, -1, -1):
+                assignment = history[index]
+                pending.append(assignment.value)
+                if not assignment.conditional:
+                    break
+        elif not isinstance(expression, ast.Attribute):
+            pending.extend(ast.iter_child_nodes(expression))
     return kinds
 
 
