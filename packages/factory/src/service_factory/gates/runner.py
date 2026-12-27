@@ -176,6 +176,14 @@ def _normalize_workspace_text(text: str, workspace: Path, evidence_workspace: Pa
     return text.replace(source, target)
 
 
+def _junit_xml_parse_ok(junit_path: Path) -> bool:
+    try:
+        ET.parse(junit_path)
+    except OSError, ET.ParseError:
+        return False
+    return True
+
+
 def _normalize_junit_xml_text(xml_text: str, workspace: Path, evidence_workspace: Path) -> str:
     if str(workspace) == str(evidence_workspace):
         return xml_text
@@ -197,6 +205,21 @@ def _normalize_junit_xml_text(xml_text: str, workspace: Path, evidence_workspace
         for key, value in list(element.attrib.items()):
             element.attrib[key] = _normalize_workspace_text(value, workspace, evidence_workspace)
     return ET.tostring(root, encoding="unicode")
+
+
+def _unparsed_junit_facts() -> dict[str, Any]:
+    return {
+        "parse_ok": False,
+        "tests": 0,
+        "passed": 0,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0,
+        "test_names": [],
+        "passed_names": [],
+        "messages": "",
+        "failure_details": [],
+    }
 
 
 def _run_command(
@@ -415,18 +438,7 @@ def _parse_junit(junit_path: Path) -> dict[str, Any]:
     try:
         root = ET.parse(junit_path).getroot()
     except OSError, ET.ParseError:
-        return {
-            "parse_ok": False,
-            "tests": 0,
-            "passed": 0,
-            "failed": 0,
-            "errors": 0,
-            "skipped": 0,
-            "test_names": [],
-            "passed_names": [],
-            "messages": "",
-            "failure_details": [],
-        }
+        return _unparsed_junit_facts()
     suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
     if not suites and root.tag == "testsuites":
         suites = list(root.findall("testsuite"))
@@ -536,28 +548,17 @@ def _gate_pytest(
     artifacts: list[FileDigest] = [_artifact(run_dir, log_path)]
     junit_facts: dict[str, Any]
     if junit_path.is_file():
-        junit_text = _normalize_junit_xml_text(
-            junit_path.read_text(encoding="utf-8", errors="replace"),
-            workspace,
-            evidence_workspace,
-        )
+        original_junit_parse_ok = _junit_xml_parse_ok(junit_path)
+        raw_junit_text = junit_path.read_text(encoding="utf-8", errors="replace")
+        junit_text = _normalize_junit_xml_text(raw_junit_text, workspace, evidence_workspace)
         redacted_xml = redactor.redact_text(junit_text)
         junit_path.write_text(redacted_xml, encoding="utf-8")
-        junit_facts = _parse_junit(junit_path)
+        junit_facts = (
+            _parse_junit(junit_path) if original_junit_parse_ok else _unparsed_junit_facts()
+        )
         artifacts.append(_artifact(run_dir, junit_path))
     else:
-        junit_facts = {
-            "parse_ok": False,
-            "tests": 0,
-            "passed": 0,
-            "failed": 0,
-            "errors": 0,
-            "skipped": 0,
-            "test_names": [],
-            "passed_names": [],
-            "messages": "",
-            "failure_details": [],
-        }
+        junit_facts = _unparsed_junit_facts()
     names = [str(item).lower() for item in junit_facts["test_names"]]
     passed_names = {str(item).lower() for item in junit_facts["passed_names"]}
     required_nodes = sorted({str(item).lower() for item in required_contract_test_nodes})

@@ -369,3 +369,52 @@ def test_pytest_gate_preserves_malformed_junit_parse_failure(
     assert gate.facts["parse_ok"] is False
     assert str(room) not in junit_text
     assert str(canonical) in junit_text
+
+
+def test_pytest_gate_rejects_originally_malformed_junit_repaired_by_path_normalization(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    canonical = _make_canonical_workspace(tmp_path)
+    room = _make_workspace_at(tmp_path / "run" / ".gate-rooms" / "G4" / "a&b" / "demo")
+    run_dir = tmp_path / "run"
+    malformed_xml = (
+        '<testsuite tests="1" failures="0" errors="0" skipped="0">'
+        f'<testcase classname="{room}/tests/unit" name="test_ok">'
+        f"<system-out>ran at {room}/src/app.py</system-out>"
+        "</testcase>"
+        "</testsuite>"
+    )
+
+    def fake_subprocess_run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        del kwargs
+        junit_path = Path(argv[argv.index("--junitxml") + 1])
+        junit_path.write_text(malformed_xml, encoding="utf-8")
+        return subprocess.CompletedProcess(argv, 0, f"1 passed at {room}/src/app.py\n", "")
+
+    monkeypatch.setattr(gate_runner.subprocess, "run", fake_subprocess_run)
+    gate = gate_runner._gate_pytest(
+        gate_id="G4",
+        name="unit_tests",
+        target="tests/unit",
+        require_contract=False,
+        workspace=room,
+        canonical_workspace=canonical,
+        run_dir=run_dir,
+        limits=LimitTracker(RunLimits()),
+        redactor=Redactor(),
+        attempt=0,
+    )
+
+    facts_json = json.dumps(gate.facts)
+    log_text = _read_log(run_dir, gate)
+    junit_text = (run_dir / gate.facts["junit"]).read_text(encoding="utf-8")
+    assert gate.status == "fail"
+    assert gate.facts["parse_ok"] is False
+    assert gate.facts["tests"] == 0
+    assert str(room) not in facts_json
+    assert "a&b" not in facts_json
+    assert str(room) not in log_text
+    assert "a&b" not in log_text
+    assert str(room) not in junit_text
+    assert "a&b" not in junit_text
+    assert str(canonical) in junit_text
