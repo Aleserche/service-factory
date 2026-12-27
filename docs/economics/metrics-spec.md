@@ -75,8 +75,10 @@ cached input must not exceed input, reasoning must not exceed output, and a merg
 total exceeding the signed 64-bit range is rejected before recording (provider responses
 with out-of-range counts normalize to unavailable rather than overflow storage; invalid
 scripted fixtures fail closed as adapter errors). Provider-reported cost must be a finite
-non-negative number; infinite/NaN/non-numeric values are rejected or normalized to
-unavailable and never emitted as invalid JSON.
+non-negative number; infinite/NaN/non-numeric or float-overflowing huge integers are
+rejected or normalized to unavailable and never emitted as invalid JSON. Pricing
+arithmetic overflow (including currency conversion) yields unavailable (`cost_overflow`)
+or a null converted amount rather than `Infinity`.
 
 ### 2.4 Provider usage semantics
 
@@ -130,7 +132,8 @@ A `RunStore` schema migration (user_version 2) adds:
   call), the backfill records an unrecoverable-attempt count instead of reporting verified
   coverage; when the unrecoverable-count column is added to an existing schema it also
   recomputes counts for runs that already have a migration-state row from an earlier v2
-  revision.
+  revision, ignoring resume-recovery calls already preserved by the legacy snapshot so
+  the prior attempt is not counted twice.
 
 Rows are written before a provider call (`pending`) and completed afterwards. A process
 crash leaves the row pending; resume or reporting marks it explicitly as

@@ -666,6 +666,24 @@ def test_pricing_models_reject_blank_and_extra_fields() -> None:
         )
 
 
+def test_cost_arithmetic_overflow_is_unavailable_not_infinite() -> None:
+    entry = _entry(input_per_million=1e308, output_per_million=1e308)
+    result = estimate_request_cost(
+        {
+            "input_tokens": 9_000_000_000_000_000_000,
+            "output_tokens": 0,
+            "cached_input_tokens": 0,
+            "total_tokens": 9_000_000_000_000_000_000,
+        },
+        entry,
+    )
+    assert result["status"] == "unavailable"
+    assert result["reason"] == "cost_overflow"
+    assert result["estimated_cost"] is None
+    assert result["estimated_cost_usd"] is None
+    json.dumps(result, allow_nan=False)
+
+
 def test_load_pricing_catalog_valid_and_invalid_files(tmp_path: Path) -> None:
     valid_path = tmp_path / "pricing.json"
     valid_path.write_text(

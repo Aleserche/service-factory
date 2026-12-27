@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal, Self
@@ -121,11 +122,27 @@ def _measured_total_tokens(request: Mapping[str, Any] | object) -> int | None:
     return None
 
 
+def _finite_cost(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if math.isfinite(number) else None
+
+
 def _to_usd(amount: float, entry: PricingEntry) -> float | None:
+    if not math.isfinite(amount):
+        return None
     if entry.currency.upper() == "USD":
         return amount
     if entry.credit_usd_value is not None:
-        return amount * entry.credit_usd_value
+        try:
+            converted = amount * entry.credit_usd_value
+        except OverflowError:
+            return None
+        return converted if math.isfinite(converted) else None
     return None
 
 
@@ -153,7 +170,7 @@ def _result(
         "currency": safe_reference(entry.currency) if entry is not None else None,
         "estimated_cost": estimated_cost,
         "estimated_cost_usd": estimated_cost_usd,
-        "provider_reported_cost": _field(request, "provider_reported_cost"),
+        "provider_reported_cost": _finite_cost(_field(request, "provider_reported_cost")),
         "provider_reported_currency": safe_reference(_field(request, "provider_cost_currency")),
         "marginal_cost": marginal_cost,
         "allocated_cost": allocated_cost,
@@ -256,6 +273,8 @@ def _token_components(
                 components["reasoning"] = reasoning_value * entry.reasoning_per_million / _MILLION
         else:
             components["output"] = output_tokens * output_rate / _MILLION
+    if any(not math.isfinite(value) for value in components.values()):
+        return None, "cost_overflow"
     return components, None
 
 
@@ -344,6 +363,8 @@ def estimate_request_cost(
         if entry.per_request is not None:
             components["per_request"] = entry.per_request
         estimated_cost = sum(components.values())
+        if not math.isfinite(estimated_cost):
+            return _unavailable(request, entry, "cost_overflow")
         estimated_cost_usd = _to_usd(estimated_cost, entry)
         return _result(
             status="estimated",
@@ -369,6 +390,8 @@ def estimate_request_cost(
     if not components:
         return _unavailable(request, entry, "rate_unavailable")
     amount = sum(components.values())
+    if not math.isfinite(amount):
+        return _unavailable(request, entry, "cost_overflow")
     estimated_cost_usd = _to_usd(amount, entry)
     return _result(
         status="estimated",

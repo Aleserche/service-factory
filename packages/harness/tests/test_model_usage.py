@@ -384,19 +384,21 @@ def test_usage_rejects_lax_coercions_and_nonfinite_cost() -> None:
         {"input_tokens": "2"},
         {"input_tokens": 2.0},
         {"provider_reported_cost": float("inf")},
+        {"provider_reported_cost": 10**400},
     ):
         with pytest.raises(ValueError):
             ModelUsage.model_validate(payload)
-    parsed = parse_openai_chat_usage(
-        {
-            "prompt_tokens": 5,
-            "completion_tokens": 2,
-            "provider_reported_cost": float("inf"),
-            "provider_cost_currency": "USD",
-        }
-    )
-    assert parsed.provider_reported_cost is None
-    assert parsed.provider_cost_currency is None
+    for raw_cost in (float("inf"), 10**400):
+        parsed = parse_openai_chat_usage(
+            {
+                "prompt_tokens": 5,
+                "completion_tokens": 2,
+                "provider_reported_cost": raw_cost,
+                "provider_cost_currency": "USD",
+            }
+        )
+        assert parsed.provider_reported_cost is None
+        assert parsed.provider_cost_currency is None
 
 
 def test_scripted_fixture_rejects_lax_numeric_types_and_infinite_cost(
@@ -444,6 +446,19 @@ def test_scripted_fixture_rejects_lax_numeric_types_and_infinite_cost(
                 "input_tokens": 2,
                 "output_tokens": 2,
                 "provider_reported_cost": float("inf"),
+                "source": "scripted_fixture",
+            },
+            "finish_reason": "stop",
+            "tool_calls": [],
+        },
+        {
+            "structured": {"findings": []},
+            "tokens_in": 2,
+            "tokens_out": 2,
+            "usage": {
+                "input_tokens": 2,
+                "output_tokens": 2,
+                "provider_reported_cost": 10**400,
                 "source": "scripted_fixture",
             },
             "finish_reason": "stop",

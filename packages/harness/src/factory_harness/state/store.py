@@ -37,7 +37,10 @@ ECONOMICS_TABLES: tuple[str, ...] = (
 TABLES: tuple[str, ...] = (*V1_TABLES, *ECONOMICS_TABLES)
 
 
-def _unrecoverable_resume_count(rows: Iterable[Any]) -> int:
+def _unrecoverable_resume_count(
+    rows: Iterable[Any], covered_logical_ids: set[int] | None = None
+) -> int:
+    covered = covered_logical_ids or set()
     seen_logical_calls: set[int] = set()
     unrecoverable = 0
     for ledger in rows:
@@ -47,6 +50,7 @@ def _unrecoverable_resume_count(rows: Iterable[Any]) -> int:
             ledger["reason"] == "resume_recovery"
             and logical_id is not None
             and logical_id not in seen_logical_calls
+            and logical_id not in covered
         ):
             unrecoverable += 1
         if logical_id is not None:
@@ -456,7 +460,14 @@ class RunStore:
                     for item in ledger_rows
                     if item["logical_call_id"] is not None
                 }
-                unrecoverable = _unrecoverable_resume_count(ledger_rows)
+                covered_logical_ids = {
+                    int(item["id"])
+                    for item in conn.execute(
+                        "SELECT id FROM legacy_model_calls WHERE run_id = ?",
+                        (target_run,),
+                    ).fetchall()
+                }
+                unrecoverable = _unrecoverable_resume_count(ledger_rows, covered_logical_ids)
                 if not call_ids:
                     boundary = 0
                 elif not ledger_rows:
@@ -497,7 +508,14 @@ class RunStore:
                         """,
                         (target_run,),
                     ).fetchall()
-                    unrecoverable = _unrecoverable_resume_count(ledger_rows)
+                    covered_logical_ids = {
+                        int(item["id"])
+                        for item in conn.execute(
+                            "SELECT id FROM legacy_model_calls WHERE run_id = ?",
+                            (target_run,),
+                        ).fetchall()
+                    }
+                    unrecoverable = _unrecoverable_resume_count(ledger_rows, covered_logical_ids)
                     if unrecoverable:
                         conn.execute(
                             """

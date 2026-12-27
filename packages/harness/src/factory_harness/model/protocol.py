@@ -95,7 +95,10 @@ class ModelUsage(BaseModel):
             return None
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError("provider_reported_cost must be a finite number")
-        number = float(value)
+        try:
+            number = float(value)
+        except OverflowError as exc:
+            raise ValueError("provider_reported_cost must be a finite number") from exc
         if not math.isfinite(number):
             raise ValueError("provider_reported_cost must be finite")
         return number

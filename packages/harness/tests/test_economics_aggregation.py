@@ -1037,6 +1037,58 @@ def test_existing_v2_state_row_gets_unrecoverable_count_after_column_upgrade(
         reopened.close()
 
 
+def test_state_upgrade_does_not_double_count_snapshot_and_resume_recovery(
+    tmp_path: Path,
+) -> None:
+    store = _store(tmp_path / "snapshot-state")
+    try:
+        _gates(store, {})
+        pending_call, _ = store.start_model_call(
+            RUN_ID, "builder", "default", "sha256:" + "4" * 64, "opencode", attempt=1
+        )
+        _set_legacy_boundary(store, pending_call)
+        store.restart_model_call(
+            pending_call,
+            scenario="default",
+            request_digest="sha256:" + "4" * 64,
+            adapter="opencode",
+            attempt=2,
+        )
+        store.complete_model_call(pending_call, {"structured": {"ok": True}}, 10, 5, "stop", 100)
+        _request(
+            store,
+            pending_call,
+            stage="builder",
+            index=1,
+            input_tokens=10,
+            output_tokens=5,
+            cached_input_tokens=0,
+            total_tokens=15,
+            reason="resume_recovery",
+        )
+    finally:
+        store.close()
+    with sqlite3.connect(tmp_path / "snapshot-state" / RUN_ID / "state.sqlite3") as conn:
+        conn.execute("ALTER TABLE run_migration_state DROP COLUMN unrecoverable_legacy_attempts")
+    reopened = RunStore(tmp_path / "snapshot-state" / RUN_ID / "state.sqlite3")
+    try:
+        assert reopened.legacy_unrecoverable_attempts(RUN_ID) == 0
+        doc = build_run_economics(reopened, RUN_ID)
+        assert doc["measurement"]["request_source"] == "mixed_ledger_and_legacy"
+        assert doc["measurement"]["legacy_proxy_requests"] == 1
+        assert len(doc["requests"]) == 2
+        statuses = [item["status"] for item in doc["requests"]]
+        assert statuses.count("interrupted") == 1
+        assert statuses.count("completed") == 1
+        assert "legacy_pre_upgrade_attempt_unrecoverable" not in doc["measurement"]["warnings"]
+        legacy = next(
+            item for item in doc["requests"] if item["record_origin"] == "legacy_reconstruction"
+        )
+        assert legacy["error_code"] == "interrupted_unknown"
+    finally:
+        reopened.close()
+
+
 def test_legacy_proxy_cost_stays_unverified_under_free_pricing(tmp_path: Path) -> None:
     store = _store(tmp_path)
     try:
