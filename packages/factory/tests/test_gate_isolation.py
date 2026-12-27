@@ -53,6 +53,39 @@ def test_prepare_gate_room_reproduces_manifest_modes_and_empty_dirs(tmp_path: Pa
     assert not (room / ".coverage").exists()
 
 
+def test_gate_snapshot_scans_agree_on_exclusions(tmp_path: Path) -> None:
+    for name in (".factory", ".venv", "build", "dist", "htmlcov"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "ignored").touch()
+    (tmp_path / ".coverage").symlink_to("missing")
+    for relative in ("__pycache__", "src/.pytest_cache", "src/.ruff_cache", "src/.mypy_cache"):
+        cache = tmp_path / relative
+        cache.mkdir(parents=True)
+        (cache / "ignored").touch()
+    (tmp_path / "src" / "build").mkdir()
+    (tmp_path / "src" / "build" / "kept.py").touch()
+    (tmp_path / "src" / "__pycache__").touch()
+    (tmp_path / ".pytest_cache").symlink_to("src", target_is_directory=True)
+    (tmp_path / "app.py").touch()
+
+    snapshot = scan_gate_source(tmp_path)
+    fd = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        assert isolation_module._scan_fd(fd) == snapshot
+    finally:
+        os.close(fd)
+    assert snapshot.complete
+    assert snapshot.symlink_paths == [".pytest_cache"]
+    assert set(snapshot.manifest) == {
+        ".",
+        "app.py",
+        "src",
+        "src/__pycache__",
+        "src/build",
+        "src/build/kept.py",
+    }
+
+
 @pytest.mark.parametrize(
     "mutation",
     ["changed-content", "missing-file", "symlinked-file", "symlinked-dir"],

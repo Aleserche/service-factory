@@ -73,6 +73,14 @@ _WORKSPACE_OUTPUTS = frozenset({".factory", ".venv", ".coverage", "build", "dist
 _CACHE_DIRS = frozenset({"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"})
 
 
+def is_gate_snapshot_excluded(relative_path: str, *, is_directory: bool = False) -> bool:
+    """Excludes top-level outputs and, for known directories, caches at any depth."""
+
+    return relative_path in _WORKSPACE_OUTPUTS or (
+        is_directory and relative_path.rsplit("/", 1)[-1] in _CACHE_DIRS
+    )
+
+
 @dataclass
 class GateSourceSnapshot:
     manifest: dict[str, int | tuple[int, str]] = field(default_factory=dict)
@@ -112,7 +120,7 @@ def scan_gate_source(workspace: Path) -> GateSourceSnapshot:
             continue
         for entry in entries:
             relative = f"{prefix}/{entry.name}" if prefix else entry.name
-            if relative in _WORKSPACE_OUTPUTS:
+            if is_gate_snapshot_excluded(relative):
                 continue
             path = Path(entry.path)
             try:
@@ -120,7 +128,7 @@ def scan_gate_source(workspace: Path) -> GateSourceSnapshot:
                 if stat.S_ISLNK(mode):
                     snapshot.symlink_paths.append(relative)
                 elif stat.S_ISDIR(mode):
-                    if entry.name in _CACHE_DIRS:
+                    if is_gate_snapshot_excluded(relative, is_directory=True):
                         continue
                     snapshot.manifest[relative] = stat.S_IMODE(mode)
                     stack.append((path, relative))
@@ -140,6 +148,7 @@ def scan_gate_source(workspace: Path) -> GateSourceSnapshot:
 __all__ = [
     "GateSourceSnapshot",
     "canonical_source_manifest",
+    "is_gate_snapshot_excluded",
     "is_volatile_source_path",
     "scan_gate_source",
 ]
