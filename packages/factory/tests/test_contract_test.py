@@ -885,7 +885,14 @@ def test_consumer_dispatches_each_distinct_request_matching_keyed_and_unkeyed_ch
     other_timestamp = "2026-12-27T10:01:00Z"
     second_text = "${run_marker}" if correlation == "marker-and-capture" else "second ${run_marker}"
     request = {**result, "event": "echo.requested"}
-    request_checks = [{**request, "id": "first-request"}]
+    first_timestamp = VALID_TIMESTAMP if matching_record == "keyed" else other_timestamp
+    request_checks = [
+        {
+            **request,
+            "id": "first-request",
+            "match": {**result["match"], "data.requested_at": first_timestamp},
+        }
+    ]
     if second_request:
         request_checks.append(
             {
@@ -917,7 +924,6 @@ def test_consumer_dispatches_each_distinct_request_matching_keyed_and_unkeyed_ch
     with _load_contract_module(workspace, "echo_chain") as module:
         request_topic = "echo-chain.requests.v1"
         result_topic = "echo-chain.results.v1"
-        first_timestamp = VALID_TIMESTAMP if matching_record == "keyed" else other_timestamp
         marker = module.SMOKE_MARKER
         dispatched = []
         results = []
@@ -1000,7 +1006,13 @@ def test_consumer_dispatches_each_distinct_request_matching_keyed_and_unkeyed_ch
         monkeypatch.setattr(module, "_capture_end_offsets", lambda _, topics: {topics[0]: {0: 5}})
         monkeypatch.setattr(module, "_post_smoke", lambda _: ({}, captures))
 
-        if matching_record == "missing":
+        if not second_request and matching_record != "keyed":
+            # A single key must satisfy both checks on one record, even if a later
+            # record with that key satisfies the unkeyed check on its own.
+            with pytest.raises(AssertionError, match="data.requested_at"):
+                module.test_consumer_kafka_event_contract_schema("unused")
+            assert dispatched == []
+        elif matching_record == "missing":
             key = None if correlation == "marker" else VALID_UUID
             with pytest.raises(AssertionError, match=f"event not observed for key {key}"):
                 module.test_consumer_kafka_event_contract_schema("unused")
