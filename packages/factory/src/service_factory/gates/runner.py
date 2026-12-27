@@ -18,8 +18,11 @@ from factory_harness.redaction import Redactor
 from factory_harness.state.envelope import utc_now
 from factory_harness.state.store import RunStore
 from factory_harness.tools.policy import FileDigest
+from factory_harness.trace import record_trace_event
 
 from service_factory.gates.evidence import GateEvidence
+from service_factory.gates.identity import gate_input_digest
+from service_factory.gates.reuse import find_reusable_gate
 
 _CITED_FILE_RE = re.compile(r"(?:src|tests)/[A-Za-z0-9_./-]+\.py")
 _OUTPUT_EXCERPT_CHARS = 4000
@@ -272,6 +275,7 @@ def _gate_static_quality(
     limits: LimitTracker,
     redactor: Redactor,
     attempt: int,
+    input_digest: str = "",
 ) -> GateEvidence:
     stage = "verifier_repair"
     started_at = utc_now()
@@ -319,6 +323,7 @@ def _gate_static_quality(
         "output_excerpt": combined_output[-_OUTPUT_EXCERPT_CHARS:],
         "diagnostics": _static_failure_diagnostics(results, redactor),
         "cited_files": _cited_files(combined_output, workspace),
+        "input_digest": input_digest,
     }
     finished_at = utc_now()
     return GateEvidence(
@@ -406,6 +411,7 @@ def _gate_pytest(
     limits: LimitTracker,
     redactor: Redactor,
     attempt: int,
+    input_digest: str = "",
 ) -> GateEvidence:
     stage = "verifier_repair"
     started_at = utc_now()
@@ -508,6 +514,7 @@ def _gate_pytest(
         "output_excerpt": result.output[-_OUTPUT_EXCERPT_CHARS:],
         "diagnostics": diagnostics,
         "cited_files": _cited_files(combined_text, workspace),
+        "input_digest": input_digest,
     }
     return GateEvidence(
         gate_id=gate_id,
@@ -535,38 +542,82 @@ def run_verifier_gates(
 ) -> list[GateEvidence]:
     """Runs G3 static quality, G4 unit tests and G5 integration tests in order."""
 
-    gates = [
-        _gate_static_quality(
+    definitions: dict[str, dict[str, Any]] = {
+        "G3": {
+            "gate_id": "G3",
+            "name": "static_quality",
+            "commands": [
+                "ruff format --check --no-cache .",
+                "ruff check --no-cache .",
+                "ty check src tests",
+            ],
+        },
+        "G4": {
+            "gate_id": "G4",
+            "name": "unit_tests",
+            "target": "tests/unit",
+            "require_contract": False,
+        },
+        "G5": {
+            "gate_id": "G5",
+            "name": "integration_tests",
+            "target": "tests/integration",
+            "require_contract": True,
+        },
+    }
+    gates: list[GateEvidence] = []
+    for gate_id in ("G3", "G4", "G5"):
+        input_digest = gate_input_digest(
             workspace=workspace,
+            gate_id=gate_id,
+            gate_definition=definitions[gate_id],
+            environment=_environment(workspace),
+        )
+        reusable = find_reusable_gate(
+            store=store,
             run_dir=run_dir,
-            limits=limits,
-            redactor=redactor,
-            attempt=attempt,
-        ),
-        _gate_pytest(
-            gate_id="G4",
-            name="unit_tests",
-            target="tests/unit",
-            require_contract=False,
-            workspace=workspace,
-            run_dir=run_dir,
-            limits=limits,
-            redactor=redactor,
-            attempt=attempt,
-        ),
-        _gate_pytest(
-            gate_id="G5",
-            name="integration_tests",
-            target="tests/integration",
-            require_contract=True,
-            workspace=workspace,
-            run_dir=run_dir,
-            limits=limits,
-            redactor=redactor,
-            attempt=attempt,
-        ),
-    ]
-    for gate in gates:
+            run_id=run_id,
+            gate_id=gate_id,
+            input_digest=input_digest,
+        )
+        if reusable is not None:
+            gates.append(reusable)
+            record_trace_event(
+                store,
+                run_id,
+                {
+                    "stage": "verifier_repair",
+                    "attempt": attempt + 1,
+                    "event": "gate_reused",
+                    "status": "pass",
+                    "payload_digest": input_digest,
+                },
+                redactor=redactor,
+            )
+            continue
+        if gate_id == "G3":
+            gate = _gate_static_quality(
+                workspace=workspace,
+                run_dir=run_dir,
+                limits=limits,
+                redactor=redactor,
+                attempt=attempt,
+                input_digest=input_digest,
+            )
+        else:
+            gate = _gate_pytest(
+                gate_id=gate_id,
+                name=definitions[gate_id]["name"],
+                target=definitions[gate_id]["target"],
+                require_contract=definitions[gate_id]["require_contract"],
+                workspace=workspace,
+                run_dir=run_dir,
+                limits=limits,
+                redactor=redactor,
+                attempt=attempt,
+                input_digest=input_digest,
+            )
+        gates.append(gate)
         store.record_gate_evidence(
             run_id,
             gate_id=gate.gate_id,

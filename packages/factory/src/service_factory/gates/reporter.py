@@ -30,6 +30,12 @@ from service_factory.gates.report_models import (
     ReportValidation,
     RunReport,
 )
+from service_factory.gates.source_manifest import (
+    canonical_source_manifest as _canonical_source_manifest,
+)
+from service_factory.gates.source_manifest import (
+    is_volatile_source_path as _is_volatile,
+)
 from service_factory.golden_path.manifest import GoldenPathManifest
 from service_factory.planner.coverage import PlanCoverageError, validate_plan_coverage
 from service_factory.planner.models import DoDPreview, Plan, PlannerOutput
@@ -37,27 +43,6 @@ from service_factory.release.evidence import ReleaseEvidence
 from service_factory.spec.models import NormalizedSpec, ValidationVerdict
 
 _SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
-_VOLATILE_DIRS = frozenset(
-    {
-        ".venv",
-        "__pycache__",
-        ".pytest_cache",
-        ".ruff_cache",
-        ".mypy_cache",
-        "dist",
-        "build",
-        "htmlcov",
-        ".factory",
-    }
-)
-_VOLATILE_FILES = frozenset(
-    {
-        ".coverage",
-        "coverage.xml",
-        "report.json",
-        "report.md",
-    }
-)
 
 
 def _artifact_row(
@@ -1038,39 +1023,6 @@ def record_release_gate_evidence(
             artifacts=[artifact.model_dump(mode="json") for artifact in gate.artifacts],
         )
         write_gate_evidence_file(run_dir, gate, redactor, attempt=0)
-
-
-def _is_volatile(relative_path: str) -> bool:
-    parts = relative_path.split("/")
-    for component in parts[:-1]:
-        if component in _VOLATILE_DIRS or component.endswith(".egg-info"):
-            return True
-    if parts[-1] in _VOLATILE_DIRS:
-        return True
-    name = parts[-1]
-    if name in _VOLATILE_FILES:
-        return True
-    if name.endswith((".pyc", ".pyo")):
-        return True
-    if name.startswith("junit") and name.endswith(".xml"):
-        return True
-    if name.startswith("test-results") and name.endswith(".xml"):
-        return True
-    return False
-
-
-def _canonical_source_manifest(workspace: Path) -> dict[str, str]:
-    manifest: dict[str, str] = {}
-    if not workspace.is_dir():
-        return manifest
-    for path in sorted(workspace.rglob("*")):
-        if not path.is_file() or path.is_symlink():
-            continue
-        relative = path.relative_to(workspace).as_posix()
-        if _is_volatile(relative):
-            continue
-        manifest[relative] = sha256_bytes(path.read_bytes())
-    return manifest
 
 
 def _renderer_attribution(workspace: Path) -> dict[str, str]:
