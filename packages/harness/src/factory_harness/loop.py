@@ -145,6 +145,14 @@ def run_tool_loop(
             if start_call_index is not None
             else store.next_model_call_index(run_id, stage)
         )
+        if budget.compacted and budget.saved_tokens > 0:
+            store.record_context_compaction_event(
+                run_id,
+                stage=stage,
+                model_call_index=planned_index,
+                before_tokens=budget.original_tokens,
+                after_tokens=budget.selected_tokens,
+            )
         request = _build_request(
             model_alias=model_alias,
             messages=budget.messages,

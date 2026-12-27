@@ -49,6 +49,8 @@ class ContextBudgetResult:
     selected_tokens: int
     available_tokens: int
     compacted: bool
+    original_tokens: int = 0
+    saved_tokens: int = 0
 
 
 def apply_context_budget(
@@ -68,6 +70,7 @@ def apply_context_budget(
     def current_total() -> int:
         return estimate_request_tokens(working, tool_schemas)
 
+    original = current_total()
     if available > 0 and current_total() > available:
         # First replace older non-system message content with a compact marker.
         protected_tail = 2
@@ -99,6 +102,7 @@ def apply_context_budget(
             compacted = True
 
     selected = current_total()
+    saved = max(0, original - selected) if compacted else 0
     if compacted:
         metrics.record_context_compaction(stage)
     metrics.record_context_selection(stage, selected=selected, available=available)
@@ -107,6 +111,8 @@ def apply_context_budget(
         selected_tokens=selected,
         available_tokens=available,
         compacted=compacted,
+        original_tokens=original,
+        saved_tokens=saved,
     )
 
 
