@@ -23,6 +23,8 @@ STAGE_LABELS = (*CANONICAL_STAGES, "other")
 RETRY_REASONS = frozenset({"schema_retry", "unavailable_retry", "resume_recovery"})
 REQUIRED_GATE_IDS = ("G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9")
 CONTEXT_ESTIMATOR = "char_div_4_v1"
+COMPLETE_COST_STATUSES = frozenset({"measured", "estimated", "zero_marginal"})
+COMPLETE_TOKEN_STATUSES = frozenset({"measured", "estimated", "fixture"})
 
 
 def _mv(
@@ -1366,6 +1368,8 @@ def build_run_economics(
             stage_tokens["value"] is not None
             and total_tokens["value"] is not None
             and total_tokens["value"] > 0
+            and stage_tokens["status"] in COMPLETE_TOKEN_STATUSES
+            and total_tokens["status"] in COMPLETE_TOKEN_STATUSES
         ):
             bundle["share_of_total_tokens"] = _mv(
                 float(stage_tokens["value"]) / float(total_tokens["value"]),
@@ -1379,6 +1383,8 @@ def build_run_economics(
             stage_cost["value"] is not None
             and total_cost["value"] is not None
             and total_cost["value"] > 0
+            and stage_cost["status"] in COMPLETE_COST_STATUSES
+            and total_cost["status"] in COMPLETE_COST_STATUSES
         ):
             bundle["share_of_total_cost"] = _mv(
                 float(stage_cost["value"]) / float(total_cost["value"]),
