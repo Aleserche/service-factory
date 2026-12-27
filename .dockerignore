@@ -59,6 +59,7 @@ screenshots
 *.env
 **/*.env
 !.env.example
+!packages/factory/src/service_factory/templates/golden_path/.env.example*
 secrets
 secrets/
 **/secrets/
