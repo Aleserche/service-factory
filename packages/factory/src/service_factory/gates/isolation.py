@@ -31,6 +31,131 @@ class _ManifestDir:
         self.files: dict[str, tuple[int, str]] = {}
 
 
+class _CopyFrame:
+    __slots__ = (
+        "dir_index",
+        "dir_names",
+        "file_index",
+        "file_names",
+        "node",
+        "room_fd",
+        "source_fd",
+    )
+
+    def __init__(
+        self,
+        source_fd: int,
+        node: _ManifestDir,
+        room_fd: int,
+        file_names: list[str],
+        dir_names: list[str],
+    ) -> None:
+        self.source_fd = source_fd
+        self.node = node
+        self.room_fd = room_fd
+        self.file_names = file_names
+        self.dir_names = dir_names
+        self.file_index = 0
+        self.dir_index = 0
+
+
+class _ScanFrame:
+    __slots__ = ("fd", "index", "names", "owns_fd", "prefix")
+
+    def __init__(self, fd: int, prefix: str, names: list[str], *, owns_fd: bool) -> None:
+        self.fd = fd
+        self.prefix = prefix
+        self.names = names
+        self.owns_fd = owns_fd
+        self.index = 0
+
+
+class _RemoveFrame:
+    __slots__ = ("fd", "index", "name", "names", "parent_fd")
+
+    def __init__(self, fd: int, parent_fd: int, name: str, names: list[str]) -> None:
+        self.fd = fd
+        self.parent_fd = parent_fd
+        self.name = name
+        self.names = names
+        self.index = 0
+
+
+class _RoomCreation:
+    __slots__ = (
+        "created_dir_entries",
+        "created_files",
+        "created_gate",
+        "created_room",
+        "gate_fd",
+        "gate_name",
+        "owned_fds",
+        "room_fd",
+        "room_name",
+        "root_fd",
+    )
+
+    def __init__(self, root_fd: int, gate_name: str, room_name: str) -> None:
+        self.root_fd = root_fd
+        self.gate_name = gate_name
+        self.room_name = room_name
+        self.gate_fd: int | None = None
+        self.room_fd: int | None = None
+        self.created_gate = False
+        self.created_room = False
+        self.created_dir_entries: list[tuple[int, str, int | None]] = []
+        self.created_files: list[tuple[int, str]] = []
+        self.owned_fds: set[int] = {root_fd}
+
+    def open_dir(self, name: str, *, dir_fd: int) -> int:
+        fd = os.open(name, _DIR_FLAGS, dir_fd=dir_fd)
+        self.owned_fds.add(fd)
+        return fd
+
+    def close_owned(self, fd: int | None) -> None:
+        if fd is None or fd not in self.owned_fds:
+            return
+        self.owned_fds.remove(fd)
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+    def cleanup(self) -> None:
+        room_dir_fds: list[int] = []
+        if self.room_fd is not None:
+            room_dir_fds.append(self.room_fd)
+        room_dir_fds.extend(fd for _, _, fd in self.created_dir_entries if fd is not None)
+        for fd in room_dir_fds:
+            try:
+                os.fchmod(fd, 0o700)
+            except OSError:
+                pass
+        for parent_fd, name in reversed(self.created_files):
+            try:
+                os.unlink(name, dir_fd=parent_fd)
+            except OSError:
+                pass
+        for parent_fd, name, child_fd in reversed(self.created_dir_entries):
+            if child_fd is not None:
+                self.close_owned(child_fd)
+            _remove_created_dir_entry(parent_fd, name)
+        if self.room_fd is not None:
+            self.close_owned(self.room_fd)
+            self.room_fd = None
+        if self.created_room and self.gate_fd is not None:
+            _remove_created_dir_entry(self.gate_fd, self.room_name)
+        if self.gate_fd is not None:
+            self.close_owned(self.gate_fd)
+            self.gate_fd = None
+        if self.created_gate:
+            _remove_created_dir_entry(self.root_fd, self.gate_name)
+
+    def close_all(self) -> None:
+        for fd in list(self.owned_fds):
+            self.close_owned(fd)
+
+
 def gate_room_path(run_dir: Path, gate_id: str, workspace: Path) -> Path:
     """Returns the isolated room path for a gate under the run directory."""
 
@@ -189,6 +314,23 @@ def _open_rooms_root(rooms_root: Path) -> int | None:
         os.close(run_dir_fd)
 
 
+def _remove_created_dir_entry(parent_fd: int, name: str) -> None:
+    try:
+        os.rmdir(name, dir_fd=parent_fd)
+        return
+    except OSError:
+        pass
+    try:
+        st = os.lstat(name, dir_fd=parent_fd)
+    except OSError:
+        return
+    if stat.S_ISLNK(st.st_mode):
+        try:
+            os.unlink(name, dir_fd=parent_fd)
+        except OSError:
+            pass
+
+
 def _remove_tree_at(parent_fd: int, name: str) -> None:
     """Removes one entry below a directory descriptor without following symlinks."""
 
@@ -203,43 +345,47 @@ def _remove_tree_at(parent_fd: int, name: str) -> None:
         os.chmod(name, 0o700, dir_fd=parent_fd, follow_symlinks=False)
     except OSError:
         pass
-    child_fd = os.open(name, _DIR_FLAGS, dir_fd=parent_fd)
+    root_fd = os.open(name, _DIR_FLAGS, dir_fd=parent_fd)
+    stack = [_RemoveFrame(root_fd, parent_fd, name, sorted(os.listdir(root_fd)))]
+    open_fds: set[int] = {root_fd}
     try:
-        os.fchmod(child_fd, 0o700)
-        for child in os.listdir(child_fd):
-            _remove_tree_at(child_fd, child)
+        while stack:
+            frame = stack[-1]
+            if frame.index < len(frame.names):
+                child_name = frame.names[frame.index]
+                frame.index += 1
+                try:
+                    child_mode = os.lstat(child_name, dir_fd=frame.fd).st_mode
+                except FileNotFoundError:
+                    continue
+                if stat.S_ISDIR(child_mode):
+                    try:
+                        os.chmod(child_name, 0o700, dir_fd=frame.fd, follow_symlinks=False)
+                    except OSError:
+                        pass
+                    child_fd = os.open(child_name, _DIR_FLAGS, dir_fd=frame.fd)
+                    open_fds.add(child_fd)
+                    try:
+                        os.fchmod(child_fd, 0o700)
+                        child_names = sorted(os.listdir(child_fd))
+                    except BaseException:
+                        os.close(child_fd)
+                        open_fds.discard(child_fd)
+                        raise
+                    stack.append(_RemoveFrame(child_fd, frame.fd, child_name, child_names))
+                else:
+                    os.unlink(child_name, dir_fd=frame.fd)
+                continue
+            stack.pop()
+            os.close(frame.fd)
+            open_fds.discard(frame.fd)
+            os.rmdir(frame.name, dir_fd=frame.parent_fd)
     finally:
-        os.close(child_fd)
-    os.rmdir(name, dir_fd=parent_fd)
-
-
-def _remove_tree_path_nofollow(path: Path) -> None:
-    """Removes a tree without following symlinks or opening directory descriptors."""
-
-    try:
-        st = os.lstat(path)
-    except OSError:
-        return
-    if not stat.S_ISDIR(st.st_mode):
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
-        return
-    try:
-        os.chmod(path, 0o700)
-    except OSError:
-        pass
-    try:
-        names = os.listdir(path)
-    except OSError:
-        names = []
-    for name in names:
-        _remove_tree_path_nofollow(path / name)
-    try:
-        os.rmdir(path)
-    except OSError:
-        pass
+        for fd in list(open_fds):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
 
 
 def _read_all(fd: int) -> bytes:
@@ -269,113 +415,190 @@ def _snapshots_match(actual: GateSourceSnapshot, expected: GateSourceSnapshot) -
     )
 
 
-def _copy_tree(source_fd: int, room_fd: int, node: _ManifestDir) -> None:
-    for name in sorted(node.files):
-        mode, expected_sha256 = node.files[name]
-        source_file_fd = os.open(name, _SOURCE_FILE_FLAGS, dir_fd=source_fd)
-        try:
-            source_mode = os.fstat(source_file_fd).st_mode
-            if not stat.S_ISREG(source_mode) or stat.S_IMODE(source_mode) != mode:
-                raise ValueError("source file changed since snapshot")
-            data = _read_all(source_file_fd)
-        finally:
-            os.close(source_file_fd)
-        if sha256_bytes(data) != expected_sha256:
-            raise ValueError("source file content changed since snapshot")
-        target_fd = os.open(
-            name,
-            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-            0o600,
-            dir_fd=room_fd,
-        )
-        try:
-            _write_all(target_fd, data)
-            os.fchmod(target_fd, mode)
-        finally:
-            os.close(target_fd)
-
-    for name in sorted(node.dirs):
-        child = node.dirs[name]
-        source_child_fd = os.open(name, _DIR_FLAGS, dir_fd=source_fd)
-        try:
-            source_mode = os.fstat(source_child_fd).st_mode
-            if not stat.S_ISDIR(source_mode) or stat.S_IMODE(source_mode) != child.mode:
-                raise ValueError("source directory changed since snapshot")
-            os.mkdir(name, 0o700, dir_fd=room_fd)
-            room_child_fd = os.open(name, _DIR_FLAGS, dir_fd=room_fd)
-            try:
-                os.fchmod(room_child_fd, 0o700)
-                _copy_tree(source_child_fd, room_child_fd, child)
-                os.fchmod(room_child_fd, child.mode)
-            finally:
-                os.close(room_child_fd)
-        finally:
-            os.close(source_child_fd)
+def _same_directory(fd_a: int, fd_b: int) -> bool:
+    stat_a = os.fstat(fd_a)
+    stat_b = os.fstat(fd_b)
+    return (
+        stat.S_ISDIR(stat_a.st_mode)
+        and stat.S_ISDIR(stat_b.st_mode)
+        and (stat_a.st_dev, stat_a.st_ino) == (stat_b.st_dev, stat_b.st_ino)
+    )
 
 
-def _copy_workspace_tree(workspace: Path, room_fd: int, tree: _ManifestDir) -> None:
-    source_root_fd = os.open(workspace, _DIR_FLAGS)
+def _copy_workspace_tree(
+    workspace: Path,
+    room_fd: int,
+    tree: _ManifestDir,
+    build: _RoomCreation,
+) -> None:
+    open_source_fds: set[int] = set()
     try:
-        source_root_mode = os.fstat(source_root_fd).st_mode
-        if not stat.S_ISDIR(source_root_mode) or stat.S_IMODE(source_root_mode) != tree.mode:
+        root_source_fd = os.open(workspace, _DIR_FLAGS)
+        open_source_fds.add(root_source_fd)
+        root_mode = os.fstat(root_source_fd).st_mode
+        if not stat.S_ISDIR(root_mode) or stat.S_IMODE(root_mode) != tree.mode:
             raise ValueError("workspace root changed since snapshot")
-        _copy_tree(source_root_fd, room_fd, tree)
+        stack = [
+            _CopyFrame(
+                root_source_fd,
+                tree,
+                room_fd,
+                sorted(tree.files),
+                sorted(tree.dirs),
+            )
+        ]
+        while stack:
+            frame = stack[-1]
+            if frame.file_index < len(frame.file_names):
+                name = frame.file_names[frame.file_index]
+                frame.file_index += 1
+                mode, expected_sha256 = frame.node.files[name]
+                source_file_fd = os.open(name, _SOURCE_FILE_FLAGS, dir_fd=frame.source_fd)
+                open_source_fds.add(source_file_fd)
+                try:
+                    source_mode = os.fstat(source_file_fd).st_mode
+                    if not stat.S_ISREG(source_mode) or stat.S_IMODE(source_mode) != mode:
+                        raise ValueError("source file changed since snapshot")
+                    data = _read_all(source_file_fd)
+                finally:
+                    open_source_fds.discard(source_file_fd)
+                    os.close(source_file_fd)
+                if sha256_bytes(data) != expected_sha256:
+                    raise ValueError("source file content changed since snapshot")
+                target_fd = os.open(
+                    name,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                    0o600,
+                    dir_fd=frame.room_fd,
+                )
+                build.created_files.append((frame.room_fd, name))
+                try:
+                    _write_all(target_fd, data)
+                    os.fchmod(target_fd, mode)
+                finally:
+                    os.close(target_fd)
+                continue
+            if frame.dir_index < len(frame.dir_names):
+                name = frame.dir_names[frame.dir_index]
+                frame.dir_index += 1
+                child = frame.node.dirs[name]
+                source_child_fd = os.open(name, _DIR_FLAGS, dir_fd=frame.source_fd)
+                open_source_fds.add(source_child_fd)
+                source_mode = os.fstat(source_child_fd).st_mode
+                if not stat.S_ISDIR(source_mode) or stat.S_IMODE(source_mode) != child.mode:
+                    raise ValueError("source directory changed since snapshot")
+                os.mkdir(name, 0o700, dir_fd=frame.room_fd)
+                build.created_dir_entries.append((frame.room_fd, name, None))
+                room_child_fd = build.open_dir(name, dir_fd=frame.room_fd)
+                build.created_dir_entries[-1] = (frame.room_fd, name, room_child_fd)
+                os.fchmod(room_child_fd, 0o700)
+                stack.append(
+                    _CopyFrame(
+                        source_child_fd,
+                        child,
+                        room_child_fd,
+                        sorted(child.files),
+                        sorted(child.dirs),
+                    )
+                )
+                continue
+            stack.pop()
+            if frame.source_fd in open_source_fds:
+                open_source_fds.remove(frame.source_fd)
+                os.close(frame.source_fd)
+            if frame.node is not tree:
+                os.fchmod(frame.room_fd, frame.node.mode)
     finally:
-        os.close(source_root_fd)
+        for fd in list(open_source_fds):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        open_source_fds.clear()
 
 
-def _scan_directory_fd(fd: int, prefix: str, snapshot: GateSourceSnapshot) -> None:
+def _scan_directory_fd(root_fd: int, snapshot: GateSourceSnapshot) -> None:
     try:
-        names = sorted(os.listdir(fd))
+        root_names = sorted(os.listdir(root_fd))
     except OSError:
         snapshot.complete = False
         return
-    for name in names:
-        relative = f"{prefix}/{name}" if prefix else name
-        if relative in _SCAN_RELATIVE_SKIPS:
-            continue
-        try:
-            mode = os.lstat(name, dir_fd=fd).st_mode
-        except OSError:
-            snapshot.complete = False
-            continue
-        if stat.S_ISLNK(mode):
-            snapshot.symlink_paths.append(relative)
-            continue
-        if stat.S_ISDIR(mode):
-            if name in _SCAN_CACHE_DIRS:
+    stack = [_ScanFrame(root_fd, "", root_names, owns_fd=False)]
+    try:
+        while stack:
+            frame = stack[-1]
+            if frame.index >= len(frame.names):
+                stack.pop()
+                if frame.owns_fd:
+                    os.close(frame.fd)
                 continue
-            snapshot.manifest[relative] = stat.S_IMODE(mode)
+            name = frame.names[frame.index]
+            frame.index += 1
+            relative = f"{frame.prefix}/{name}" if frame.prefix else name
+            if relative in _SCAN_RELATIVE_SKIPS:
+                continue
             try:
-                child_fd = os.open(name, _DIR_FLAGS, dir_fd=fd)
+                stat_mode = os.lstat(name, dir_fd=frame.fd).st_mode
+            except OSError:
+                snapshot.complete = False
+                continue
+            if stat.S_ISLNK(stat_mode):
+                snapshot.symlink_paths.append(relative)
+                continue
+            if stat.S_ISDIR(stat_mode):
+                if name in _SCAN_CACHE_DIRS:
+                    continue
+                try:
+                    child_fd = os.open(name, _DIR_FLAGS, dir_fd=frame.fd)
+                except OSError:
+                    snapshot.complete = False
+                    continue
+                child_names: list[str] | None = None
+                opened_mode = 0
+                try:
+                    opened_mode = os.fstat(child_fd).st_mode
+                    if stat.S_ISDIR(opened_mode) and stat.S_IMODE(opened_mode) == stat.S_IMODE(
+                        stat_mode
+                    ):
+                        child_names = sorted(os.listdir(child_fd))
+                except OSError:
+                    child_names = None
+                if child_names is None:
+                    snapshot.complete = False
+                    os.close(child_fd)
+                    continue
+                snapshot.manifest[relative] = stat.S_IMODE(opened_mode)
+                stack.append(_ScanFrame(child_fd, relative, child_names, owns_fd=True))
+                continue
+            if not stat.S_ISREG(stat_mode):
+                snapshot.complete = False
+                continue
+            try:
+                file_fd = os.open(name, _SOURCE_FILE_FLAGS, dir_fd=frame.fd)
             except OSError:
                 snapshot.complete = False
                 continue
             try:
-                _scan_directory_fd(child_fd, relative, snapshot)
-            finally:
-                os.close(child_fd)
-            continue
-        if not stat.S_ISREG(mode):
-            snapshot.complete = False
-            continue
-        try:
-            file_fd = os.open(name, _SOURCE_FILE_FLAGS, dir_fd=fd)
-        except OSError:
-            snapshot.complete = False
-            continue
-        try:
-            file_mode = os.fstat(file_fd).st_mode
-            if not stat.S_ISREG(file_mode):
+                file_mode = os.fstat(file_fd).st_mode
+                if not stat.S_ISREG(file_mode) or stat.S_IMODE(file_mode) != stat.S_IMODE(
+                    stat_mode
+                ):
+                    snapshot.complete = False
+                    continue
+                data = _read_all(file_fd)
+            except OSError:
                 snapshot.complete = False
                 continue
-            data = _read_all(file_fd)
-        except OSError:
-            snapshot.complete = False
-            continue
-        finally:
-            os.close(file_fd)
-        snapshot.manifest[relative] = (stat.S_IMODE(file_mode), sha256_bytes(data))
+            finally:
+                os.close(file_fd)
+            snapshot.manifest[relative] = (stat.S_IMODE(file_mode), sha256_bytes(data))
+    finally:
+        for frame in stack:
+            if frame.owns_fd:
+                try:
+                    os.close(frame.fd)
+                except OSError:
+                    pass
 
 
 def _scan_fd(root_fd: int) -> GateSourceSnapshot:
@@ -389,9 +612,30 @@ def _scan_fd(root_fd: int) -> GateSourceSnapshot:
         snapshot.complete = False
         return snapshot
     snapshot.manifest["."] = stat.S_IMODE(root_mode)
-    _scan_directory_fd(root_fd, "", snapshot)
+    _scan_directory_fd(root_fd, snapshot)
     snapshot.symlink_paths.sort()
     return snapshot
+
+
+def _verify_room_path(
+    root_fd: int,
+    gate_fd: int,
+    gate_name: str,
+    room_fd: int,
+    room_name: str,
+) -> None:
+    reopened_gate_fd = os.open(gate_name, _DIR_FLAGS, dir_fd=root_fd)
+    try:
+        if not _same_directory(gate_fd, reopened_gate_fd):
+            raise ValueError("gate room parent replaced")
+        reopened_room_fd = os.open(room_name, _DIR_FLAGS, dir_fd=reopened_gate_fd)
+        try:
+            if not _same_directory(room_fd, reopened_room_fd):
+                raise ValueError("gate room path replaced")
+        finally:
+            os.close(reopened_room_fd)
+    finally:
+        os.close(reopened_gate_fd)
 
 
 def prepare_gate_room(workspace: Path, snapshot: GateSourceSnapshot, room: Path) -> bool:
@@ -406,27 +650,22 @@ def prepare_gate_room(workspace: Path, snapshot: GateSourceSnapshot, room: Path)
     if parsed is None:
         return False
     rooms_root, gate_name, room_name = parsed
-
-    root_fd: int | None = None
-    gate_fd: int | None = None
-    room_fd: int | None = None
-    created_gate = False
+    root_fd = _open_rooms_root(rooms_root)
+    if root_fd is None:
+        return False
+    build = _RoomCreation(root_fd, gate_name, room_name)
     try:
-        root_fd = _open_rooms_root(rooms_root)
-        if root_fd is None:
-            return False
         _remove_tree_at(root_fd, gate_name)
         os.mkdir(gate_name, 0o700, dir_fd=root_fd)
-        created_gate = True
-        gate_fd = os.open(gate_name, _DIR_FLAGS, dir_fd=root_fd)
-        os.mkdir(room_name, 0o700, dir_fd=gate_fd)
-        room_fd = os.open(room_name, _DIR_FLAGS, dir_fd=gate_fd)
-        os.close(gate_fd)
-        gate_fd = None
-        os.fchmod(room_fd, 0o700)
+        build.created_gate = True
+        build.gate_fd = build.open_dir(gate_name, dir_fd=root_fd)
+        os.mkdir(room_name, 0o700, dir_fd=build.gate_fd)
+        build.created_room = True
+        build.room_fd = build.open_dir(room_name, dir_fd=build.gate_fd)
+        os.fchmod(build.room_fd, 0o700)
 
-        _copy_workspace_tree(workspace, room_fd, tree)
-        os.fchmod(room_fd, tree.mode)
+        _copy_workspace_tree(workspace, build.room_fd, tree, build)
+        os.fchmod(build.room_fd, tree.mode)
 
         source_root_fd = os.open(workspace, _DIR_FLAGS)
         try:
@@ -434,43 +673,19 @@ def prepare_gate_room(workspace: Path, snapshot: GateSourceSnapshot, room: Path)
                 raise ValueError("workspace changed since snapshot")
         finally:
             os.close(source_root_fd)
-        if not _snapshots_match(_scan_fd(room_fd), snapshot):
+        if not _snapshots_match(_scan_fd(build.room_fd), snapshot):
             raise ValueError("copied room does not match snapshot")
-    except OSError, ValueError:
-        if gate_fd is not None:
-            try:
-                os.close(gate_fd)
-            except OSError:
-                pass
-            gate_fd = None
-        if room_fd is not None:
-            try:
-                os.close(room_fd)
-            except OSError:
-                pass
-            room_fd = None
-        if root_fd is not None and created_gate:
-            try:
-                _remove_tree_at(root_fd, gate_name)
-            except OSError:
-                _remove_tree_path_nofollow(rooms_root / gate_name)
+        if build.gate_fd is None:
+            raise ValueError("gate room descriptor missing")
+        _verify_room_path(root_fd, build.gate_fd, gate_name, build.room_fd, room_name)
+    except Exception:
+        try:
+            build.cleanup()
+        except Exception:
+            pass
         return False
     finally:
-        if gate_fd is not None:
-            try:
-                os.close(gate_fd)
-            except OSError:
-                pass
-        if room_fd is not None:
-            try:
-                os.close(room_fd)
-            except OSError:
-                pass
-        if root_fd is not None:
-            try:
-                os.close(root_fd)
-            except OSError:
-                pass
+        build.close_all()
     return True
 
 

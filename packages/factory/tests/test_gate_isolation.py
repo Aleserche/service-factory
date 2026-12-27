@@ -327,9 +327,150 @@ def test_prepare_gate_room_cleans_partial_room_when_open_fails_midway(
             raise OSError(errno.EMFILE, "Too many open files")
         return real_open(path, flags, mode, dir_fd=dir_fd)
 
+    real_listdir = os.listdir
+
+    def failing_listdir(path: str | bytes | int) -> list[str] | list[bytes]:
+        if exhausted:
+            raise OSError(errno.EMFILE, "Too many open files")
+        return real_listdir(path)
+
     monkeypatch.setattr(isolation_module.os, "open", failing_open)
+    monkeypatch.setattr(isolation_module.os, "listdir", failing_listdir)
 
     assert prepare_gate_room(workspace, snapshot, room) is False
     assert exhausted is True
     assert not room.exists()
     assert not room.parent.exists()
+
+
+def test_prepare_gate_room_rejects_directory_mode_change_during_revalidation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = _make_workspace(tmp_path)
+    snapshot = scan_gate_source(workspace)
+    room = gate_room_path(tmp_path / "run", "G3", workspace)
+    real_open = os.open
+    src_opens = 0
+
+    def changing_open(
+        path: str | bytes,
+        flags: int,
+        mode: int = 0o777,
+        *,
+        dir_fd: int | None = None,
+    ) -> int:
+        nonlocal src_opens
+        if path == "src" and dir_fd is not None and flags & os.O_DIRECTORY:
+            src_opens += 1
+            if src_opens == 3:
+                (workspace / "src").chmod(0o755)
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(isolation_module.os, "open", changing_open)
+
+    assert prepare_gate_room(workspace, snapshot, room) is False
+    assert src_opens == 3
+    assert not room.exists()
+    assert not room.parent.exists()
+
+
+def test_prepare_gate_room_cleanup_does_not_follow_replaced_rooms_root_symlink(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = _make_workspace(tmp_path)
+    snapshot = scan_gate_source(workspace)
+    run_dir = tmp_path / "run"
+    rooms_root = run_dir / ".gate-rooms"
+    outside = tmp_path / "outside"
+    outside_demo = outside / "G3" / workspace.name
+    outside_demo.mkdir(parents=True)
+    sentinel = outside_demo / "sentinel.txt"
+    sentinel.write_text("keep", encoding="utf-8")
+    room = gate_room_path(run_dir, "G3", workspace)
+    real_open = os.open
+    failed = False
+
+    def replacing_open(
+        path: str | bytes,
+        flags: int,
+        mode: int = 0o777,
+        *,
+        dir_fd: int | None = None,
+    ) -> int:
+        nonlocal failed
+        if (
+            not failed
+            and path == "app.py"
+            and dir_fd is not None
+            and (flags & os.O_ACCMODE) == os.O_RDONLY
+        ):
+            failed = True
+            rooms_root.rename(run_dir / ".gate-rooms-real")
+            rooms_root.symlink_to(outside, target_is_directory=True)
+            raise OSError(errno.EMFILE, "Too many open files")
+        if failed:
+            raise OSError(errno.EMFILE, "Too many open files")
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(isolation_module.os, "open", replacing_open)
+
+    assert prepare_gate_room(workspace, snapshot, room) is False
+    assert failed is True
+    assert sentinel.read_text(encoding="utf-8") == "keep"
+    assert sorted(item.name for item in outside_demo.iterdir()) == ["sentinel.txt"]
+    assert not (run_dir / ".gate-rooms-real" / "G3").exists()
+
+
+def test_prepare_gate_room_rejects_room_path_replaced_during_preparation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = _make_workspace(tmp_path)
+    snapshot = scan_gate_source(workspace)
+    room = gate_room_path(tmp_path / "run", "G3", workspace)
+    outside = tmp_path / "outside_room"
+    outside.mkdir()
+    sentinel = outside / "sentinel.txt"
+    sentinel.write_text("keep", encoding="utf-8")
+    real_open = os.open
+    app_opens = 0
+    swapped = False
+
+    def swapping_open(
+        path: str | bytes,
+        flags: int,
+        mode: int = 0o777,
+        *,
+        dir_fd: int | None = None,
+    ) -> int:
+        nonlocal app_opens, swapped
+        if path == "app.py" and dir_fd is not None and (flags & os.O_ACCMODE) == os.O_RDONLY:
+            app_opens += 1
+            if app_opens == 2:
+                room.rename(tmp_path / "swapped_room")
+                room.symlink_to(outside, target_is_directory=True)
+                swapped = True
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(isolation_module.os, "open", swapping_open)
+
+    assert prepare_gate_room(workspace, snapshot, room) is False
+    assert swapped is True
+    assert sentinel.read_text(encoding="utf-8") == "keep"
+    assert sorted(item.name for item in outside.iterdir()) == ["sentinel.txt"]
+    assert not room.exists()
+    assert not (tmp_path / "run" / ".gate-rooms" / "G3").exists()
+
+
+def test_prepare_gate_room_handles_deep_tree_iteratively(tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace" / "demo"
+    workspace.mkdir(parents=True)
+    current = workspace
+    for _ in range(1100):
+        current = current / "d"
+        current.mkdir()
+    (current / "leaf.txt").write_text("leaf\n", encoding="utf-8")
+    snapshot = scan_gate_source(workspace)
+    room = gate_room_path(tmp_path / "run", "G3", workspace)
+
+    assert prepare_gate_room(workspace, snapshot, room) is True
+    assert scan_gate_source(room) == snapshot
