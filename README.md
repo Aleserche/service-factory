@@ -354,7 +354,8 @@ G3+G4 because G5 dominates; the relative saving grows with more unit tests or a 
 external Kafka broker. Run
 `make bench-gates` (or `uv run python scripts/bench_gates.py --samples N`) to reproduce:
 it prints per-sample per-gate and total wall times plus per-pair saving and
-median/min/max, and exits non-zero if any gate fails.
+median/min/max, and exits non-zero if any gate fails or a requested parallel sample
+falls back to the canonical workspace instead of isolated gate rooms.
 
 ### Ratchet lessons
 
@@ -388,10 +389,16 @@ lesson (`symlinked-workspace-root-manual-edits`, failure class
 `compute_manual_edits` resolves only the workspace root link before scanning the
 canonical non-volatile manifest, so attributed files are not reported missing through a
 symlinked root while a real edit is still detected. Inner symlinks remain untraversed
-and fail-closed, and gate reuse still refuses a symlinked workspace root. Level-5
-residual cleanup findings (residual cleanup TOCTOU windows and the mode-000 room cleanup
-regression) remain parked and are not ledger lessons until an enforced fix and passing
-regression exist; they are known residual risks, not active rules.
+and fail-closed, and gate reuse still refuses a symlinked workspace root. The deferred
+cleanup batch also records `gate-room-unreadable-cleanup` (mode-000 stale room
+directories are cleaned through verified descriptors without following links),
+`contract-correlation-requires-marker-or-capture` (a captureless fixed DoD key fails
+closed without marker or capture-derived correlation), and `contract-dod-key-groups`
+(distinct-key Kafka DoD checks consume one record per key group and reuse an already
+matched record for unkeyed checks). The level-5 residual cleanup TOCTOU windows
+(create-to-open and verify-to-rmdir races) remain parked and are not ledger lessons until
+an enforced fix and passing regression exist; they are known residual risks, not active
+rules.
 
 ### Held-out ratchet evaluation
 

@@ -331,3 +331,51 @@ lessons:
       - echo-chain
     boundary: approval
     origin: "level 6 fix wave"
+  - id: gate-room-unreadable-cleanup
+    failure_class: gate-room-cleanup-leftover
+    symptom: "A mode-000 stale gate room directory blocks descriptor cleanup and leaves rooms behind."
+    layer: harness
+    rule: "Gate room cleanup opens unreadable directories through verified O_PATH descriptors, restores access without following links, and re-verifies before removal."
+    enforced_by:
+      - service_factory.gates.isolation:_remove_frame_at
+      - service_factory.gates.isolation:gate_room_lifecycle
+    regression:
+      - packages/factory/tests/test_parallel_gates.py::test_parallel_gates_use_distinct_isolated_rooms_and_clean_up
+    fixtures:
+      - pingpong
+      - echo-chain
+      - fault-suite
+    boundary: verifier
+    origin: "level 5 deferred cleanup"
+  - id: contract-correlation-requires-marker-or-capture
+    failure_class: captureless-literal-key-false-pass
+    symptom: "A captureless contract test accepts a fixed literal DoD key as run correlation on a shared broker."
+    layer: loop
+    rule: "Kafka oracle correlation requires a propagated run-marker match or a dynamic/capture-derived key; literal fixed keys fail closed."
+    enforced_by:
+      - service_factory.render:render_contract_test_source
+      - service_factory.render.sources:contracts_source
+    regression:
+      - packages/factory/tests/test_contract_test.py::test_captureless_fixed_dod_key_without_marker_fails_before_consuming
+      - packages/factory/tests/test_contract_test.py::test_captureless_public_oracle_needs_propagated_marker
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: verifier
+    origin: "level 3 deferred cleanup"
+  - id: contract-dod-key-groups
+    failure_class: distinct-dod-keys-rejected-or-duplicate-dispatch
+    symptom: "Multiple Kafka DoD checks for one event with distinct keys fail before polling, or unkeyed checks reread and dispatch an already matched record."
+    layer: loop
+    rule: "Group Kafka DoD checks by resolved key, consume one record per distinct key group, reuse an already matched record for unkeyed checks, and validate each group's key and match."
+    enforced_by:
+      - service_factory.render:render_contract_test_source
+      - service_factory.render.sources:contracts_source
+    regression:
+      - packages/factory/tests/test_contract_test.py::test_kafka_dod_checks_group_by_resolved_key
+      - packages/factory/tests/test_contract_test.py::test_consumer_dispatches_each_distinct_request_matching_keyed_and_unkeyed_checks_once
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: verifier
+    origin: "level 3 deferred cleanup"
