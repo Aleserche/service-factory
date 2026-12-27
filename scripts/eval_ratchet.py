@@ -537,21 +537,27 @@ def _validate_scenario_entry(
 
 
 def _strict_json_equal(left: Any, right: Any) -> bool:
-    """Compare JSON values recursively, with booleans distinct from numbers."""
-    if type(left) in (int, float) and type(right) in (int, float):
-        return left == right
-    if type(left) is not type(right):
-        return False
-    if type(left) is dict:
-        return left.keys() == right.keys() and all(
-            _strict_json_equal(left[key], right[key]) for key in left
-        )
-    if type(left) is list:
-        return len(left) == len(right) and all(
-            _strict_json_equal(left_item, right_item)
-            for left_item, right_item in zip(left, right, strict=True)
-        )
-    return type(left) in (str, bool, type(None)) and left == right
+    """Compare JSON values iteratively, with booleans distinct from numbers."""
+    pending = [(left, right)]
+    while pending:
+        left, right = pending.pop()
+        left_type, right_type = type(left), type(right)
+        if left_type is not right_type and not (
+            left_type in (int, float) and right_type in (int, float)
+        ):
+            return False
+
+        if left_type is dict:
+            if left.keys() != right.keys():
+                return False
+            pending.extend((left[key], right[key]) for key in left)
+        elif left_type is list:
+            if len(left) != len(right):
+                return False
+            pending.extend(zip(left, right, strict=True))
+        elif left_type not in (int, float, str, bool, type(None)) or left != right:
+            return False
+    return True
 
 
 def _compare_baseline(

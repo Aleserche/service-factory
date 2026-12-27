@@ -877,6 +877,28 @@ def test_compare_baseline_distinguishes_nested_booleans_from_numbers(
     assert eval_module.compare_baseline(baseline, current) == expected_findings
 
 
+@pytest.mark.parametrize(
+    ("leaf", "expected_findings"),
+    [
+        ("0", []),
+        ("0.0", []),
+        ("false", ["scenario pingpong: deterministic vector changed from baseline"]),
+    ],
+)
+def test_compare_baseline_handles_deeply_nested_json(
+    leaf: str, expected_findings: list[str]
+) -> None:
+    eval_module = _load_eval_module()
+    baseline = _baseline_document()
+    current = copy.deepcopy(baseline)
+    prefix = '{"nested":' + "[" * 600
+    suffix = "]" * 600 + "}"
+    baseline["scenarios"]["pingpong"]["deterministic"] = json.loads(prefix + "0" + suffix)
+    current["scenarios"]["pingpong"]["deterministic"] = json.loads(prefix + leaf + suffix)
+
+    assert eval_module.compare_baseline(baseline, current) == expected_findings
+
+
 def test_compare_baseline_reports_missing_and_extra_scenarios() -> None:
     eval_module = _load_eval_module()
     baseline = _baseline_document()
