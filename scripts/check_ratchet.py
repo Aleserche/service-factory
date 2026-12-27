@@ -81,8 +81,12 @@ def _verify_regressions(repo_root: Path, nodes: list[str]) -> list[str]:
             return findings
         try:
             root = ElementTree.parse(junit_path).getroot()
-        except (ElementTree.ParseError, OSError) as exc:
-            findings.append(f"regression run produced invalid JUnit XML: {exc}")
+        except (ElementTree.ParseError, OSError, LookupError) as exc:
+            findings.append(
+                "regression run produced invalid JUnit XML for nodes ("
+                + ", ".join(nodes)
+                + f"): {exc}"
+            )
             return findings
         testcases = list(root.iter("testcase"))
         failed_nodes: set[str] = set()

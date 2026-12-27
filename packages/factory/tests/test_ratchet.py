@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+import math
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -290,42 +291,141 @@ def test_enforcement_import_exception_is_a_finding(
     assert "import crashed" in joined
 
 
-def test_skip_and_xfail_regression_nodes_are_rejected(tmp_path: Path) -> None:
+def _node_findings_for_source(
+    tmp_path: Path,
+    source: str,
+    node_name: str,
+) -> list[str]:
     tests_dir = tmp_path / "packages" / "factory" / "tests"
-    tests_dir.mkdir(parents=True)
-    (tests_dir / "test_bad.py").write_text(
-        "import pytest\n"
-        "\n"
-        "@pytest.mark.skip(reason='skipped')\n"
-        "def test_skip_decorated():\n"
-        "    assert True\n"
-        "\n"
-        "@pytest.mark.xfail(reason='expected')\n"
-        "def test_xfail_decorated():\n"
+    tests_dir.mkdir(parents=True, exist_ok=True)
+    (tests_dir / "test_bad.py").write_text(source, encoding="utf-8")
+    node = f"packages/factory/tests/test_bad.py::{node_name}"
+    data = copy.deepcopy(_ledger_data())
+    data["lessons"][0]["regression"] = [node]
+    _write_ledger(tmp_path / "ratchet" / "lessons.yaml", data)
+    report = check_ratchet(tmp_path)
+    assert not report.ok
+    return [finding for finding in report.findings if f"test_bad.py::{node_name}" in finding]
+
+
+@pytest.mark.parametrize(
+    ("source", "node_name", "expected"),
+    [
+        (
+            "import pytest\n\n\n"
+            "@pytest.mark.skip(reason='skipped')\n"
+            "def test_skip_decorated():\n"
+            "    assert True\n",
+            "test_skip_decorated",
+            "skip decorator",
+        ),
+        (
+            "import pytest\n\n\n"
+            "@pytest.mark.xfail(reason='expected')\n"
+            "def test_xfail_decorated():\n"
+            "    assert False\n",
+            "test_xfail_decorated",
+            "xfail decorator",
+        ),
+        (
+            "import pytest\n\n\ndef test_calls_pytest_skip():\n    pytest.skip('runtime skip')\n",
+            "test_calls_pytest_skip",
+            "calls pytest.skip",
+        ),
+    ],
+)
+def test_skip_and_xfail_regression_nodes_are_rejected(
+    tmp_path: Path,
+    source: str,
+    node_name: str,
+    expected: str,
+) -> None:
+    findings = _node_findings_for_source(tmp_path, source, node_name)
+
+    assert any(expected in finding for finding in findings), findings
+
+
+def test_from_pytest_import_skip_alias_is_rejected(tmp_path: Path) -> None:
+    source = "from pytest import skip\n\n\ndef test_aliased_skip():\n    skip('nope')\n"
+
+    findings = _node_findings_for_source(tmp_path, source, "test_aliased_skip")
+
+    assert any("calls pytest.skip" in finding for finding in findings), findings
+
+
+def test_from_pytest_import_mark_alias_decorator_is_rejected(tmp_path: Path) -> None:
+    source = (
+        "from pytest import mark\n\n\n"
+        "@mark.xfail(reason='expected')\n"
+        "def test_mark_alias_xfail():\n"
         "    assert False\n"
-        "\n"
-        "def test_calls_pytest_skip():\n"
-        "    pytest.skip('runtime skip')\n",
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_mark_alias_xfail")
+
+    assert any("xfail" in finding and "decorator" in finding for finding in findings), findings
+
+
+def test_renamed_pytest_import_aliases_are_rejected(tmp_path: Path) -> None:
+    source = (
+        "from pytest import mark as pytest_mark\n"
+        "from pytest import skip as skip_fn\n\n\n"
+        "@pytest_mark.xfail(reason='expected')\n"
+        "def test_renamed_mark_alias():\n"
+        "    skip_fn('nope')\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_renamed_mark_alias")
+
+    assert any("xfail" in finding and "decorator" in finding for finding in findings), findings
+    assert any("calls pytest.skip" in finding for finding in findings), findings
+
+
+def test_pytest_param_marks_docker_is_rejected(tmp_path: Path) -> None:
+    source = (
+        "import pytest\n\n\n"
+        "@pytest.mark.parametrize(\n"
+        "    'value',\n"
+        "    [pytest.param(1, marks=pytest.mark.docker), pytest.param(2)],\n"
+        ")\n"
+        "def test_param_marks_docker(value):\n"
+        "    assert value\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_param_marks_docker")
+
+    assert any("docker" in finding and "mark" in finding for finding in findings), findings
+
+
+def test_symlinked_test_paths_escaping_approved_roots_are_rejected(
+    tmp_path: Path,
+) -> None:
+    repo_root = tmp_path / "repo"
+    outside = tmp_path / "outside"
+    outside.mkdir(parents=True)
+    (outside / "test_outside.py").write_text(
+        "def test_outside():\n    assert True\n",
         encoding="utf-8",
     )
+    tests_dir = repo_root / "packages" / "factory" / "tests"
+    tests_dir.mkdir(parents=True)
+    (tests_dir / "test_file_link.py").symlink_to(outside / "test_outside.py")
+    (tests_dir / "linked_dir").symlink_to(outside, target_is_directory=True)
     data = copy.deepcopy(_ledger_data())
     data["lessons"][0]["regression"] = [
-        "packages/factory/tests/test_bad.py::test_skip_decorated",
-        "packages/factory/tests/test_bad.py::test_xfail_decorated",
-        "packages/factory/tests/test_bad.py::test_calls_pytest_skip",
+        "packages/factory/tests/test_file_link.py::test_outside",
+        "packages/factory/tests/linked_dir/test_outside.py::test_outside",
     ]
-    _write_ledger(tmp_path / "ratchet" / "lessons.yaml", data)
+    _write_ledger(repo_root / "ratchet" / "lessons.yaml", data)
 
-    report = check_ratchet(tmp_path)
+    report = check_ratchet(repo_root)
 
     assert not report.ok
-    joined = "\n".join(report.findings)
-    assert "test_skip_decorated" in joined
-    assert "skip" in joined
-    assert "test_xfail_decorated" in joined
-    assert "xfail" in joined
-    assert "test_calls_pytest_skip" in joined
-    assert "pytest.skip" in joined
+    escape_findings = [
+        finding for finding in report.findings if "escapes approved test roots" in finding
+    ]
+    assert any("test_file_link.py" in finding for finding in escape_findings)
+    assert any("linked_dir/test_outside.py" in finding for finding in escape_findings)
 
 
 def test_compare_metric_samples_within_noise() -> None:
@@ -385,6 +485,23 @@ def test_compare_metric_samples_zero_variance() -> None:
     assert changed.verdict == "above_noise"
     assert changed.delta == 1.0
     assert changed.noise_floor == 0.0
+
+
+def test_compare_metric_samples_large_magnitudes_do_not_overflow() -> None:
+    huge = compare_metric_samples([1e308, 1e308], [1e308, 1e308])
+    spread = compare_metric_samples([-1e200, 1e200], [-1e200, 1e200])
+
+    assert huge.verdict == "within_noise"
+    assert huge.baseline_mean == pytest.approx(1e308)
+    assert huge.candidate_mean == pytest.approx(1e308)
+    assert huge.delta == 0.0
+    assert huge.pooled_sigma == 0.0
+    assert spread.verdict == "within_noise"
+    assert spread.baseline_mean == 0.0
+    assert spread.candidate_mean == 0.0
+    assert spread.delta == 0.0
+    assert spread.pooled_sigma == pytest.approx(math.sqrt(2.0) * 1e200)
+    assert spread.noise_floor == pytest.approx(2.0 * math.sqrt(2.0) * 1e200)
 
 
 @pytest.mark.parametrize(
@@ -517,7 +634,9 @@ def test_cli_run_regressions_runs_unique_nodes(
     assert kwargs.get("check") is False
 
 
-@pytest.mark.parametrize("failure_mode", ["skipped", "omitted", "failed", "nonzero"])
+@pytest.mark.parametrize(
+    "failure_mode", ["skipped", "omitted", "failed", "nonzero", "bad_encoding"]
+)
 def test_cli_run_regressions_rejects_bad_junit_or_exit(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -536,6 +655,11 @@ def test_cli_run_regressions_rejects_bad_junit_or_exit(
             _write_junit(junit_path, nodes, omitted={target})
         elif failure_mode == "failed":
             _write_junit(junit_path, nodes, failed={target})
+        elif failure_mode == "bad_encoding":
+            junit_path.write_text(
+                '<?xml version="1.0" encoding="x-unknown-encoding"?>\n<testsuites></testsuites>\n',
+                encoding="utf-8",
+            )
         else:
             _write_junit(junit_path, nodes)
         return subprocess.CompletedProcess(command, returncode, "", "")
@@ -551,3 +675,5 @@ def test_cli_run_regressions_rejects_bad_junit_or_exit(
         assert "skip" in captured.err
     if failure_mode == "failed":
         assert "fail" in captured.err
+    if failure_mode == "bad_encoding":
+        assert "invalid JUnit XML" in captured.err

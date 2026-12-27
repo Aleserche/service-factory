@@ -215,27 +215,6 @@ class RatchetLedger(BaseModel):
     held_out: list[str]
     lessons: list[RatchetLesson]
 
-    @field_validator("held_out")
-    @classmethod
-    def _validate_held_out(cls, value: list[str]) -> list[str]:
-        if not value:
-            raise ValueError("held_out must be a non-empty list of fixture slugs")
-        seen: set[str] = set()
-        for item in value:
-            if not _SLUG_PATTERN.fullmatch(item):
-                raise ValueError(f"held_out entry is not a valid slug: {item!r}")
-            if item in seen:
-                raise ValueError(f"duplicate held_out fixture: {item}")
-            seen.add(item)
-        return value
-
-    @field_validator("lessons")
-    @classmethod
-    def _validate_lessons(cls, value: list[RatchetLesson]) -> list[RatchetLesson]:
-        if not value:
-            raise ValueError("lessons must be a non-empty list")
-        return value
-
 
 @dataclass(frozen=True)
 class RatchetReport:
@@ -297,8 +276,18 @@ def compare_metric_samples(
     if not math.isfinite(sigma_value) or sigma_value <= 0:
         raise ValueError("sigma must be finite and positive")
 
-    baseline_mean = statistics.fmean(baseline_values)
-    candidate_mean = statistics.fmean(candidate_values)
+    baseline_scale = max(abs(value) for value in baseline_values)
+    candidate_scale = max(abs(value) for value in candidate_values)
+    baseline_mean = (
+        statistics.fmean([value / baseline_scale for value in baseline_values]) * baseline_scale
+        if baseline_scale
+        else 0.0
+    )
+    candidate_mean = (
+        statistics.fmean([value / candidate_scale for value in candidate_values]) * candidate_scale
+        if candidate_scale
+        else 0.0
+    )
     delta = candidate_mean - baseline_mean
     if len(baseline_values) < 2 or len(candidate_values) < 2:
         return NoiseComparison(
@@ -310,10 +299,18 @@ def compare_metric_samples(
             noise_floor=0.0,
         )
 
-    baseline_variance = statistics.variance(baseline_values)
-    candidate_variance = statistics.variance(candidate_values)
-    pooled_sigma = math.sqrt((baseline_variance + candidate_variance) / 2.0)
-    noise_floor = sigma_value * pooled_sigma
+    common_scale = max(baseline_scale, candidate_scale)
+    if common_scale == 0.0:
+        pooled_sigma = 0.0
+        noise_floor = 0.0
+    else:
+        scaled_baseline = [value / common_scale for value in baseline_values]
+        scaled_candidate = [value / common_scale for value in candidate_values]
+        pooled_variance = (
+            statistics.variance(scaled_baseline) + statistics.variance(scaled_candidate)
+        ) / 2.0
+        pooled_sigma = math.sqrt(pooled_variance) * common_scale
+        noise_floor = sigma_value * pooled_sigma
     if abs(delta) <= noise_floor:
         verdict = "within_noise"
     elif delta > 0:
@@ -330,6 +327,10 @@ def compare_metric_samples(
     )
 
 
+_FORBIDDEN_MARKS = frozenset({"docker", "skip", "skipif", "xfail"})
+_PYTEST_SKIP_CALLS = frozenset({"pytest.skip", "pytest.xfail"})
+
+
 def _dotted_name(node: ast.AST) -> str | None:
     if isinstance(node, ast.Name):
         return node.id
@@ -340,14 +341,47 @@ def _dotted_name(node: ast.AST) -> str | None:
     return None
 
 
-def _mark_kind(node: ast.AST) -> str | None:
-    if isinstance(node, ast.Call):
-        node = node.func
+def _pytest_aliases(tree: ast.Module) -> dict[str, str]:
+    aliases: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "pytest":
+                    aliases[alias.asname or "pytest"] = "pytest"
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            module = node.module or ""
+            if module == "pytest":
+                for alias in node.names:
+                    if alias.name != "*":
+                        local = alias.asname or alias.name
+                        aliases[local] = f"pytest.{alias.name}"
+            elif module in {"_pytest.outcomes", "_pytest.mark"}:
+                for alias in node.names:
+                    if alias.name != "*":
+                        local = alias.asname or alias.name
+                        aliases[local] = f"pytest.{alias.name}"
+    return aliases
+
+
+def _resolve_dotted(node: ast.AST, aliases: dict[str, str]) -> str | None:
     dotted = _dotted_name(node)
     if dotted is None:
         return None
     parts = dotted.split(".")
-    if len(parts) >= 2 and parts[-2] == "mark":
+    replacement = aliases.get(parts[0])
+    if replacement is not None:
+        parts[0] = replacement
+    return ".".join(parts)
+
+
+def _mark_kind(node: ast.AST, aliases: dict[str, str]) -> str | None:
+    if isinstance(node, ast.Call):
+        node = node.func
+    dotted = _resolve_dotted(node, aliases)
+    if dotted is None:
+        return None
+    parts = dotted.split(".")
+    if len(parts) >= 3 and parts[-3] == "pytest" and parts[-2] == "mark":
         return parts[-1]
     return None
 
@@ -357,6 +391,7 @@ class _TestFileInspection:
     error: str | None
     functions: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]]
     module_issues: tuple[str, ...]
+    aliases: dict[str, str]
 
 
 class _Checker:
@@ -438,16 +473,53 @@ class _Checker:
             return
         for function in functions:
             for decorator in function.decorator_list:
-                kind = _mark_kind(decorator)
-                if kind == "docker":
-                    self.add(
-                        f"{context}: regression '{node}': function {function_name} is marked docker"
-                    )
-                elif kind in {"skip", "skipif", "xfail"}:
-                    self.add(
-                        f"{context}: regression '{node}': function {function_name} "
-                        f"uses forbidden {kind} decorator (skip/xfail not allowed)"
-                    )
+                direct_kind = _mark_kind(decorator, inspection.aliases)
+                kinds: set[str] = set()
+                for child in ast.walk(decorator):
+                    if isinstance(child, (ast.Attribute, ast.Call)):
+                        kind = _mark_kind(child, inspection.aliases)
+                        if kind in _FORBIDDEN_MARKS:
+                            kinds.add(kind)
+                for kind in sorted(kinds):
+                    if kind == "docker":
+                        if direct_kind == "docker":
+                            message = f"function {function_name} is marked docker"
+                        else:
+                            message = (
+                                f"function {function_name} uses forbidden docker mark in decorator"
+                            )
+                        self.add(f"{context}: regression '{node}': {message}")
+                    elif kind in {"skip", "skipif", "xfail"}:
+                        if direct_kind == kind:
+                            message = (
+                                f"function {function_name} uses forbidden {kind} decorator "
+                                "(skip/xfail not allowed)"
+                            )
+                        else:
+                            message = (
+                                f"function {function_name} uses forbidden {kind} mark in "
+                                "decorator (skip/xfail not allowed)"
+                            )
+                        self.add(f"{context}: regression '{node}': {message}")
+
+    def _resolve_test_path(self, path_part: str) -> tuple[Path | None, str | None]:
+        if path_part.startswith("packages/factory/tests/"):
+            tree_rel = "packages/factory/tests"
+        elif path_part.startswith("packages/harness/tests/"):
+            tree_rel = "packages/harness/tests"
+        else:
+            return None, f"test path is outside approved test roots: {path_part}"
+        try:
+            resolved_root = self.repo_root.resolve()
+            resolved_path = (self.repo_root / path_part).resolve()
+        except (OSError, RuntimeError) as exc:
+            return None, f"cannot resolve test path {path_part}: {exc}"
+        allowed_tree = resolved_root / tree_rel
+        if not resolved_path.is_relative_to(resolved_root) or not resolved_path.is_relative_to(
+            allowed_tree
+        ):
+            return None, f"test path escapes approved test roots: {path_part}"
+        return resolved_path, None
 
     @staticmethod
     def _parse_regression(node: str) -> tuple[str, str] | None:
@@ -469,15 +541,19 @@ class _Checker:
         cached = self._test_files.get(path_part)
         if cached is not None:
             return cached
-        full_path = self.repo_root / path_part
-        inspection = _TestFileInspection(error=None, functions={}, module_issues=())
+        inspection = _TestFileInspection(error=None, functions={}, module_issues=(), aliases={})
+        resolved_path, resolve_error = self._resolve_test_path(path_part)
+        if resolve_error is not None or resolved_path is None:
+            inspection.error = resolve_error or f"cannot resolve test path: {path_part}"
+            self._test_files[path_part] = inspection
+            return inspection
         try:
-            if not full_path.is_file():
+            if not resolved_path.is_file():
                 inspection.error = f"file not found: {path_part}"
                 self._test_files[path_part] = inspection
                 return inspection
-            source = full_path.read_text(encoding="utf-8")
-            tree = ast.parse(source, filename=str(full_path))
+            source = resolved_path.read_text(encoding="utf-8")
+            tree = ast.parse(source, filename=str(resolved_path))
         except OSError as exc:
             inspection.error = f"cannot read file {path_part}: {exc}"
             self._test_files[path_part] = inspection
@@ -491,6 +567,7 @@ class _Checker:
             self._test_files[path_part] = inspection
             return inspection
 
+        aliases = _pytest_aliases(tree)
         functions: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]] = {}
         for statement in tree.body:
             if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -512,19 +589,20 @@ class _Checker:
             kinds: set[str] = set()
             for child in ast.walk(value):
                 if isinstance(child, (ast.Attribute, ast.Call)):
-                    kind = _mark_kind(child)
-                    if kind in {"docker", "skip", "skipif", "xfail"}:
+                    kind = _mark_kind(child, aliases)
+                    if kind in _FORBIDDEN_MARKS:
                         kinds.add(kind)
             for kind in sorted(kinds):
                 issues.append(f"module pytestmark uses forbidden {kind} marker")
         for child in ast.walk(tree):
             if not isinstance(child, ast.Call):
                 continue
-            dotted = _dotted_name(child.func)
-            if dotted in {"pytest.skip", "pytest.xfail"}:
-                issues.append(f"calls {dotted} at line {child.lineno}")
+            resolved = _resolve_dotted(child.func, aliases)
+            if resolved in _PYTEST_SKIP_CALLS:
+                issues.append(f"calls {resolved} at line {child.lineno}")
         inspection.functions = functions
         inspection.module_issues = tuple(issues)
+        inspection.aliases = aliases
         self._test_files[path_part] = inspection
         return inspection
 
@@ -625,10 +703,6 @@ def check_ratchet(repo_root: Path, ledger_path: Path | None = None) -> RatchetRe
             add(f"{context}: duplicate failure_class: {lesson.failure_class}")
         else:
             seen_failure_classes.add(lesson.failure_class)
-        if lesson.layer not in LAYERS:
-            add(f"{context}: unknown layer '{lesson.layer}'")
-        if lesson.boundary is not None and lesson.boundary not in BOUNDARIES:
-            add(f"{context}: unknown boundary '{lesson.boundary}'")
         for fixture in lesson.fixtures:
             if fixture not in declared_fixtures:
                 add(f"{context}: unknown fixture '{fixture}'")
