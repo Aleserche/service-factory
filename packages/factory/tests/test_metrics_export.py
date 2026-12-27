@@ -23,7 +23,9 @@ from build_helpers import (
     run_id_from_output,
     run_row,
 )
+from factory_harness.metrics.run_export import render_run_metrics
 from factory_harness.redaction import Redactor
+from prometheus_client.parser import text_string_to_metric_families
 from service_factory.cli import main
 from service_factory.gates.evidence import GateEvidence
 from service_factory.metrics_export import (
@@ -189,6 +191,27 @@ def _passing_verifier_gates() -> list[GateEvidence]:
             ),
         )
     ]
+
+
+def _record_passing_verifier_gates(**kwargs: Any) -> list[GateEvidence]:
+    gates = _passing_verifier_gates()
+    store = kwargs["store"]
+    run_id = kwargs["run_id"]
+    for gate in gates:
+        store.record_gate_evidence(
+            run_id,
+            gate_id=gate.gate_id,
+            name=gate.name,
+            status=gate.status,
+            required=True,
+            started_at=gate.started_at,
+            finished_at=gate.finished_at,
+            command="gate",
+            exit_code=gate.exit_code,
+            facts=gate.facts,
+            artifacts=[],
+        )
+    return gates
 
 
 def _closed_local_url() -> str:
@@ -450,6 +473,132 @@ def test_cli_run_approve_resume_push_to_same_group_without_changing_outcome(
             ("PUT", group_path)
         ]
         assert run_row(run_dir, run_id)["status"] == "completed"
+
+
+def test_cli_reject_pushes_updated_status_snapshot_without_changing_outcome(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with _fake_gateway() as gateway:
+        runs_dir = configure_scripted(monkeypatch, tmp_path, scenario="default")
+        monkeypatch.setenv(ENV_PUSHGATEWAY_URL, gateway.url)
+
+        code = main(["run", str(PINGPONG_DIR)])
+        captured = capsys.readouterr()
+        assert code == 0, captured
+        run_id = run_id_from_output(captured.out)
+        run_dir = runs_dir / run_id
+        group_path = f"/metrics/job/factory-run/run_id/{run_id}"
+        gateway.requests.clear()
+
+        code = main(["reject", run_id, "--by", "Carol", "--note", "not ready"])
+        captured = capsys.readouterr()
+        assert code == 0, captured
+        assert "status: rejected_by_human" in captured.out
+        assert "warning:" not in captured.err
+        assert [(request.method, request.path) for request in gateway.requests] == [
+            ("PUT", group_path)
+        ]
+        body = gateway.requests[0].body.decode("utf-8")
+        assert "factory_run_info{" in body
+        assert 'status="rejected_by_human"' in body
+        assert run_row(run_dir, run_id)["status"] == "rejected_by_human"
+
+
+def test_cli_reject_push_failure_warns_without_changing_outcome(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with _fake_gateway() as gateway:
+        gateway.status = 500
+        runs_dir = configure_scripted(monkeypatch, tmp_path, scenario="default")
+        monkeypatch.setenv(ENV_PUSHGATEWAY_URL, gateway.url)
+
+        code = main(["run", str(PINGPONG_DIR)])
+        captured = capsys.readouterr()
+        assert code == 0, captured
+        run_id = run_id_from_output(captured.out)
+        gateway.requests.clear()
+
+        code = main(["reject", run_id, "--by", "Carol"])
+        captured = capsys.readouterr()
+        assert code == 0, captured
+        assert "status: rejected_by_human" in captured.out
+        assert "warning: metrics export failed: pushgateway_error" in captured.err
+        assert run_row(runs_dir / run_id, run_id)["status"] == "rejected_by_human"
+
+
+def test_real_pipeline_economics_renders_info_tokens_and_gate_series(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    runs_dir = configure_scripted(monkeypatch, tmp_path, scenario="default")
+
+    code = main(["run", str(PINGPONG_DIR)])
+    captured = capsys.readouterr()
+    assert code == 0, captured
+    run_id = run_id_from_output(captured.out)
+
+    code = main(["approve", run_id, "--by", "Alice"])
+    captured = capsys.readouterr()
+    assert code == 0, captured
+    assert "status: approved_pending_builder" in captured.out
+
+    monkeypatch.setattr(build_module, "run_verifier_gates", _record_passing_verifier_gates)
+    monkeypatch.setattr(
+        resume_module,
+        "make_release_target",
+        lambda **kwargs: StaticReleaseTarget(kwargs["spec"]),
+    )
+    code = main(["run", "--resume", run_id])
+    captured = capsys.readouterr()
+    assert code == 0, captured
+    assert "status: completed" in captured.out
+
+    document = json.loads((runs_dir / run_id / "economics.json").read_text(encoding="utf-8"))
+    assert document["status"] == "completed"
+    text = render_run_metrics(document)
+
+    series: dict[str, list[tuple[dict[str, str], float]]] = {}
+    for family in text_string_to_metric_families(text):
+        for sample in family.samples:
+            series.setdefault(sample.name, []).append((dict(sample.labels), sample.value))
+
+    assert "factory_run_info" in series
+    info_labels = [labels for labels, _ in series["factory_run_info"]]
+    assert len(info_labels) == 1
+    assert info_labels[0]["run_id"] == run_id
+    assert info_labels[0]["model"] == "scripted"
+    assert info_labels[0]["spec"] == "pingpong"
+    assert info_labels[0]["mode"] == "scripted"
+    assert info_labels[0]["status"] == "completed"
+    assert info_labels[0]["success"] == "true"
+
+    assert "factory_run_tokens" in series
+    run_tokens = {
+        labels["token_kind"]: (labels, value)
+        for labels, value in series["factory_run_tokens"]
+        if labels["scope"] == "run" and labels["stage"] == "all"
+    }
+    assert set(run_tokens) >= {"input", "output"}
+    for token_kind in ("input", "output"):
+        labels, value = run_tokens[token_kind]
+        assert labels["run_id"] == run_id
+        assert labels["measurement"] == "fixture"
+        assert value > 0
+
+    assert "factory_run_gate_status" in series
+    gates = {labels["gate"]: labels["status"] for labels, _ in series["factory_run_gate_status"]}
+    assert set(gates) == {f"G{number}" for number in range(1, 10)}
+    assert all(status == "pass" for status in gates.values())
+    for labels, value in series["factory_run_gate_status"]:
+        assert labels["run_id"] == run_id
+        assert labels["model"] == "scripted"
+        assert labels["spec"] == "pingpong"
+        assert value == 1.0
 
 
 def test_cli_http_500_warns_without_changing_run_or_approval_outcome(

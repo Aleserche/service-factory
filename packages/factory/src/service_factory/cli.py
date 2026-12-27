@@ -213,7 +213,7 @@ def _run_approval_command(args: argparse.Namespace, *, config: FactoryConfig) ->
                     file=sys.stderr,
                 )
             else:
-                if args.command == "approve":
+                if args.command in {"approve", "reject"}:
                     warning = export_run_metrics(run_dir, redactor=redactor)
                     if warning is not None:
                         print(redactor.redact_text(f"warning: {warning}"), file=sys.stderr)
