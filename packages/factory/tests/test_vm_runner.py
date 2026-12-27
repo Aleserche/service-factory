@@ -52,6 +52,7 @@ class Call:
     source: str | None = None
     destination: str | None = None
     excludes: list[str] | None = None
+    includes: list[str] | None = None
 
 
 class FakeTransport:
@@ -67,10 +68,22 @@ class FakeTransport:
             return self.handler(list(argv), input_text)
         return Result()
 
-    def rsync(self, source: str, destination: str, excludes: list[str]) -> Result:
+    def rsync(
+        self,
+        source: str,
+        destination: str,
+        excludes: list[str],
+        includes: list[str] | None = None,
+    ) -> Result:
         with self._lock:
             self.calls.append(
-                Call("rsync", source=source, destination=destination, excludes=list(excludes))
+                Call(
+                    "rsync",
+                    source=source,
+                    destination=destination,
+                    excludes=list(excludes),
+                    includes=list(includes or []),
+                )
             )
         if self.handler is not None:
             return self.handler(["rsync", source, destination], None)
@@ -548,6 +561,28 @@ def test_run_one_failing_model_still_reports_other(capsys: pytest.CaptureFixture
     assert meta.model == "model-ok"
 
 
+def test_run_forwards_sanitized_container_stderr_on_success(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def docker(argv: list[str], input_text: str | None) -> Result:
+        return Result(
+            0,
+            f"run_id: {RUN_ID_A}\nstatus: paused_for_approval\n",
+            "warning: metrics export failed: pushgateway_error\nbad\x07\x00line\n",
+        )
+
+    transport = FakeTransport(_env_handler(docker=docker))
+    runner = _runner(transport)
+    rc = runner.run("specs/pingpong", ["model-a"])
+    assert rc == 0
+    captured = capsys.readouterr()
+    assert "warning: metrics export failed: pushgateway_error" in captured.err
+    assert "badline" in captured.err
+    assert "\x07" not in captured.err
+    assert "\x00" not in captured.err
+    assert RUN_ID_A in captured.out
+
+
 def test_run_rejects_invalid_parsed_run_id(capsys: pytest.CaptureFixture[str]) -> None:
     def docker(argv: list[str], input_text: str | None) -> Result:
         return Result(0, "run_id: ../escape\nstatus: paused_for_approval\n")
@@ -635,6 +670,30 @@ def test_approve_no_resume_starts_nothing() -> None:
     assert rc == 0
     assert len(transport.docker_run_calls()) == 1
     assert "-d" not in transport.docker_run_calls()[0]
+
+
+def test_approve_forwards_sanitized_container_stderr_on_success(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    transport = FakeTransport(
+        _metadata_handler(
+            _meta(),
+            docker=lambda argv, input_text: Result(
+                0,
+                f"run_id: {RUN_ID_A}\nstatus: approved\ndecision: approved\n",
+                "warning: metrics export failed: pushgateway_error\nbad\x07\x00line\n",
+            ),
+        )
+    )
+    runner = _runner(transport)
+    rc = runner.approve(RUN_ID_A, by="alice", resume=False)
+    assert rc == 0
+    captured = capsys.readouterr()
+    assert "warning: metrics export failed: pushgateway_error" in captured.err
+    assert "badline" in captured.err
+    assert "\x07" not in captured.err
+    assert "\x00" not in captured.err
+    assert "status: approved" in captured.out
 
 
 def test_approve_refuses_missing_metadata(capsys: pytest.CaptureFixture[str]) -> None:
@@ -847,8 +906,42 @@ def test_deploy_rsyncs_builds_image_and_starts_monitoring() -> None:
     assert rsync.source == f"{local_repo}/"
     assert rsync.destination == f"factory-vm:{REMOTE_REPO_DIR}/"
     assert rsync.excludes is not None
-    for expected in (".git", ".venv", "runs", "docs/superpowers", "__pycache__"):
+    for expected in (
+        ".git",
+        ".venv",
+        "runs",
+        "docs/superpowers",
+        "__pycache__",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".mypy_cache",
+        ".ty_cache",
+        ".env",
+        ".env.*",
+        ".env.local",
+        "secrets",
+        "secrets/",
+        "**/secrets/",
+        "secrets.local.md",
+        "*.pem",
+        "*.key",
+        "*.log",
+        ".superpowers",
+        ".agents",
+        "_bmad",
+        "_bmad-output",
+        ".vscode",
+        ".idea",
+        "skills-lock.json",
+    ):
         assert expected in rsync.excludes
+    assert rsync.includes is not None
+    assert (
+        "/packages/factory/src/service_factory/templates/golden_path/.env.example*"
+        in rsync.includes
+    )
+    assert ".env.example" in rsync.includes
+    assert ".env.example.*" in rsync.includes
 
     argvs = [call.argv for call in transport.run_calls()]
     assert ["mkdir", "-p", REMOTE_RUNS_DIR, REMOTE_CONFIG_DIR, REMOTE_META_DIR] in argvs
@@ -912,6 +1005,39 @@ def test_vm_runner_rejects_bad_host_and_pushgateway() -> None:
         remote_node_ip="10.0.0.5",
     )
     assert runner.pushgateway_url is None
+
+
+def test_ssh_transport_puts_deploy_includes_before_secret_excludes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recorded: list[list[str]] = []
+
+    def fake_run(argv: list[str], **kwargs: Any) -> Any:
+        del kwargs
+        recorded.append(argv)
+        return Result(0)
+
+    monkeypatch.setattr(vm_runner.subprocess, "run", fake_run)
+    transport = SshTransport("factory-vm")
+    transport.rsync(
+        "/local/repo/",
+        "factory-vm:/srv/factory/repo/",
+        vm_runner._DEPLOY_EXCLUDES,
+        includes=vm_runner._DEPLOY_INCLUDES,
+    )
+    argv = recorded[0]
+    include_indexes = [index for index, item in enumerate(argv) if item == "--include"]
+    exclude_indexes = [index for index, item in enumerate(argv) if item == "--exclude"]
+    assert include_indexes
+    assert exclude_indexes
+    assert max(include_indexes) < min(exclude_indexes)
+    template_include = "/packages/factory/src/service_factory/templates/golden_path/.env.example*"
+    template_index = argv.index(template_include)
+    env_exclude_index = argv.index(".env.*")
+    assert template_index < env_exclude_index
+    assert ".env" in argv
+    assert "secrets.local.md" in argv
+    assert ".superpowers" in argv
 
 
 def test_ssh_transport_builds_ssh_and_rsync_commands(

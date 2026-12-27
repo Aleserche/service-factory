@@ -38,16 +38,83 @@ _REVISION_RE = re.compile(r"^[0-9a-fA-F]{4,64}$")
 _MAX_NOTES_LENGTH = 1024
 _MAX_FIELD_LENGTH = 128
 _SAFE_OUTPUT_LIMIT = 600
+_DEPLOY_INCLUDES: tuple[str, ...] = (
+    "/packages/factory/src/service_factory/templates/golden_path/.env.example*",
+    ".env.example",
+    ".env.example.*",
+)
 _DEPLOY_EXCLUDES: tuple[str, ...] = (
+    # Version control, local environments and caches
     ".git",
+    ".gitignore",
     ".venv",
-    "runs",
-    "__pycache__",
+    "**/.venv",
+    ".import_linter_cache",
+    "**/.import_linter_cache",
     ".pytest_cache",
+    "**/.pytest_cache",
     ".ruff_cache",
+    "**/.ruff_cache",
     ".mypy_cache",
+    "**/.mypy_cache",
     ".ty_cache",
+    "**/.ty_cache",
+    "__pycache__",
+    "**/__pycache__",
+    "*.py[cod]",
+    "**/*.py[cod]",
+    "*.egg-info",
+    "**/*.egg-info",
+    ".coverage",
+    "**/.coverage",
+    "htmlcov",
+    "**/htmlcov",
+    "dist",
+    "**/dist",
+    "build",
+    "**/build",
+    # Local run state, planning artifacts and agent assets
+    "runs",
+    "**/runs",
+    ".superpowers",
+    ".agents",
+    "_bmad",
+    "_bmad-output",
+    ".vscode",
+    ".idea",
+    "skills-lock.json",
+    # Docs, screenshots and large report assets are not needed at runtime
     "docs/superpowers",
+    "docs/runs",
+    "docs/live-runs",
+    "docs/assets",
+    "screenshots",
+    "**/*.png",
+    "**/*.jpg",
+    "**/*.jpeg",
+    "**/*.gif",
+    "**/*.webp",
+    # Local secrets and machine-specific overrides (never copy to the VM)
+    ".env",
+    "**/.env",
+    ".env.*",
+    "**/.env.*",
+    ".env.local",
+    "**/.env.local",
+    "*.env",
+    "**/*.env",
+    "secrets",
+    "secrets/",
+    "**/secrets/",
+    "secrets.local.md",
+    "**/secrets.local.md",
+    "**/secrets.env",
+    "*.pem",
+    "**/*.pem",
+    "*.key",
+    "**/*.key",
+    "*.log",
+    "**/*.log",
 )
 _META_KEYS = frozenset({"run_id", "model", "spec_folder", "image"})
 
@@ -406,9 +473,15 @@ class SshTransport:
         return int(result.returncode)
 
     def rsync(
-        self, source: str, destination: str, excludes: Sequence[str]
+        self,
+        source: str,
+        destination: str,
+        excludes: Sequence[str],
+        includes: Sequence[str] = (),
     ) -> subprocess.CompletedProcess[str]:
         argv = ["rsync", "-az", "--delete"]
+        for pattern in includes:
+            argv.extend(["--include", pattern])
         for pattern in excludes:
             argv.extend(["--exclude", pattern])
         argv.extend([source, destination])
@@ -461,9 +534,15 @@ class VmRunner:
         except TypeError, ValueError:
             return _CommandResult(127, "", "invalid transport result")
 
-    def _rsync(self, source: str, destination: str, excludes: Sequence[str]) -> _CommandResult:
+    def _rsync(
+        self,
+        source: str,
+        destination: str,
+        excludes: Sequence[str],
+        includes: Sequence[str] = (),
+    ) -> _CommandResult:
         try:
-            raw = self.transport.rsync(source, destination, list(excludes))
+            raw = self.transport.rsync(source, destination, list(excludes), includes=list(includes))
         except Exception:
             return _CommandResult(127, "", "transport failure")
         try:
@@ -558,6 +637,7 @@ class VmRunner:
             f"{self.local_repo}/",
             f"{self.host}:{REMOTE_REPO_DIR}/",
             _DEPLOY_EXCLUDES,
+            includes=_DEPLOY_INCLUDES,
         )
         if rsync_result.returncode != 0:
             _report_failure("failed to sync repository to the VM", rsync_result)
@@ -623,7 +703,9 @@ class VmRunner:
         result = self._exec(argv)
         run_id, status = self._parse_run_summary(result.stdout)
         exit_code = result.returncode
-        if exit_code != 0:
+        if exit_code == 0:
+            _write_stream_text(sys.stderr, result.stderr)
+        else:
             _report_failure(f"runner container failed for model {model}", result)
         if run_id is None:
             if exit_code == 0:
@@ -769,6 +851,7 @@ class VmRunner:
         if result.returncode != 0:
             _report_failure(f"approval failed for run {validated_run_id}", result)
             return _exit_code(result.returncode)
+        _write_stream_text(sys.stderr, result.stderr)
         _print_output(sys.stdout, result.stdout)
         if not resume:
             print("resume: skipped")
