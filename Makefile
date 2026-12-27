@@ -1,4 +1,4 @@
-.PHONY: check test docker-test format lint lock demo publish publish-pingpong scan-published eval record-demo-approval
+.PHONY: check test docker-test format lint lock demo publish publish-pingpong scan-published eval record-demo-approval bench-gates
 
 check:
 	uv run ruff format --check .
@@ -39,3 +39,6 @@ eval:
 
 record-demo-approval:
 	uv run python scripts/demo.py --record-approval
+
+bench-gates:
+	uv run python scripts/bench_gates.py

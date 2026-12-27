@@ -191,6 +191,7 @@ evidence the same way with `uv run python scripts/scan_published.py docs/live-ru
 | `make scan-published` | Deterministic secret/private-address/kubeconfig/machine-path scan of `docs/runs/` |
 | `make check` | Format, lint, type check, import-architecture boundary, rejection corpus, service-agnostic scans and non-Docker tests (no Docker required) |
 | `make eval` | Docker-backed evaluation gate: `make demo`, full Docker-marked suite (echo-chain end-to-end, fault suite 3/3 + aggregate, metrics coverage, five consecutive runs, release/report/target tests) and published-tree scan |
+| `make bench-gates` | Paired serial vs parallel verifier-gate benchmark on rendered `specs/pingpong` (Docker required; 3 samples by default) |
 | `make test` | Run the full pytest suite (including Docker-marked tests) |
 | `make docker-test` | Run only Docker-marked tests (`pytest -m docker`) |
 | `make record-demo-approval` | Recompute and rewrite `approvals/pingpong-demo.json` from the deterministic PingPong digests |
@@ -311,6 +312,45 @@ records it in the `contract_test_nodes` gate facts. The test starts at Kafka off
 captured before the smoke request and requires a correlated key or a run marker carried
 from the request into a DoD check. Resume rejects an existing workspace whose
 contract test does not match the current factory render.
+
+### Parallel verifier gates
+
+G3 (static quality), G4 (unit tests) and G5 (integration tests) run concurrently from one
+verified workspace snapshot, each in its own room under
+`run_dir/.gate-rooms/<gate_id>/<service_name>`. Gate input identity and reuse eligibility
+are unchanged: digests still use the canonical workspace, gate definition and gate
+environment, so serial and parallel runs share reuse keys and stored passes
+interchangeably. Evidence is finalized in deterministic G3→G4→G5 order, and each gate is
+committed (evidence JSON then `gate_evidence` row, or `gate_reused` trace) as soon as it
+is ready in that order; a completed G3/G4 stays durable while G5 is still running.
+
+Rooms are prepared from the snapshot's manifest entries only (paths, contents and modes,
+empty directories, canonical workspace basename) and contain none of the excluded or
+volatile locations. They isolate ordinary cwd-relative writes made by gate tests, so one
+gate cannot mutate another gate's inputs or the canonical workspace; they are not an OS
+security sandbox (gate code still runs as the same user and could deliberately follow
+absolute or parent-relative paths). A workspace with symlinks or an incomplete scan, or a
+failed room preparation (for example an external change between snapshot and copy), falls
+back to the unchanged serial loop.
+
+Measured on the rendered `specs/pingpong` workspace with default scripted builder writes
+and Docker/Kafka, 3 paired samples with a fresh run directory and store per sample
+(`make bench-gates`, Docker required):
+
+| gate | serial sample range | parallel sample range |
+| --- | --- | --- |
+| G3 static quality | 0.15-0.17 s | 0.15-0.17 s |
+| G4 unit tests | 0.22-0.25 s | 0.23-0.30 s |
+| G5 integration tests | 8.38-8.89 s | 8.39-8.91 s |
+| total gate phase | 8.76-9.27 s | 8.44-8.64 s |
+
+The saving is G3+G4 overlapping the G5 critical path: 0.26-0.83 s per gate phase (median
+0.40 s), positive in all three pairs — about 5% of the gate phase and about 1.4% of a
+fresh 28.4 s demo run. The ceiling in this fixture is G3+G4 because G5 dominates; the
+relative saving grows with more unit tests or a faster external Kafka broker. Run
+`make bench-gates` (or `uv run python scripts/bench_gates.py --samples N`) to reproduce:
+it prints per-sample per-gate and total wall times plus per-pair saving and
+median/min/max, and exits non-zero if any gate fails.
 
 ## Publishing and profile link
 
