@@ -11,7 +11,10 @@ from typing import Any
 from factory_harness.digests import canonical_sha256
 from factory_harness.version import FACTORY_VERSION
 
-from service_factory.gates.source_manifest import canonical_source_digest
+from service_factory.gates.source_manifest import (
+    canonical_source_digest,
+    non_volatile_source_symlink_paths,
+)
 
 _INPUT_IDENTITY_SCHEMA_VERSION = "1"
 _RUNTIME_PACKAGES: tuple[str, ...] = ("ruff", "ty", "pytest")
@@ -42,7 +45,7 @@ def gate_input_digest(
 ) -> str:
     """Returns the prefixed canonical digest of one gate's complete input identity."""
 
-    document = {
+    document: dict[str, Any] = {
         "schema_version": _INPUT_IDENTITY_SCHEMA_VERSION,
         "gate_id": gate_id,
         "source_digest": canonical_source_digest(workspace),
@@ -50,6 +53,9 @@ def gate_input_digest(
         "environment_digest": canonical_sha256(environment),
         "runtime": _runtime_identity(),
     }
+    symlink_paths = non_volatile_source_symlink_paths(workspace)
+    if symlink_paths:
+        document["source_symlink_paths"] = symlink_paths
     return canonical_sha256(document)
 
 

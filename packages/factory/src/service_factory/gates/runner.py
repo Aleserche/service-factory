@@ -23,6 +23,7 @@ from factory_harness.trace import record_trace_event
 from service_factory.gates.evidence import GateEvidence
 from service_factory.gates.identity import gate_input_digest
 from service_factory.gates.reuse import find_reusable_gate
+from service_factory.gates.source_manifest import non_volatile_source_symlink_paths
 
 _CITED_FILE_RE = re.compile(r"(?:src|tests)/[A-Za-z0-9_./-]+\.py")
 _OUTPUT_EXCERPT_CHARS = 4000
@@ -142,7 +143,10 @@ def _gate_definitions() -> dict[str, dict[str, Any]]:
         "G3": {
             "gate_id": "G3",
             "name": "static_quality",
-            "commands": [display for _argv, display in _static_quality_specs()],
+            "commands": [
+                {"argv": list(argv), "display": display}
+                for argv, display in _static_quality_specs()
+            ],
         },
         "G4": {
             "gate_id": "G4",
@@ -573,6 +577,7 @@ def run_verifier_gates(
     """Runs G3 static quality, G4 unit tests and G5 integration tests in order."""
 
     definitions = _gate_definitions()
+    allow_reuse = not non_volatile_source_symlink_paths(workspace)
     gates: list[GateEvidence] = []
     for gate_id in ("G3", "G4", "G5"):
         input_digest = gate_input_digest(
@@ -581,12 +586,16 @@ def run_verifier_gates(
             gate_definition=definitions[gate_id],
             environment=_environment(workspace),
         )
-        reusable = find_reusable_gate(
-            store=store,
-            run_dir=run_dir,
-            run_id=run_id,
-            gate_id=gate_id,
-            input_digest=input_digest,
+        reusable = (
+            find_reusable_gate(
+                store=store,
+                run_dir=run_dir,
+                run_id=run_id,
+                gate_id=gate_id,
+                input_digest=input_digest,
+            )
+            if allow_reuse
+            else None
         )
         if reusable is not None:
             gates.append(reusable)

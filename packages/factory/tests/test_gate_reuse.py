@@ -40,6 +40,7 @@ from service_factory.gates.source_manifest import (
     canonical_source_digest,
     canonical_source_manifest,
     is_volatile_source_path,
+    non_volatile_source_symlink_paths,
 )
 from service_factory.golden_path.manifest import load_template_manifest
 from service_factory.pipeline import build as build_module
@@ -525,7 +526,7 @@ def test_run_verifier_gates_reuses_only_latest_valid_pass_for_same_inputs(
         store.close()
 
 
-def test_run_verifier_gates_reruns_when_linked_source_changes(
+def test_run_verifier_gates_disables_reuse_when_non_volatile_symlink_present(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -536,34 +537,129 @@ def test_run_verifier_gates_reruns_when_linked_source_changes(
         linked = workspace / "src" / "linked.py"
         linked.symlink_to(outside)
         assert "src/linked.py" not in canonical_source_manifest(workspace)
+        assert non_volatile_source_symlink_paths(workspace) == ["src/linked.py"]
 
-        first = _run_gates(workspace, run_dir, store)
-        first_digests = {gate.gate_id: gate.facts["input_digest"] for gate in first}
-        assert fake.counts() == {"G3": 1, "G4": 1, "G5": 1}
-
-        # Unchanged symlink inputs remain reusable.
         _run_gates(workspace, run_dir, store)
         assert fake.counts() == {"G3": 1, "G4": 1, "G5": 1}
+        assert not [
+            event for event in store.list_trace_events(RUN_ID) if event["event"] == "gate_reused"
+        ]
 
-        # Editing the linked target outside the workspace changes the digest and reruns.
-        outside.write_text("VALUE = 2\n", encoding="utf-8")
-        second = _run_gates(workspace, run_dir, store)
+        # An unchanged workspace with a non-volatile symlink still executes every gate.
+        _run_gates(workspace, run_dir, store)
         assert fake.counts() == {"G3": 2, "G4": 2, "G5": 2}
-        for gate in second:
-            assert gate.facts["input_digest"] != first_digests[gate.gate_id]
+        assert len(store.list_gate_evidence(RUN_ID)) == 6
+        assert not [
+            event for event in store.list_trace_events(RUN_ID) if event["event"] == "gate_reused"
+        ]
 
-        # Retargeting the symlink to another file also changes the digest and reruns.
+        # Editing the linked target outside the workspace cannot produce stale reuse.
+        outside.write_text("VALUE = 2\n", encoding="utf-8")
+        _run_gates(workspace, run_dir, store)
+        assert fake.counts() == {"G3": 3, "G4": 3, "G5": 3}
+
+        # Retargeting the symlink cannot produce stale reuse.
         replacement = tmp_path / "replacement_module.py"
         replacement.write_text("VALUE = 2\n", encoding="utf-8")
         linked.unlink()
         linked.symlink_to(replacement)
-        second_digests = {gate.gate_id: gate.facts["input_digest"] for gate in second}
-        third = _run_gates(workspace, run_dir, store)
-        assert fake.counts() == {"G3": 3, "G4": 3, "G5": 3}
-        for gate in third:
-            assert gate.facts["input_digest"] != second_digests[gate.gate_id]
+        _run_gates(workspace, run_dir, store)
+        assert fake.counts() == {"G3": 4, "G4": 4, "G5": 4}
+
+        # A directory symlink and a namespace directory under its linked tree cannot reuse.
+        external_pkg = tmp_path / "external_pkg"
+        external_pkg.mkdir()
+        linked.unlink()
+        linked.symlink_to(external_pkg, target_is_directory=True)
+        _run_gates(workspace, run_dir, store)
+        assert fake.counts() == {"G3": 5, "G4": 5, "G5": 5}
+        (external_pkg / "namespace_pkg").mkdir()
+        _run_gates(workspace, run_dir, store)
+        assert fake.counts() == {"G3": 6, "G4": 6, "G5": 6}
+
+        # Removing the symlink also reruns rather than reusing a prior symlink-workspace pass.
+        linked.unlink()
+        _run_gates(workspace, run_dir, store)
+        assert fake.counts() == {"G3": 7, "G4": 7, "G5": 7}
+        assert not [
+            event for event in store.list_trace_events(RUN_ID) if event["event"] == "gate_reused"
+        ]
+        assert len(store.list_gate_evidence(RUN_ID)) == 21
     finally:
         store.close()
+
+
+def test_volatile_symlink_does_not_disable_reuse(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, run_dir, store, fake = _setup_case(tmp_path, "volatile-symlink", monkeypatch)
+    try:
+        outside = tmp_path / "outside.py"
+        outside.write_text("VALUE = 1\n", encoding="utf-8")
+        volatile = workspace / "__pycache__" / "ignored.py"
+        volatile.parent.mkdir(parents=True, exist_ok=True)
+        volatile.symlink_to(outside)
+        assert non_volatile_source_symlink_paths(workspace) == []
+
+        _run_gates(workspace, run_dir, store)
+        _run_gates(workspace, run_dir, store)
+        assert fake.counts() == {"G3": 1, "G4": 1, "G5": 1}
+        reuse_events = [
+            event for event in store.list_trace_events(RUN_ID) if event["event"] == "gate_reused"
+        ]
+        assert len(reuse_events) == 3
+    finally:
+        store.close()
+
+
+def test_gate_input_identity_does_not_read_symlink_target_contents(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace = _make_workspace(tmp_path)
+    external_dir = tmp_path / "external_tree"
+    nested = external_dir / "nested"
+    nested.mkdir(parents=True)
+    (nested / "module.py").write_text("VALUE = 1\n", encoding="utf-8")
+    link = workspace / "src" / "linked_pkg"
+    link.symlink_to(external_dir, target_is_directory=True)
+    external_root = external_dir.resolve()
+    original_read_bytes = Path.read_bytes
+    target_reads: list[Path] = []
+
+    def guarded_read_bytes(path: Path) -> bytes:
+        try:
+            resolved = path.resolve()
+        except OSError:
+            resolved = path
+        if resolved.is_relative_to(external_root):
+            target_reads.append(resolved)
+            raise AssertionError("identity must not read symlink target contents")
+        return original_read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", guarded_read_bytes)
+    definition = {
+        "gate_id": "G4",
+        "name": "unit_tests",
+        "target": "tests/unit",
+        "require_contract": False,
+    }
+    environment = {
+        "PATH": "/usr/local/bin:/usr/bin:/bin",
+        "PYTHONPATH": str(workspace / "src"),
+    }
+    digest = gate_input_digest(
+        workspace=workspace,
+        gate_id="G4",
+        gate_definition=definition,
+        environment=environment,
+    )
+    assert digest.startswith("sha256:")
+    assert canonical_source_digest(workspace).startswith("sha256:")
+    assert "src/linked_pkg" not in canonical_source_manifest(workspace)
+    assert non_volatile_source_symlink_paths(workspace) == ["src/linked_pkg"]
+    assert target_reads == []
 
 
 def test_run_verifier_gates_reruns_only_gate_with_unreadable_artifact(
@@ -615,7 +711,7 @@ def test_run_verifier_gates_reruns_g3_when_static_definition_changes(
         ]
         monkeypatch.setattr(gate_runner, "_static_quality_specs", lambda: changed_specs)
         assert gate_runner._gate_definitions()["G3"]["commands"] == [
-            display for _argv, display in changed_specs
+            {"argv": argv, "display": display} for argv, display in changed_specs
         ]
 
         second = _run_gates(workspace, run_dir, store)
@@ -631,6 +727,38 @@ def test_run_verifier_gates_reruns_g3_when_static_definition_changes(
             first_digests["G4"],
             first_digests["G5"],
         }
+    finally:
+        store.close()
+
+
+def test_run_verifier_gates_reruns_g3_when_only_argv_changes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, run_dir, store, fake = _setup_case(tmp_path, "g3-argv", monkeypatch)
+    try:
+        first = _run_gates(workspace, run_dir, store)
+        first_digests = {gate.gate_id: gate.facts["input_digest"] for gate in first}
+        original_specs = gate_runner._static_quality_specs()
+        first_argv, first_display = original_specs[0]
+        changed_specs = [
+            ([*first_argv, "--extra-flag"], first_display),
+            *original_specs[1:],
+        ]
+        assert changed_specs[0][1] == first_display
+        monkeypatch.setattr(gate_runner, "_static_quality_specs", lambda: changed_specs)
+        definitions = gate_runner._gate_definitions()
+        assert definitions["G3"]["commands"][0] == {
+            "argv": changed_specs[0][0],
+            "display": first_display,
+        }
+
+        second = _run_gates(workspace, run_dir, store)
+        assert fake.counts() == {"G3": 2, "G4": 1, "G5": 1}
+        assert second[0].facts["input_digest"] != first_digests["G3"]
+        assert second[1].facts["input_digest"] == first_digests["G4"]
+        assert second[2].facts["input_digest"] == first_digests["G5"]
+        assert len(store.list_gate_evidence(RUN_ID)) == 4
     finally:
         store.close()
 
