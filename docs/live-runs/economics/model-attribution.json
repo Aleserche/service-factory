@@ -1,0 +1,61 @@
+{
+  "schema_version": "1",
+  "description": "Documented model attribution for historical live runs. Only runs with direct artifact or committed-document evidence are mapped; other runs remain explicitly unknown.",
+  "runs": {
+    "20261226T133319Z-pingpong-6e7985": {
+      "model_id": "deepseek-v4.1-flash",
+      "provider": "opencode",
+      "source": "approval_note"
+    },
+    "20261226T133506Z-pingpong-a92929": {
+      "model_id": "deepseek-v4.1-flash",
+      "provider": "opencode",
+      "source": "approval_note"
+    },
+    "20261226T134308Z-pingpong-98f5b9": {
+      "model_id": "deepseek-v4.1-flash",
+      "provider": "opencode",
+      "source": "approval_note"
+    },
+    "20261226T134541Z-pingpong-1eecf7": {
+      "model_id": "deepseek-v4.1-flash",
+      "provider": "opencode",
+      "source": "approval_note_and_archive"
+    },
+    "20261226T154421Z-pingpong-33d004": {
+      "model_id": "hy4-flash",
+      "provider": "opencode",
+      "source": "committed_archive"
+    },
+    "20261226T155854Z-pingpong-b2db6a": {
+      "model_id": "muse-ember-1.1",
+      "provider": "opencode",
+      "source": "committed_archive"
+    },
+    "20261227T151038Z-pingpong-c46e48": {
+      "model_id": "deepseek-v4.1-flash",
+      "provider": "opencode",
+      "source": "committed_summary"
+    },
+    "20261227T151125Z-pingpong-504a0f": {
+      "model_id": "hy4-flash",
+      "provider": "opencode",
+      "source": "approval_note_and_summary"
+    },
+    "20261227T151945Z-pingpong-b1ad02": {
+      "model_id": "muse-ember-1.1",
+      "provider": "opencode",
+      "source": "approval_note_and_published"
+    },
+    "20261227T152343Z-pingpong-fa4946": {
+      "model_id": "deepseek-v4.1-flash",
+      "provider": "opencode",
+      "source": "approval_note_and_published"
+    },
+    "20261227T153256Z-pingpong-e787ee": {
+      "model_id": "hy4-flash",
+      "provider": "opencode",
+      "source": "approval_note_and_published"
+    }
+  }
+}

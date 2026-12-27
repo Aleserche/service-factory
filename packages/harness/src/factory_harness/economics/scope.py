@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -40,7 +40,7 @@ def call_scope(
     reason: str = "initial",
     repair_cycle: int | None = None,
     request_digest: str | None = None,
-) -> Iterator[None]:
+) -> Generator[None]:
     """Associates a logical model call and retry reason with nested physical requests."""
     normalized = reason if reason in RETRY_REASONS else "unknown"
     token = _CALL_SCOPE.set(
@@ -59,7 +59,7 @@ def call_scope(
 
 
 @contextmanager
-def route_attempt(index: int) -> Iterator[None]:
+def route_attempt(index: int) -> Generator[None]:
     """Marks the zero-based provider target index within a routing chain."""
     token = _ROUTE_INDEX.set(max(0, int(index)))
     try:

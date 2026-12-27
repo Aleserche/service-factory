@@ -4,6 +4,7 @@ import copy
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from factory_harness.economics.pricing import (
@@ -16,8 +17,8 @@ from factory_harness.economics.pricing import (
 from pydantic import ValidationError
 
 
-def _entry(**overrides: object) -> PricingEntry:
-    data: dict[str, object] = {
+def _entry(**overrides: Any) -> PricingEntry:
+    data: dict[str, Any] = {
         "provider": "openai",
         "model_id": "gpt-test",
         "billing_mode": "payg",
@@ -549,7 +550,9 @@ def test_pricing_models_reject_blank_and_extra_fields() -> None:
     with pytest.raises((ValueError, ValidationError)):
         PricingCatalog(pricing_version="v1", source=" ", entries=[])
     with pytest.raises((ValueError, ValidationError)):
-        PricingCatalog(pricing_version="v1", source="test", entries=[], extra=1)
+        PricingCatalog.model_validate(
+            {"pricing_version": "v1", "source": "test", "entries": [], "extra": 1}
+        )
 
 
 def test_load_pricing_catalog_valid_and_invalid_files(tmp_path: Path) -> None:

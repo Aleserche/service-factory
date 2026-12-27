@@ -12,8 +12,12 @@ from factory_harness.economics.pricing import PricingCatalog
 from factory_harness.redaction import Redactor
 
 
+def _as_dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
 def _value_text(value: Any) -> str:
-    if isinstance(value, Mapping) and "status" in value:
+    if isinstance(value, dict) and "status" in value:
         raw = value.get("value")
         status = value.get("status")
         if raw is None:
@@ -45,7 +49,7 @@ def render_economics_markdown(document: Mapping[str, Any]) -> str:
             f"- Mode: `{document.get('mode', 'unknown')}`",
         ]
     )
-    outcome = document.get("outcome") if isinstance(document.get("outcome"), Mapping) else {}
+    outcome = _as_dict(document.get("outcome"))
     lines.append(f"- Success: `{outcome.get('success', False)}`")
     if outcome.get("failure_stage") is not None:
         lines.append(f"- Failure stage: `{outcome.get('failure_stage')}`")
@@ -53,32 +57,24 @@ def render_economics_markdown(document: Mapping[str, Any]) -> str:
         lines.append(f"- Failure classification: `{outcome.get('failure_classification')}`")
     lines.append(f"- Repair attempts: `{outcome.get('repair_attempts', 0)}`")
     lines.append(f"- Schema retries: `{outcome.get('schema_retries', 0)}`")
-    manual = (
-        outcome.get("manual_interventions")
-        if isinstance(outcome.get("manual_interventions"), Mapping)
-        else {}
-    )
+    manual = _as_dict(outcome.get("manual_interventions"))
     lines.append(
         f"- Manual interventions: `{manual.get('total', 0)}` "
         f"(decisions `{manual.get('human_decisions', 0)}`, "
         f"resumes `{manual.get('resumes', 0)}`)"
     )
     lines.append(f"- Wall clock: {_value_text(document.get('wall_clock'))}")
-    acceptance = (
-        document.get("acceptance")
-        if isinstance(document.get("acceptance"), Mapping)
-        else {"status": "unavailable"}
-    )
+    acceptance = _as_dict(document.get("acceptance")) or {"status": "unavailable"}
     lines.append(f"- Independent acceptance: `{acceptance.get('status', 'unavailable')}`")
     if acceptance.get("reason"):
         lines.append(f"  - Reason: `{acceptance.get('reason')}`")
     lines.append("")
 
-    totals = document.get("totals") if isinstance(document.get("totals"), Mapping) else {}
+    totals = _as_dict(document.get("totals"))
     lines.extend(["## Totals", ""])
     lines.append(f"- Logical calls: `{totals.get('logical_calls', 0)}`")
     lines.append(f"- Physical API requests: `{totals.get('api_requests', 0)}`")
-    usage = totals.get("usage") if isinstance(totals.get("usage"), Mapping) else {}
+    usage = _as_dict(totals.get("usage"))
     if usage:
         lines.append("")
         lines.append("| Token kind | Value |")
@@ -92,7 +88,7 @@ def render_economics_markdown(document: Mapping[str, Any]) -> str:
             "total_tokens",
         ):
             lines.append(f"| {key} | {_md_escape(_value_text(usage.get(key)))} |")
-    cost = document.get("cost") if isinstance(document.get("cost"), Mapping) else {}
+    cost = _as_dict(document.get("cost"))
     if cost:
         lines.append("")
         lines.append(f"- Accounted cost: {_value_text(cost.get('accounted'))}")
@@ -105,7 +101,7 @@ def render_economics_markdown(document: Mapping[str, Any]) -> str:
             )
     lines.append("")
 
-    stages = document.get("stages") if isinstance(document.get("stages"), Mapping) else {}
+    stages = _as_dict(document.get("stages"))
     if stages:
         lines.extend(
             [
@@ -117,10 +113,10 @@ def render_economics_markdown(document: Mapping[str, Any]) -> str:
             ]
         )
         for stage, bundle in stages.items():
-            if not isinstance(bundle, Mapping):
+            if not isinstance(bundle, dict):
                 continue
-            stage_usage = bundle.get("usage") if isinstance(bundle.get("usage"), Mapping) else {}
-            stage_cost = bundle.get("cost") if isinstance(bundle.get("cost"), Mapping) else {}
+            stage_usage = _as_dict(bundle.get("usage"))
+            stage_cost = _as_dict(bundle.get("cost"))
             lines.append(
                 "| "
                 + " | ".join(
@@ -142,7 +138,7 @@ def render_economics_markdown(document: Mapping[str, Any]) -> str:
             )
         lines.append("")
 
-    context = document.get("context") if isinstance(document.get("context"), Mapping) else {}
+    context = _as_dict(document.get("context"))
     if context:
         lines.extend(["## Context", ""])
         for key in (
@@ -166,11 +162,10 @@ def render_economics_markdown(document: Mapping[str, Any]) -> str:
         lines.append("")
 
     warnings = []
-    measurement = document.get("measurement")
-    if isinstance(measurement, Mapping):
-        raw_warnings = measurement.get("warnings")
-        if isinstance(raw_warnings, list):
-            warnings = [str(item) for item in raw_warnings]
+    measurement = _as_dict(document.get("measurement"))
+    raw_warnings = measurement.get("warnings")
+    if isinstance(raw_warnings, list):
+        warnings = [str(item) for item in raw_warnings]
     if warnings:
         lines.extend(["## Warnings", ""])
         lines.extend(f"- `{item}`" for item in warnings)

@@ -128,7 +128,14 @@ No model API key, Kubernetes cluster or registry is required. Scripted mode uses
 make check
 make ratchet
 make eval
+make publish-pingpong
 ```
+
+Scripted and live modes are documented in the [engineering guide](docs/engineering-guide.md);
+the Approval workflow and `LocalTarget` release path use the same guide and the
+[model routing reference](docs/model-routing.md). Published offline evidence lives under
+[`docs/runs/pingpong/`](docs/runs/pingpong/), and the source repository is
+[github.com/aleserche/service-factory](https://github.com/aleserche/service-factory).
 
 ## Limitations
 
@@ -142,6 +149,9 @@ make eval
 
 - [Engineering and operations guide](docs/engineering-guide.md) — commands, approval workflow, runtime semantics, verifier isolation, ratchet, benchmarks and publication.
 - [Model routing](docs/model-routing.md) — providers, configuration and fallback semantics.
+- [Economic observability](docs/economics/README.md) — metrics specification, dictionary,
+  pricing model, gap analysis, ADRs and known limitations.
+- [Historical live-run economics](docs/live-runs/economics/README.md).
 - [Offline evidence](docs/runs/) and [live evidence](docs/live-runs/README.md).
 - [Independent review](docs/live-runs/REVIEW.md).
 

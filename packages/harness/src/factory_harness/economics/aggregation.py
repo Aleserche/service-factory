@@ -286,6 +286,33 @@ def _aggregate_optional_cost(
     return _mv(total, "estimated", None)
 
 
+def _unavailable_cost(reason: str) -> dict[str, Any]:
+    return {
+        "status": "unavailable",
+        "value": None,
+        "reason": reason,
+        "accounted": _mv(None, "unavailable", reason),
+        "provider_reported": _mv(None, "unavailable", reason),
+        "estimated": _mv(None, "unavailable", reason),
+        "marginal": _mv(None, "unavailable", reason),
+        "allocated": _mv(None, "unavailable", reason),
+        "effective": _mv(None, "unavailable", reason),
+        "quota_consumption": _mv(None, "unavailable", reason),
+        "quota_units": [],
+        "credit_consumption": _mv(None, "unavailable", reason),
+        "coverage": {
+            "requests": 0,
+            "provider_reported": 0,
+            "estimated": 0,
+            "zero_marginal": 0,
+            "unavailable": 0,
+        },
+        "pricing_versions": [],
+        "pricing_sources": [],
+        "provider_cost_currencies": [],
+    }
+
+
 def _aggregate_cost(
     requests: Sequence[Mapping[str, Any]],
     evaluated: Sequence[Mapping[str, Any]],
@@ -686,7 +713,8 @@ def _gate_timings(
         if any(value is None for value in member_ms):
             complete = False
             continue
-        overlap_ms = max(0, sum(int(value) for value in member_ms) - int(group_span["duration_ms"]))
+        known_member_ms = [int(value) for value in member_ms if value is not None]
+        overlap_ms = max(0, sum(known_member_ms) - int(group_span["duration_ms"]))
         total_overlap += overlap_ms / 1000.0
     if not group_spans:
         return gate_duration, _mv(None, "unavailable", "gate_group_span_unavailable")
@@ -758,11 +786,16 @@ def _context_bundle(
         if any(cached is None or inp is None for cached, inp in pairs):
             cache_ratio = _mv(None, "unavailable", "cached_or_input_tokens_unavailable")
         else:
-            total_input = sum(float(inp) for _, inp in pairs)
+            known_pairs = [
+                (float(cached), float(inp))
+                for cached, inp in pairs
+                if cached is not None and inp is not None
+            ]
+            total_input = sum(inp for _, inp in known_pairs)
             if total_input <= 0:
                 cache_ratio = _mv(None, "unavailable", "zero_denominator")
             else:
-                total_cached = sum(float(cached) for cached, _ in pairs)
+                total_cached = sum(cached for cached, _ in known_pairs)
                 cache_ratio = _mv(total_cached / total_input, "measured", None)
 
     # Input/output ratio
@@ -776,11 +809,16 @@ def _context_bundle(
         if any(inp is None or out is None for inp, out in values):
             io_ratio = _mv(None, "unavailable", "input_or_output_tokens_unavailable")
         else:
-            total_out = sum(float(out) for _, out in values)
+            known_values = [
+                (float(inp), float(out))
+                for inp, out in values
+                if inp is not None and out is not None
+            ]
+            total_out = sum(out for _, out in known_values)
             if total_out <= 0:
                 io_ratio = _mv(None, "unavailable", "zero_denominator")
             else:
-                total_in = sum(float(inp) for inp, _ in values)
+                total_in = sum(inp for inp, _ in known_values)
                 io_ratio = _mv(total_in / total_out, "measured", None)
 
     input_mv = _aggregate_tokens(requests, "input_tokens")
@@ -1066,6 +1104,13 @@ def _bundle_for_subset(
         units=units,
         compactions=compactions,
     )
+    if any(str(row.get("reason") or "") == "unknown" for row in requests):
+        retry_cost = _unavailable_cost("retry_reason_unavailable")
+    else:
+        retry_cost = _aggregate_cost(
+            [row for row, _ in retry_pairs],
+            [item for _, item in retry_pairs],
+        )
     return {
         "logical_calls": sum(
             1
@@ -1082,10 +1127,7 @@ def _bundle_for_subset(
         "operation_duration": operation_duration,
         "usage": _usage_bundle(requests),
         "cost": cost,
-        "retry_cost": _aggregate_cost(
-            [row for row, _ in retry_pairs],
-            [item for _, item in retry_pairs],
-        ),
+        "retry_cost": retry_cost,
         "repair_cost": _aggregate_cost(
             [row for row, _ in repair_pairs],
             [item for _, item in repair_pairs],

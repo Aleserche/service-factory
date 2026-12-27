@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from factory_harness.digests import sha256_bytes
 from factory_harness.economics.recorder import (
     EconomicsRecorder,
     RecordingModelAdapter,
@@ -12,6 +13,7 @@ from factory_harness.economics.recorder import (
 from factory_harness.economics.scope import call_scope
 from factory_harness.faults import FaultController, FaultInjectingAdapter, FaultPlan, ModelFault
 from factory_harness.limits import LimitTracker, RunLimits
+from factory_harness.loop import run_tool_loop
 from factory_harness.metrics.registry import HarnessMetrics
 from factory_harness.model import (
     ModelMessage,
@@ -25,7 +27,14 @@ from factory_harness.model import (
     call_model_structured,
 )
 from factory_harness.redaction import Redactor
+from factory_harness.stage_config import StageConfig, StageLimitsRef
 from factory_harness.state.store import RunStore
+from factory_harness.tools import (
+    FileDigest,
+    ToolExecutor,
+    WorkspacePolicy,
+    build_workspace_tool_registry,
+)
 
 RUN_ID = "20261227T120000Z-recorder-a1b2c3"
 
@@ -302,7 +311,7 @@ def test_cached_response_replays_without_new_paid_request(tmp_path: Path) -> Non
         )
         limits = LimitTracker(RunLimits(max_schema_retries=0))
         limits.begin_stage("spec_gate")
-        kwargs = dict(
+        kwargs: dict[str, Any] = dict(
             store=store,
             run_id=RUN_ID,
             stage="spec_gate",
@@ -402,5 +411,157 @@ def test_real_openai_adapter_is_wrapped_by_bind_economics(tmp_path: Path) -> Non
         # The wrapper is used by call_model_structured; the transport is never called here.
         assert callable(adapter.complete)
         assert call_id == store.list_model_calls(RUN_ID)[0]["id"]
+    finally:
+        store.close()
+
+
+def test_tool_loop_records_resume_recovery_schema_retry_tool_continuation_and_repair_cycle(
+    tmp_path: Path,
+) -> None:
+    workspace = tmp_path / "workspace" / "demo"
+    (workspace / "src" / "demo" / "domain").mkdir(parents=True)
+    (workspace / "tests" / "unit").mkdir(parents=True)
+    readme = workspace / "README.md"
+    readme.write_text("# Protected\n", encoding="utf-8")
+    policy = WorkspacePolicy(
+        service_name="demo",
+        package="demo",
+        template_version="0.1.0",
+        template_manifest_digest="sha256:" + "a" * 64,
+        writable_globs=["src/demo/domain/**", "tests/unit/**"],
+        protected_files=[FileDigest(path="README.md", sha256=sha256_bytes(readme.read_bytes()))],
+    )
+    manifest = workspace / ".factory" / "protected_manifest.json"
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(policy.model_dump_json(), encoding="utf-8")
+
+    store = RunStore(tmp_path / "state.sqlite3")
+    try:
+        store.create_run(RUN_ID, "demo", "scripted", "0.1.0")
+        pending_call_id, _ = _start_call(store, stage="builder")
+        store.start_model_api_request(
+            RUN_ID,
+            logical_call_id=pending_call_id,
+            stage="builder",
+            model_call_index=1,
+            attempt=1,
+            scenario="default",
+            request_digest="sha256:" + "a" * 64,
+            provider="p",
+            adapter="custom",
+            model_id="fake-model",
+            reason="initial",
+            fallback_index=0,
+            repair_cycle=1,
+        )
+        store.interrupt_pending_model_api_requests(RUN_ID)
+
+        stage_config = StageConfig(
+            config_version="1",
+            prompt_version="test-v1",
+            prompt_id="test-v1",
+            prompt="Use workspace tools.",
+            skills=["workspace-rules"],
+            tool_allowlist=["list_files", "finish_stage"],
+            context_recipe=["plan"],
+            guardrails=["no protected edits"],
+            output_schema={"type": "object", "properties": {"ok": {"type": "boolean"}}},
+            limits=StageLimitsRef(
+                stage="builder",
+                max_calls=10,
+                max_tool_calls=10,
+                max_tokens=80_000,
+                max_wall_clock_s=600,
+            ),
+        )
+        limits = LimitTracker(RunLimits(max_iterations=20, max_tool_calls=20, max_tokens=200_000))
+        limits.begin_stage("builder", stage_config.limits.resolve(limits.limits.stages))
+        metrics = HarnessMetrics()
+        metrics.record_stage_started("builder")
+        registry = build_workspace_tool_registry()
+        executor = ToolExecutor(
+            registry=registry,
+            store=store,
+            run_id=RUN_ID,
+            stage="builder",
+            limits=limits,
+            metrics=metrics,
+            redactor=Redactor(),
+            workspace=workspace,
+            policy=policy,
+            allowlist=list(stage_config.tool_allowlist),
+        )
+        usage = ModelUsage(
+            input_tokens=5,
+            output_tokens=2,
+            total_tokens=7,
+            total_tokens_source="derived",
+            source="scripted_fixture",
+            semantics="scripted_fixture_v1",
+        )
+        inner = _SequenceAdapter(
+            [
+                ModelResponse(content="no tools", usage=usage),
+                ModelResponse(
+                    tool_calls=[
+                        {
+                            "id": "call_list",
+                            "type": "function",
+                            "function": {"name": "list_files", "arguments": "{}"},
+                        }
+                    ],
+                    finish_reason="tool_calls",
+                    usage=usage,
+                ),
+                ModelResponse(
+                    tool_calls=[
+                        {
+                            "id": "call_finish",
+                            "type": "function",
+                            "function": {
+                                "name": "finish_stage",
+                                "arguments": json.dumps({"summary": "done"}),
+                            },
+                        }
+                    ],
+                    finish_reason="tool_calls",
+                    usage=usage,
+                ),
+            ]
+        )
+        recorder = EconomicsRecorder(store=store, run_id=RUN_ID, redactor=Redactor())
+        adapter = RecordingModelAdapter(inner, recorder, provider="p", adapter_kind="custom")
+        run_tool_loop(
+            store=store,
+            run_id=RUN_ID,
+            stage="builder",
+            adapter=adapter,
+            adapter_name="custom",
+            scenario="default",
+            limits=limits,
+            metrics=metrics,
+            redactor=Redactor(),
+            stage_config=stage_config,
+            model_alias="fake-model",
+            base_messages=[
+                ModelMessage(role="system", content="policy"),
+                ModelMessage(role="user", content="task"),
+            ],
+            registry=registry,
+            executor=executor,
+            start_call_index=1,
+            start_tool_sequence=1,
+            repair_cycle=2,
+        )
+
+        rows = store.list_model_api_requests(RUN_ID)
+        assert [(row["status"], row["reason"], row["repair_cycle"]) for row in rows] == [
+            ("interrupted", "initial", 1),
+            ("completed", "resume_recovery", 2),
+            ("completed", "schema_retry", 2),
+            ("completed", "tool_continuation", 2),
+        ]
+        assert rows[0]["billing_status"] == "unknown"
+        assert rows[1]["billing_status"] == "fixture"
     finally:
         store.close()

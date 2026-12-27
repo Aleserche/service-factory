@@ -1,0 +1,484 @@
+{
+  "schema_version": "1",
+  "title": "Service Factory economic metrics dictionary",
+  "specification": "docs/economics/metrics-spec.md",
+  "measurement_statuses": [
+    "measured",
+    "estimated",
+    "fixture",
+    "partial",
+    "zero_marginal",
+    "unavailable"
+  ],
+  "units": {
+    "tokens": "provider-reported token count (cached/reasoning are subsets; never added twice)",
+    "seconds": "wall-clock or monotonic duration in seconds",
+    "usd": "currency amount in USD when explicitly priced or provider-reported in USD"
+  },
+  "metrics": [
+    {
+      "name": "logical_calls",
+      "category": "requests",
+      "unit": "count",
+      "definition": "Logical model call rows linked to a run and stage, including cache replays and schema retries.",
+      "source": "model_calls",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "api_requests",
+      "category": "requests",
+      "unit": "count",
+      "definition": "Physical provider request attempts. Routing fallback, unavailable retries and resume recovery each create a separate row.",
+      "source": "model_api_requests (or legacy model_calls reconstruction)",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "requests_by_outcome",
+      "category": "requests",
+      "unit": "count",
+      "definition": "Physical request counts by outcome (success, unavailable, error, interrupted).",
+      "source": "model_api_requests",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "input_tokens",
+      "category": "usage",
+      "unit": "tokens",
+      "definition": "Provider prompt/input tokens including cached input.",
+      "source": "provider usage / scripted fixture / ledger",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "output_tokens",
+      "category": "usage",
+      "unit": "tokens",
+      "definition": "Provider completion/output tokens including reasoning tokens when the provider reports them as a subset.",
+      "source": "provider usage / scripted fixture / ledger",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "cached_input_tokens",
+      "category": "usage",
+      "unit": "tokens",
+      "definition": "Subset of input tokens served from provider prompt cache; never added to input_tokens.",
+      "source": "provider usage details when reported",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "cache_write_tokens",
+      "category": "usage",
+      "unit": "tokens",
+      "definition": "Optional separate provider cache-write token class; not added to input/output totals.",
+      "source": "provider usage details when reported",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "reasoning_tokens",
+      "category": "usage",
+      "unit": "tokens",
+      "definition": "Subset of output tokens spent on reasoning when reported; never added to output_tokens.",
+      "source": "provider usage details when reported",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "total_tokens",
+      "category": "usage",
+      "unit": "tokens",
+      "definition": "Provider total_tokens when present; otherwise derived as measured input_tokens + output_tokens with total_tokens_source=derived.",
+      "source": "provider usage / ledger",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "wall_clock",
+      "category": "time",
+      "unit": "seconds",
+      "definition": "Active wall-clock time; human gate pause is excluded. Attempt total uses metrics.json wall_clock_s when available, otherwise completed stage spans.",
+      "source": "operation_spans / metrics.json / legacy trace",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "model_api_duration",
+      "category": "time",
+      "unit": "seconds",
+      "definition": "Sum of physical provider request durations in a stage or run.",
+      "source": "model_api_requests.duration_ms",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "tool_duration",
+      "category": "time",
+      "unit": "seconds",
+      "definition": "Sum of tool_result durations for harness workspace tools.",
+      "source": "trace_events tool_result",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "gate_duration",
+      "category": "time",
+      "unit": "seconds",
+      "definition": "Sum of verifier gate execution spans (G3-G5), separate from wall-clock when gates run in parallel.",
+      "source": "operation_spans operation=gate",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "parallel_overlap",
+      "category": "time",
+      "unit": "seconds",
+      "definition": "Sum over parallel gate groups of max(0, sum(gate durations) - gate_group wall duration).",
+      "source": "operation_spans operation=gate and gate_group",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "operation_duration",
+      "category": "time",
+      "unit": "seconds",
+      "definition": "Sum of model_api_duration, tool_duration and gate_duration; contrasted with wall_clock to expose parallel overlap.",
+      "source": "economics aggregation",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "provider_reported_cost",
+      "category": "cost",
+      "unit": "USD when provider currency is USD",
+      "definition": "Provider-reported request cost when an adapter supplies explicit cost and currency; unavailable otherwise.",
+      "source": "model_api_requests.provider_reported_cost",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "estimated_cost",
+      "category": "cost",
+      "unit": "USD",
+      "definition": "Deterministic estimate from measured usage and an external versioned pricing catalog.",
+      "source": "economics/pricing.py + pricing catalog",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "marginal_cost",
+      "category": "cost",
+      "unit": "entry currency or USD",
+      "definition": "Explicit per-request marginal cost for subscription/credit/free/local pricing; zero marginal never removes resource usage reporting.",
+      "source": "pricing catalog",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "allocated_cost",
+      "category": "cost",
+      "unit": "USD",
+      "definition": "Explicitly allocated subscription cost per request; unavailable unless the catalog supplies an allocation rule.",
+      "source": "pricing catalog allocated_per_request",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "effective_cost",
+      "category": "cost",
+      "unit": "USD",
+      "definition": "Allocated cost when available, otherwise marginal cost; basis is reported separately.",
+      "source": "pricing catalog evaluation",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "quota_consumption",
+      "category": "cost",
+      "unit": "configured quota unit or tokens",
+      "definition": "Explicit quota units when configured, otherwise measured total tokens; no invented provider coefficients.",
+      "source": "pricing catalog + usage",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "credit_consumption",
+      "category": "cost",
+      "unit": "catalog credit/currency unit",
+      "definition": "Explicit credit consumption from a credit pricing entry; USD conversion only when catalog supplies credit_usd_value.",
+      "source": "pricing catalog",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "retry_cost",
+      "category": "cost",
+      "unit": "USD",
+      "definition": "Accounted cost of physical requests whose reason is schema_retry, unavailable_retry or resume_recovery.",
+      "source": "economics aggregation over model_api_requests",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "repair_cost",
+      "category": "cost",
+      "unit": "USD",
+      "definition": "Accounted cost of physical model requests in verifier_repair.",
+      "source": "economics aggregation",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "fallback_cost",
+      "category": "cost",
+      "unit": "USD",
+      "definition": "Accounted cost of physical requests with fallback_index > 0 (ordered routing fallback).",
+      "source": "economics aggregation",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "estimated_request_tokens",
+      "category": "context",
+      "unit": "estimated tokens",
+      "definition": "Deterministic char_div_4_v1 estimate of all selected messages and tool definitions per logical context.",
+      "source": "model_contexts.estimated_request_tokens",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "system_instruction_tokens",
+      "category": "context",
+      "unit": "estimated tokens",
+      "definition": "Estimated tokens in system-role messages.",
+      "source": "model_contexts",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "tool_definition_tokens",
+      "category": "context",
+      "unit": "estimated tokens",
+      "definition": "Estimated tokens in serialized tool schemas.",
+      "source": "model_contexts",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "conversation_history_tokens",
+      "category": "context",
+      "unit": "estimated tokens",
+      "definition": "Estimated tokens in assistant turns and follow-up user feedback.",
+      "source": "model_contexts",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "tool_result_tokens",
+      "category": "context",
+      "unit": "estimated tokens",
+      "definition": "Estimated tokens in tool-result messages.",
+      "source": "model_contexts",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "selected_context_tokens",
+      "category": "context",
+      "unit": "estimated tokens",
+      "definition": "Estimated tokens in the initial user-selected context message.",
+      "source": "model_contexts",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "unique_introduced_tokens",
+      "category": "context",
+      "unit": "estimated tokens",
+      "definition": "Sum of token estimates for unique salted content-unit digests introduced in a run or stage.",
+      "source": "context_units",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "introduced_tokens",
+      "category": "context",
+      "unit": "estimated tokens",
+      "definition": "Estimated tokens in unique content units first seen in a request.",
+      "source": "model_contexts.introduced_tokens",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "repeated_tokens",
+      "category": "context",
+      "unit": "estimated tokens",
+      "definition": "Estimated request tokens minus newly introduced unique context tokens (clamped at zero).",
+      "source": "model_contexts.repeated_tokens",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "compaction_saved_tokens",
+      "category": "context",
+      "unit": "estimated tokens",
+      "definition": "Sum of max(0, before_tokens - after_tokens) from context compaction events.",
+      "source": "context_compaction_events",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "cache_hit_ratio",
+      "category": "context",
+      "unit": "ratio",
+      "definition": "sum(cached_input_tokens) / sum(input_tokens) only when every contributing request has both fields and input sum > 0.",
+      "source": "provider usage",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "input_output_ratio",
+      "category": "context",
+      "unit": "ratio",
+      "definition": "sum(input_tokens) / sum(output_tokens) when complete and output sum > 0.",
+      "source": "provider usage",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "context_amplification_factor",
+      "aliases": ["CAF", "caf"],
+      "category": "context",
+      "unit": "ratio",
+      "definition": "Cumulative provider-measured input tokens divided by unique introduced context tokens estimated with char_div_4_v1.",
+      "formula": "sum(input_tokens over physical requests) / unique_introduced_tokens",
+      "status_semantics": "estimated (mixed measured numerator and estimated denominator); fixture for scripted input; unavailable when input tokens or unique context are unavailable or denominator is zero.",
+      "source": "model_api_requests + context_units",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "caf_proxy",
+      "category": "context",
+      "unit": "ratio",
+      "definition": "Fully deterministic fallback: cumulative estimated request tokens divided by unique introduced context tokens.",
+      "formula": "sum(estimated_request_tokens) / unique_introduced_tokens",
+      "source": "model_contexts + context_units",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "failure_stage",
+      "category": "outcome",
+      "unit": "classification",
+      "definition": "Stage where the attempt failed, was rejected, hit a limit or was interrupted; null on success.",
+      "source": "durable run state, trace and gates",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "failure_classification",
+      "category": "outcome",
+      "unit": "classification",
+      "definition": "Bounded failure classification from error code, status or interrupted pending request state.",
+      "source": "durable run state and trace",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "manual_interventions",
+      "category": "outcome",
+      "unit": "count",
+      "definition": "Human approval/rejection decisions plus resume invocations recorded in durable state.",
+      "source": "approvals + trace resume events",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "repair_attempts",
+      "category": "outcome",
+      "unit": "count",
+      "definition": "Repair attempts recorded in the latest checkpoint counters.",
+      "source": "checkpoints.counters_json",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "schema_retries",
+      "category": "outcome",
+      "unit": "count",
+      "definition": "Schema-validation retries recorded in the latest checkpoint counters.",
+      "source": "checkpoints.counters_json",
+      "artifact": "economics.json"
+    },
+    {
+      "name": "cost_per_attempt",
+      "category": "kpi",
+      "unit": "USD per attempt",
+      "definition": "Total effective accounted cost divided by total attempts.",
+      "formula": "total_cost / total_attempts",
+      "denominator": "all attempts in cohort",
+      "status_semantics": "unavailable cost_incomplete when any attempt cost is missing; zero_denominator for empty cohort.",
+      "artifact": "cohort economics.json / economics.md"
+    },
+    {
+      "name": "cost_per_successful_service",
+      "category": "kpi",
+      "unit": "USD per successful service",
+      "definition": "Total cost of all attempts divided by number of G1-G9 passing attempts.",
+      "formula": "total_cost / successful_attempts",
+      "denominator": "G1-G9 passing completed attempts",
+      "status_semantics": "unavailable zero_denominator when none pass; cost_incomplete without complete cost coverage.",
+      "artifact": "cohort economics.json / economics.md"
+    },
+    {
+      "name": "cost_per_accepted_service",
+      "category": "kpi",
+      "unit": "USD per accepted service",
+      "definition": "Total cost of all attempts divided by independently accepted services.",
+      "formula": "total_cost / independently_accepted_services",
+      "denominator": "accepted records from explicit independent acceptance input; never G1-G9",
+      "status_semantics": "unavailable independent_acceptance_unavailable when no acceptance records exist; zero_denominator when records exist but none accepted.",
+      "artifact": "cohort economics.json / economics.md"
+    },
+    {
+      "name": "cost_per_quality_level",
+      "category": "kpi",
+      "unit": "USD per qualifying service",
+      "definition": "Total cost of all attempts divided by attempts meeting an explicit independent quality threshold.",
+      "formula": "total_cost / count(independent_quality_score >= threshold)",
+      "denominator": "independently scored services at or above explicit threshold",
+      "status_semantics": "unavailable quality_threshold_unavailable or quality_evidence_unavailable; zero_denominator when threshold supplied but none qualify.",
+      "artifact": "cohort economics.json / economics.md"
+    },
+    {
+      "name": "first_pass_success_rate",
+      "category": "kpi",
+      "unit": "ratio",
+      "definition": "Successful first attempts divided by total first attempts.",
+      "formula": "successful_first_attempts / first_attempts",
+      "denominator": "first attempt per (service_name, spec_digest, model_identity, factory_version), ordered by (created_at, run_id)",
+      "artifact": "cohort economics.json / economics.md"
+    },
+    {
+      "name": "overall_attempt_success_rate",
+      "category": "kpi",
+      "unit": "ratio",
+      "definition": "Successful attempts divided by total attempts.",
+      "formula": "successful_attempts / total_attempts",
+      "denominator": "all attempts in cohort",
+      "artifact": "cohort economics.json / economics.md"
+    },
+    {
+      "name": "repair_cost_ratio",
+      "category": "kpi",
+      "unit": "ratio",
+      "definition": "Repair cost divided by total cost.",
+      "formula": "repair_cost / total_cost",
+      "denominator": "total effective accounted cost in cohort",
+      "status_semantics": "unavailable when repair or total cost coverage is incomplete or total cost is zero; non-cost repair attempts remain in repair_attempts.",
+      "artifact": "cohort economics.json / economics.md"
+    },
+    {
+      "name": "failure_waste_ratio",
+      "category": "kpi",
+      "unit": "ratio",
+      "definition": "Cost of unsuccessful attempts divided by total cost.",
+      "formula": "sum(cost of attempts where success=false) / total_cost",
+      "denominator": "total effective accounted cost in cohort",
+      "status_semantics": "unavailable when failed-attempt or total cost coverage is incomplete or total cost is zero.",
+      "artifact": "cohort economics.json / economics.md"
+    },
+    {
+      "name": "retry_overhead_ratio",
+      "category": "kpi",
+      "unit": "ratio",
+      "definition": "Retry cost divided by total cost.",
+      "formula": "retry_cost / total_cost",
+      "denominator": "total effective accounted cost in cohort",
+      "status_semantics": "the set of retry requests is schema_retry, unavailable_retry and resume_recovery reasons; fallback cost is reported separately; unavailable when coverage is incomplete or total cost is zero.",
+      "artifact": "cohort economics.json / economics.md"
+    },
+    {
+      "name": "tokens_per_successful_service",
+      "category": "kpi",
+      "unit": "tokens per successful service",
+      "definition": "Total tokens consumed by all attempts divided by number of successful G1-G9 attempts.",
+      "formula": "sum(total_tokens of all attempts) / successful_attempts",
+      "denominator": "G1-G9 passing completed attempts",
+      "status_semantics": "unavailable zero_denominator when none pass; tokens_incomplete when total_tokens are partial/unavailable.",
+      "artifact": "cohort economics.json / economics.md"
+    },
+    {
+      "name": "time_per_successful_service",
+      "category": "kpi",
+      "unit": "seconds per successful service",
+      "definition": "Active wall-clock time of all attempts divided by number of successful G1-G9 attempts.",
+      "formula": "sum(attempt wall_clock_s) / successful_attempts",
+      "denominator": "G1-G9 passing completed attempts",
+      "status_semantics": "unavailable zero_denominator when none pass; time_incomplete when wall-clock time is unavailable.",
+      "artifact": "cohort economics.json / economics.md"
+    }
+  ]
+}

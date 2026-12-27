@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from factory_harness.economics.context_analysis import analyze_request_context
 from factory_harness.economics.scope import current_call_scope
@@ -217,12 +217,12 @@ def _bind_adapter(
     if isinstance(adapter, (OpenAICompatibleAdapter, ScriptedAdapter)) or wrap_unknown:
         kind = _adapter_kind(adapter)
         return RecordingModelAdapter(
-            adapter,  # type: ignore[arg-type]
+            cast(ModelAdapter, adapter),
             recorder,
             provider=kind,
             adapter_kind=kind,
         )
-    return adapter  # type: ignore[return-value]
+    return cast(ModelAdapter, adapter)
 
 
 def bind_economics(

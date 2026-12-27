@@ -31,6 +31,10 @@ KPI_NAMES: tuple[tuple[str, str], ...] = (
 )
 
 
+def _as_dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
 def _number(value: Any) -> float | None:
     if isinstance(value, bool) or value is None:
         return None
@@ -85,7 +89,7 @@ def _apply_attribution(
     run_id = doc.get("run_id")
     if attribution and isinstance(run_id, str) and run_id in attribution:
         record = attribution[run_id]
-        existing_model = doc.get("model") if isinstance(doc.get("model"), Mapping) else {}
+        existing_model = _as_dict(doc.get("model"))
         providers = existing_model.get("providers") or []
         if record.get("provider"):
             providers = [record["provider"]]
@@ -119,7 +123,7 @@ def _acceptance_for(
             ),
         }
     raw = doc.get("acceptance")
-    if isinstance(raw, Mapping) and raw.get("status") in {"accepted", "rejected"}:
+    if isinstance(raw, dict) and raw.get("status") in {"accepted", "rejected"}:
         return {
             "status": raw.get("status"),
             "reason": None,
@@ -131,12 +135,12 @@ def _acceptance_for(
 
 
 def _cost_accounted(doc: Mapping[str, Any], key: str = "cost") -> tuple[str, float | None]:
-    totals = doc.get("totals") if isinstance(doc.get("totals"), Mapping) else {}
+    totals = _as_dict(doc.get("totals"))
     if key == "cost":
-        bundle = totals.get("cost") if isinstance(totals.get("cost"), Mapping) else {}
+        bundle = _as_dict(totals.get("cost"))
     else:
-        bundle = totals.get(key) if isinstance(totals.get(key), Mapping) else {}
-    accounted = bundle.get("accounted") if isinstance(bundle.get("accounted"), Mapping) else {}
+        bundle = _as_dict(totals.get(key))
+    accounted = _as_dict(bundle.get("accounted"))
     status = str(accounted.get("status") or bundle.get("status") or "unavailable")
     value = _number(accounted.get("value"))
     if value is None:
@@ -239,15 +243,13 @@ def _sum_metric(
 
 
 def _token_metric(doc: Mapping[str, Any], key: str) -> Mapping[str, Any]:
-    totals = doc.get("totals") if isinstance(doc.get("totals"), Mapping) else {}
-    usage = totals.get("usage") if isinstance(totals.get("usage"), Mapping) else {}
-    raw = usage.get(key)
-    return raw if isinstance(raw, Mapping) else {}
+    totals = _as_dict(doc.get("totals"))
+    usage = _as_dict(totals.get("usage"))
+    return _as_dict(usage.get(key))
 
 
 def _wall_metric(doc: Mapping[str, Any]) -> Mapping[str, Any]:
-    raw = doc.get("wall_clock")
-    return raw if isinstance(raw, Mapping) else {}
+    return _as_dict(doc.get("wall_clock"))
 
 
 def _kpi(
@@ -305,8 +307,9 @@ def _ratio_kpis(
 
 
 def _model_key(doc: Mapping[str, Any]) -> str:
-    model = doc.get("model") if isinstance(doc.get("model"), Mapping) else {}
-    ids = model.get("ids") if isinstance(model.get("ids"), list) else []
+    model = _as_dict(doc.get("model"))
+    raw_ids = model.get("ids")
+    ids = raw_ids if isinstance(raw_ids, list) else []
     cleaned = sorted(str(item) for item in ids if item)
     return ",".join(cleaned) if cleaned else "unknown"
 
@@ -346,15 +349,16 @@ def _run_summary(
     first_attempt: bool,
     acceptance: Mapping[str, Any],
 ) -> dict[str, Any]:
-    totals = doc.get("totals") if isinstance(doc.get("totals"), Mapping) else {}
-    outcome = doc.get("outcome") if isinstance(doc.get("outcome"), Mapping) else {}
+    totals = _as_dict(doc.get("totals"))
+    outcome = _as_dict(doc.get("outcome"))
     cost_status, cost_value = _cost_accounted(doc, "cost")
     repair_status, repair_value = _cost_accounted(doc, "repair_cost")
     retry_status, retry_value = _cost_accounted(doc, "retry_cost")
     fallback_status, fallback_value = _cost_accounted(doc, "fallback_cost")
-    model = doc.get("model") if isinstance(doc.get("model"), Mapping) else {}
-    context = doc.get("context") if isinstance(doc.get("context"), Mapping) else {}
+    model = _as_dict(doc.get("model"))
+    context = _as_dict(doc.get("context"))
     token_metric = _token_metric(doc, "total_tokens")
+    manual = _as_dict(outcome.get("manual_interventions"))
     return {
         "run_id": doc.get("run_id"),
         "created_at": doc.get("created_at"),
@@ -367,9 +371,13 @@ def _run_summary(
         "success": bool(outcome.get("success")),
         "failure_stage": outcome.get("failure_stage"),
         "failure_classification": outcome.get("failure_classification"),
+        "repair_attempts": int(outcome.get("repair_attempts") or 0),
+        "schema_retries": int(outcome.get("schema_retries") or 0),
+        "manual_interventions": int(manual.get("total") or 0),
         "first_attempt": first_attempt,
         "logical_calls": int(totals.get("logical_calls") or 0),
         "api_requests": int(totals.get("api_requests") or 0),
+        "requests_by_outcome": dict(totals.get("requests_by_outcome") or {}),
         "wall_clock_s": _number(_wall_metric(doc).get("value")),
         "wall_clock_status": _wall_metric(doc).get("status"),
         "input_tokens": _number(_token_metric(doc, "input_tokens").get("value")),
@@ -385,7 +393,7 @@ def _run_summary(
         "fallback_cost": fallback_value,
         "fallback_cost_status": fallback_status,
         "caf": _number((context.get("caf") or {}).get("value"))
-        if isinstance(context.get("caf"), Mapping)
+        if isinstance(context.get("caf"), dict)
         else None,
         "acceptance_status": acceptance.get("status"),
     }
@@ -428,11 +436,7 @@ def _by_model(
         wall_sum = _sum_mv(group, _wall_metric)
         unique_sum = _sum_mv(
             group,
-            lambda doc: (
-                (doc.get("context") or {}).get("unique_introduced_tokens")
-                if isinstance(doc.get("context"), Mapping)
-                else None
-            ),
+            lambda doc: _as_dict(doc.get("context")).get("unique_introduced_tokens"),
         )
         if (
             input_sum["value"] is not None
@@ -449,9 +453,7 @@ def _by_model(
                 str(stage)
                 for doc in group
                 for stage in (
-                    (doc.get("stages") or {}).keys()
-                    if isinstance(doc.get("stages"), Mapping)
-                    else []
+                    (doc.get("stages") or {}).keys() if isinstance(doc.get("stages"), dict) else []
                 )
             }
         )
@@ -459,18 +461,16 @@ def _by_model(
             stage_docs = [
                 doc
                 for doc in group
-                if isinstance(doc.get("stages"), Mapping) and stage in doc["stages"]
+                if isinstance(doc.get("stages"), dict) and stage in doc["stages"]
             ]
             stage_bundles = [
-                doc["stages"][stage]
-                for doc in stage_docs
-                if isinstance(doc["stages"][stage], Mapping)
+                doc["stages"][stage] for doc in stage_docs if isinstance(doc["stages"][stage], dict)
             ]
             stage_input = _sum_mv(
                 stage_bundles,
                 lambda bundle: (
                     (bundle.get("usage") or {}).get("input_tokens")
-                    if isinstance(bundle.get("usage"), Mapping)
+                    if isinstance(bundle.get("usage"), dict)
                     else None
                 ),
             )
@@ -478,7 +478,7 @@ def _by_model(
                 stage_bundles,
                 lambda bundle: (
                     (bundle.get("usage") or {}).get("output_tokens")
-                    if isinstance(bundle.get("usage"), Mapping)
+                    if isinstance(bundle.get("usage"), dict)
                     else None
                 ),
             )
@@ -486,19 +486,19 @@ def _by_model(
                 stage_bundles,
                 lambda bundle: (
                     (bundle.get("usage") or {}).get("total_tokens")
-                    if isinstance(bundle.get("usage"), Mapping)
+                    if isinstance(bundle.get("usage"), dict)
                     else None
                 ),
             )
             stage_wall = _sum_mv(
                 stage_bundles,
-                lambda bundle: bundle.get("wall_clock") if isinstance(bundle, Mapping) else None,
+                lambda bundle: bundle.get("wall_clock") if isinstance(bundle, dict) else None,
             )
             stage_cost = _sum_mv(
                 stage_bundles,
                 lambda bundle: (
                     (bundle.get("cost") or {}).get("accounted")
-                    if isinstance(bundle.get("cost"), Mapping)
+                    if isinstance(bundle.get("cost"), dict)
                     else None
                 ),
             )
@@ -654,11 +654,7 @@ def aggregate_cohort(
         {
             str(version)
             for doc in docs
-            for version in (
-                ((doc.get("cost") or {}).get("pricing_versions") or [])
-                if isinstance(doc.get("cost"), Mapping)
-                else []
-            )
+            for version in (_as_dict(doc.get("cost")).get("pricing_versions") or [])
         }
     )
     cost_complete = bool(total_cost["complete"])
@@ -939,11 +935,7 @@ def aggregate_cohort(
         {
             str(source)
             for doc in docs
-            for source in (
-                ((doc.get("cost") or {}).get("pricing_sources") or [])
-                if isinstance(doc.get("cost"), Mapping)
-                else []
-            )
+            for source in (_as_dict(doc.get("cost")).get("pricing_sources") or [])
         }
     )
     return {
@@ -999,7 +991,7 @@ def aggregate_run_dirs(
         store = RunStore(db_path)
         try:
             overrides = (
-                model_attribution.get(run_id) if isinstance(model_attribution, Mapping) else None
+                model_attribution.get(run_id) if isinstance(model_attribution, dict) else None
             )
             document = build_run_economics(
                 store,
@@ -1022,7 +1014,7 @@ def aggregate_run_dirs(
 
 def render_cohort_markdown(document: Mapping[str, Any]) -> str:
     """Renders a deterministic cohort KPI and model-comparison report."""
-    cohort = document.get("cohort") if isinstance(document.get("cohort"), Mapping) else {}
+    cohort = _as_dict(document.get("cohort"))
     versions = ", ".join(f"`{v}`" for v in cohort.get("pricing_versions") or []) or "unavailable"
     lines = [
         "# Economic cohort report",
@@ -1039,9 +1031,9 @@ def render_cohort_markdown(document: Mapping[str, Any]) -> str:
         "| Metric | Value | Status | Reason |",
         "| --- | ---: | --- | --- |",
     ]
-    kpis = document.get("kpis") if isinstance(document.get("kpis"), Mapping) else {}
+    kpis = _as_dict(document.get("kpis"))
     for key, label in KPI_NAMES:
-        metric = kpis.get(key) if isinstance(kpis.get(key), Mapping) else {}
+        metric = _as_dict(kpis.get(key))
         value = metric.get("value")
         rendered = "unavailable" if value is None else f"{float(value):.6g}"
         lines.append(
@@ -1049,7 +1041,7 @@ def render_cohort_markdown(document: Mapping[str, Any]) -> str:
             f"{metric.get('reason') or ''} |"
         )
     lines.extend(["", "## Models", ""])
-    by_model = document.get("by_model") if isinstance(document.get("by_model"), Mapping) else {}
+    by_model = _as_dict(document.get("by_model"))
     if by_model:
         lines.extend(
             [
@@ -1061,18 +1053,22 @@ def render_cohort_markdown(document: Mapping[str, Any]) -> str:
             ]
         )
         for model, summary in by_model.items():
-            if not isinstance(summary, Mapping):
+            if not isinstance(summary, dict):
                 continue
 
             def val(item: Any) -> str:
-                if isinstance(item, Mapping) and item.get("value") is not None:
-                    return f"{float(item['value']):.6g}"
+                if isinstance(item, dict) and item.get("value") is not None:
+                    status = str(item.get("status") or "")
+                    rendered = f"{float(item['value']):.6g}"
+                    if status not in {"measured", "estimated", "zero_marginal", "fixture"}:
+                        return f"{rendered} [{status}]"
+                    return rendered
                 return "unavailable"
 
             cost_block = summary.get("cost")
             cost_status = (
                 cost_block.get("status", "unavailable")
-                if isinstance(cost_block, Mapping)
+                if isinstance(cost_block, dict)
                 else "unavailable"
             )
             lines.append(
@@ -1088,15 +1084,76 @@ def render_cohort_markdown(document: Mapping[str, Any]) -> str:
             )
     else:
         lines.append("No model records.")
+    if by_model:
+        lines.extend(
+            [
+                "",
+                "## Model economics",
+                "",
+                "| Model | CAF | Unique context | Tokens/success | Time/success s "
+                "| Cost/success | Repair ratio | Retry ratio | Fallback ratio |",
+                "| --- | --- | ---: | ---: | ---: | --- | --- | --- | --- |",
+            ]
+        )
+
+        def metric_text(item: Any) -> str:
+            if not isinstance(item, dict) or item.get("value") is None:
+                return "unavailable"
+            status = str(item.get("status") or "")
+            rendered = f"{float(item['value']):.6g}"
+            if status not in {"measured", "estimated", "zero_marginal", "fixture"}:
+                return f"{rendered} [{status}]"
+            return rendered
+
+        for model, summary in by_model.items():
+            if not isinstance(summary, dict):
+                continue
+            lines.append(
+                f"| {model} | {metric_text(summary.get('context_caf'))} | "
+                f"{metric_text(summary.get('unique_introduced_tokens'))} | "
+                f"{metric_text(summary.get('tokens_per_successful_service'))} | "
+                f"{metric_text(summary.get('time_per_successful_service'))} | "
+                f"{metric_text(summary.get('cost_per_successful_service'))} | "
+                f"{metric_text(summary.get('repair_cost_ratio'))} | "
+                f"{metric_text(summary.get('retry_overhead_ratio'))} | "
+                f"{metric_text(summary.get('fallback_cost_ratio'))} |"
+            )
+        lines.extend(
+            [
+                "",
+                "## Model stage consumption",
+                "",
+                "| Model | Stage | Calls | API req | Input tokens | Output tokens "
+                "| Total tokens | Wall s | Cost |",
+                "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
+            ]
+        )
+        for model, summary in by_model.items():
+            if not isinstance(summary, dict):
+                continue
+            stages = _as_dict(summary.get("stages"))
+            for stage, bundle in stages.items():
+                if not isinstance(bundle, dict):
+                    continue
+                lines.append(
+                    f"| {model} | {stage} | {bundle.get('logical_calls', 0)} | "
+                    f"{bundle.get('api_requests', 0)} | "
+                    f"{metric_text(bundle.get('input_tokens'))} | "
+                    f"{metric_text(bundle.get('output_tokens'))} | "
+                    f"{metric_text(bundle.get('total_tokens'))} | "
+                    f"{metric_text(bundle.get('wall_clock_s'))} | "
+                    f"{metric_text(bundle.get('cost'))} |"
+                )
     lines.extend(["", "## Runs", ""])
     runs = document.get("runs") if isinstance(document.get("runs"), list) else []
     if runs:
         lines.extend(
             [
-                "| Run | Created | Model | Status | Success | Failure | First | Input "
-                "| Output | Tokens | Wall s | Cost | Cost status | Acceptance |",
-                "| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: "
-                "| ---: | ---: | --- | --- |",
+                "| Run | Created | Model | Status | Success | Failure | Repairs | Schema retries "
+                "| Manual | First | Input | Output | Tokens | Wall s | Cost | Cost status "
+                "| Acceptance |",
+                "| --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | --- | ---: | ---: "
+                "| ---: | ---: | ---: | --- | --- |",
             ]
         )
 
@@ -1105,13 +1162,15 @@ def render_cohort_markdown(document: Mapping[str, Any]) -> str:
             return "unavailable" if raw is None else str(raw)
 
         for run in runs:
-            if not isinstance(run, Mapping):
+            if not isinstance(run, dict):
                 continue
             model_ids = ", ".join(str(item) for item in run.get("model_ids") or []) or "unknown"
             lines.append(
                 f"| {run.get('run_id')} | {run.get('created_at') or ''} | {model_ids} | "
                 f"{run.get('status')} | {run.get('success')} | "
-                f"{run.get('failure_classification') or ''} | {run.get('first_attempt')} | "
+                f"{run.get('failure_classification') or ''} | "
+                f"{run.get('repair_attempts', 0)} | {run.get('schema_retries', 0)} | "
+                f"{run.get('manual_interventions', 0)} | {run.get('first_attempt')} | "
                 f"{run_value(run, 'input_tokens')} | "
                 f"{run_value(run, 'output_tokens')} | "
                 f"{run_value(run, 'total_tokens')} | "
