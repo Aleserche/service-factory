@@ -70,13 +70,15 @@ PingPong workspace → deterministic gates → local Docker/Kafka smoke → DoD 
 
 | Model (ID) | Run | Outcome | Wall | Calls | Tokens in / out | Repairs / schema retries | Generated tests |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
-| [DeepSeek V4.1 Flash](docs/live-runs/deepseek-v4.1-flash/report.md) (`deepseek-v4.1-flash`) | `20261226T134541Z-pingpong-1eecf7` | pass, G1–G9, 0 edits | 428.5s | 34 | 522,638 / 57,405 | 1 / 3 | 40 unit + 1 integration |
-| [Hy4.1 Flash](docs/live-runs/hy4-flash/report.md) (`hy4-flash`) | `20261226T154421Z-pingpong-33d004` | pass, G1–G9, 0 edits | 280.5s | 20 | 278,619 / 27,127 | 0 / 0 | 16 unit + 1 integration |
-| [Muse Ember 1.1](docs/live-runs/muse-ember-1.1/report.md) (`muse-ember-1.1`) | `20261226T155854Z-pingpong-b2db6a` | pass, G1–G9, 0 edits | 250.9s | 34 | 544,364 / 59,024 | 1 / 0 | 41 unit + 1 integration |
+| [DeepSeek V4.1 Flash](docs/live-runs/deepseek-v4.1-flash/report.md) (`deepseek-v4.1-flash`) | `20261227T152343Z-pingpong-fa4946` | pass, G1–G9, 0 edits | 551.6s | 44 | 955,888 / 72,568 | 2 / 0 | 62 unit + 2 integration |
+| [Hy4.1 Flash](docs/live-runs/hy4-flash/report.md) (`hy4-flash`) | `20261227T153256Z-pingpong-e787ee` | pass, G1–G9, 0 edits | 270.6s | 26 | 446,559 / 21,562 | 1 / 0 | 18 unit + 2 integration |
+| [Muse Ember 1.1](docs/live-runs/muse-ember-1.1/report.md) (`muse-ember-1.1`) | `20261227T151945Z-pingpong-b1ad02` | pass, G1–G9, 0 edits | 171.8s | 15 | 172,425 / 24,108 | 1 / 0 | 21 unit + 2 integration |
 
 Full per-run evidence, metrics and machine-readable `summary.json` live in
-[`docs/live-runs/`](docs/live-runs/README.md). The independent review of the generated
-Muse Ember 1.1 PingPong workspace is in
+[`docs/live-runs/`](docs/live-runs/README.md). Two first attempts failed and are recorded
+in `summary.json` `failed_attempts` (DeepSeek V4.1 Flash: semantic spec rejection; Hy4.1
+Flash: protected-file violation). The independent review of the 2026-12-26 baseline Muse
+Ember 1.1 PingPong workspace is in
 [`docs/live-runs/REVIEW.md`](docs/live-runs/REVIEW.md) (7/10, 10 verified findings:
 1 high, 9 medium).
 
@@ -96,8 +98,9 @@ Muse Ember 1.1 PingPong workspace is in
 - **Auditable boundary:** durable SQLite state, digest-bound approvals, per-run
   reports/metrics/traces, sanitized published evidence and a clean `make scan-published`;
   `make check` passes 849 tests on this branch.
-- **Independent review:** the generated Muse Ember 1.1 workspace scored 7/10 in a medium
-  code audit; all findings and evidence are recorded in `docs/live-runs/REVIEW.md`.
+- **Independent review:** the baseline (2026-12-26) generated Muse Ember 1.1 workspace
+  scored 7/10 in a medium code audit; all findings and evidence are recorded in
+  `docs/live-runs/REVIEW.md`.
 
 ### Experimental hypotheses (not yet proven)
 

@@ -196,7 +196,7 @@
             "stage": "builder"
           },
           "name": "factory_harness_context_budget_utilization",
-          "value": 0.01016
+          "value": 0.013087666666666666
         },
         {
           "labels": {
@@ -217,7 +217,7 @@
             "stage": "verifier_repair"
           },
           "name": "factory_harness_context_budget_utilization",
-          "value": 0.0015688
+          "value": 0.005588
         }
       ],
       "type": "gauge"
@@ -262,7 +262,7 @@
             "stage": "builder"
           },
           "name": "factory_harness_context_selection_events_total",
-          "value": 26.0
+          "value": 33.0
         },
         {
           "labels": {
@@ -283,7 +283,7 @@
             "stage": "verifier_repair"
           },
           "name": "factory_harness_context_selection_events_total",
-          "value": 4.0
+          "value": 9.0
         }
       ],
       "type": "counter"
@@ -360,7 +360,7 @@
             "stage": "builder"
           },
           "name": "factory_harness_context_tokens",
-          "value": 30480.0
+          "value": 39263.0
         },
         {
           "labels": {
@@ -384,7 +384,7 @@
             "stage": "verifier_repair"
           },
           "name": "factory_harness_context_tokens",
-          "value": 3922.0
+          "value": 13970.0
         }
       ],
       "type": "gauge"
@@ -599,7 +599,7 @@
         {
           "labels": {},
           "name": "factory_harness_human_gate_pause_duration_seconds",
-          "value": 5.0
+          "value": 0.0
         }
       ],
       "type": "gauge"
@@ -674,7 +674,7 @@
             "stage": "builder"
           },
           "name": "factory_harness_model_call_duration_seconds_bucket",
-          "value": 26.0
+          "value": 33.0
         },
         {
           "labels": {
@@ -692,7 +692,7 @@
             "stage": "spec_gate"
           },
           "name": "factory_harness_model_call_duration_seconds_bucket",
-          "value": 3.0
+          "value": 1.0
         },
         {
           "labels": {
@@ -701,7 +701,7 @@
             "stage": "verifier_repair"
           },
           "name": "factory_harness_model_call_duration_seconds_bucket",
-          "value": 4.0
+          "value": 9.0
         },
         {
           "labels": {
@@ -1070,7 +1070,7 @@
             "stage": "builder"
           },
           "name": "factory_harness_model_call_duration_seconds_bucket",
-          "value": 22.0
+          "value": 25.0
         },
         {
           "labels": {
@@ -1106,7 +1106,7 @@
             "stage": "builder"
           },
           "name": "factory_harness_model_call_duration_seconds_bucket",
-          "value": 1.0
+          "value": 7.0
         },
         {
           "labels": {
@@ -1169,7 +1169,7 @@
             "stage": "verifier_repair"
           },
           "name": "factory_harness_model_call_duration_seconds_bucket",
-          "value": 3.0
+          "value": 2.0
         },
         {
           "labels": {
@@ -1178,7 +1178,7 @@
             "stage": "builder"
           },
           "name": "factory_harness_model_call_duration_seconds_bucket",
-          "value": 20.0
+          "value": 19.0
         },
         {
           "labels": {
@@ -1213,7 +1213,7 @@
             "stage": "builder"
           },
           "name": "factory_harness_model_call_duration_seconds_count",
-          "value": 26.0
+          "value": 33.0
         },
         {
           "labels": {
@@ -1229,7 +1229,7 @@
             "stage": "spec_gate"
           },
           "name": "factory_harness_model_call_duration_seconds_count",
-          "value": 3.0
+          "value": 1.0
         },
         {
           "labels": {
@@ -1237,7 +1237,7 @@
             "stage": "verifier_repair"
           },
           "name": "factory_harness_model_call_duration_seconds_count",
-          "value": 4.0
+          "value": 9.0
         },
         {
           "labels": {
@@ -1245,7 +1245,7 @@
             "stage": "builder"
           },
           "name": "factory_harness_model_call_duration_seconds_sum",
-          "value": 263.6877752649016
+          "value": 278.8924308679416
         },
         {
           "labels": {
@@ -1253,7 +1253,7 @@
             "stage": "planner"
           },
           "name": "factory_harness_model_call_duration_seconds_sum",
-          "value": 4.2602939120261
+          "value": 4.49616156303091
         },
         {
           "labels": {
@@ -1261,7 +1261,7 @@
             "stage": "spec_gate"
           },
           "name": "factory_harness_model_call_duration_seconds_sum",
-          "value": 84.28154067398282
+          "value": 55.980558354989626
         },
         {
           "labels": {
@@ -1269,7 +1269,7 @@
             "stage": "verifier_repair"
           },
           "name": "factory_harness_model_call_duration_seconds_sum",
-          "value": 24.721926691010594
+          "value": 121.75997265212936
         }
       ],
       "type": "histogram"
@@ -1355,7 +1355,7 @@
             "stage": "builder"
           },
           "name": "factory_harness_model_calls_total",
-          "value": 1.0
+          "value": 0.0
         },
         {
           "labels": {
@@ -1427,7 +1427,7 @@
             "stage": "builder"
           },
           "name": "factory_harness_model_calls_total",
-          "value": 25.0
+          "value": 33.0
         },
         {
           "labels": {
@@ -1445,7 +1445,7 @@
             "stage": "spec_gate"
           },
           "name": "factory_harness_model_calls_total",
-          "value": 3.0
+          "value": 1.0
         },
         {
           "labels": {
@@ -1454,7 +1454,7 @@
             "stage": "verifier_repair"
           },
           "name": "factory_harness_model_calls_total",
-          "value": 4.0
+          "value": 9.0
         }
       ],
       "type": "counter"
@@ -1663,7 +1663,7 @@
             "stage": "builder"
           },
           "name": "factory_harness_model_schema_retries_total",
-          "value": 1.0
+          "value": 0.0
         },
         {
           "labels": {
@@ -1677,7 +1677,7 @@
             "stage": "spec_gate"
           },
           "name": "factory_harness_model_schema_retries_total",
-          "value": 2.0
+          "value": 0.0
         },
         {
           "labels": {
@@ -1697,7 +1697,7 @@
             "stage": "builder"
           },
           "name": "factory_harness_model_tokens_total",
-          "value": 500580.0
+          "value": 872358.0
         },
         {
           "labels": {
@@ -1713,7 +1713,7 @@
             "stage": "spec_gate"
           },
           "name": "factory_harness_model_tokens_total",
-          "value": 4239.0
+          "value": 1395.0
         },
         {
           "labels": {
@@ -1721,7 +1721,7 @@
             "stage": "verifier_repair"
           },
           "name": "factory_harness_model_tokens_total",
-          "value": 14105.0
+          "value": 78421.0
         },
         {
           "labels": {
@@ -1729,7 +1729,7 @@
             "stage": "builder"
           },
           "name": "factory_harness_model_tokens_total",
-          "value": 41948.0
+          "value": 42155.0
         },
         {
           "labels": {
@@ -1737,7 +1737,7 @@
             "stage": "planner"
           },
           "name": "factory_harness_model_tokens_total",
-          "value": 563.0
+          "value": 588.0
         },
         {
           "labels": {
@@ -1745,7 +1745,7 @@
             "stage": "spec_gate"
           },
           "name": "factory_harness_model_tokens_total",
-          "value": 12040.0
+          "value": 7850.0
         },
         {
           "labels": {
@@ -1753,7 +1753,7 @@
             "stage": "verifier_repair"
           },
           "name": "factory_harness_model_tokens_total",
-          "value": 2854.0
+          "value": 21975.0
         }
       ],
       "type": "counter"
@@ -1850,7 +1850,7 @@
             "stage": "verifier_repair"
           },
           "name": "factory_harness_repair_attempts_total",
-          "value": 1.0
+          "value": 2.0
         }
       ],
       "type": "counter"
@@ -1989,7 +1989,7 @@
             "mode": "live"
           },
           "name": "factory_harness_run_duration_seconds_sum",
-          "value": 428.46601066202857
+          "value": 551.5686430959613
         }
       ],
       "type": "histogram"
@@ -2199,7 +2199,7 @@
             "stage": "human_gate"
           },
           "name": "factory_harness_stage_duration_seconds_bucket",
-          "value": 0.0
+          "value": 1.0
         },
         {
           "labels": {
@@ -2247,7 +2247,7 @@
             "stage": "dod_report"
           },
           "name": "factory_harness_stage_duration_seconds_bucket",
-          "value": 0.0
+          "value": 1.0
         },
         {
           "labels": {
@@ -2261,14 +2261,6 @@
           "labels": {
             "le": "0.05",
             "stage": "planner"
-          },
-          "name": "factory_harness_stage_duration_seconds_bucket",
-          "value": 0.0
-        },
-        {
-          "labels": {
-            "le": "0.05",
-            "stage": "release_verify"
           },
           "name": "factory_harness_stage_duration_seconds_bucket",
           "value": 0.0
@@ -2276,6 +2268,14 @@
         {
           "labels": {
             "le": "0.05",
+            "stage": "release_verify"
+          },
+          "name": "factory_harness_stage_duration_seconds_bucket",
+          "value": 0.0
+        },
+        {
+          "labels": {
+            "le": "0.05",
             "stage": "spec_gate"
           },
           "name": "factory_harness_stage_duration_seconds_bucket",
@@ -2903,49 +2903,49 @@
             "stage": "builder"
           },
           "name": "factory_harness_stage_duration_seconds_sum",
-          "value": 265.62729635601863
+          "value": 281.3324477300048
         },
         {
           "labels": {
             "stage": "dod_report"
           },
           "name": "factory_harness_stage_duration_seconds_sum",
-          "value": 0.06062165996991098
+          "value": 0.04565792001085356
         },
         {
           "labels": {
             "stage": "human_gate"
           },
           "name": "factory_harness_stage_duration_seconds_sum",
-          "value": 0.027868579956702888
+          "value": 0.02290024101966992
         },
         {
           "labels": {
             "stage": "planner"
           },
           "name": "factory_harness_stage_duration_seconds_sum",
-          "value": 4.32580901903566
+          "value": 4.54058922000695
         },
         {
           "labels": {
             "stage": "release_verify"
           },
           "name": "factory_harness_stage_duration_seconds_sum",
-          "value": 29.190644785994664
+          "value": 57.242568732006475
         },
         {
           "labels": {
             "stage": "spec_gate"
           },
           "name": "factory_harness_stage_duration_seconds_sum",
-          "value": 84.41099027800374
+          "value": 56.03470496396767
         },
         {
           "labels": {
             "stage": "verifier_repair"
           },
           "name": "factory_harness_stage_duration_seconds_sum",
-          "value": 44.4737975570024
+          "value": 151.74185215804027
         }
       ],
       "type": "histogram"
@@ -3029,7 +3029,7 @@
             "tool": "list_files"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 4.0
+          "value": 7.0
         },
         {
           "labels": {
@@ -3047,7 +3047,7 @@
             "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 24.0
+          "value": 26.0
         },
         {
           "labels": {
@@ -3056,7 +3056,7 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 14.0
+          "value": 22.0
         },
         {
           "labels": {
@@ -3065,43 +3065,43 @@
             "tool": "finish_stage"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "+Inf",
-            "stage": "verifier_repair",
-            "tool": "list_files"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "+Inf",
-            "stage": "verifier_repair",
-            "tool": "other"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 0.0
-        },
-        {
-          "labels": {
-            "le": "+Inf",
-            "stage": "verifier_repair",
-            "tool": "read_file"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
           "value": 2.0
         },
         {
           "labels": {
             "le": "+Inf",
             "stage": "verifier_repair",
+            "tool": "list_files"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 3.0
+        },
+        {
+          "labels": {
+            "le": "+Inf",
+            "stage": "verifier_repair",
+            "tool": "other"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 0.0
+        },
+        {
+          "labels": {
+            "le": "+Inf",
+            "stage": "verifier_repair",
+            "tool": "read_file"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 6.0
+        },
+        {
+          "labels": {
+            "le": "+Inf",
+            "stage": "verifier_repair",
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
+          "value": 12.0
         },
         {
           "labels": {
@@ -3299,7 +3299,7 @@
             "tool": "list_files"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 4.0
+          "value": 7.0
         },
         {
           "labels": {
@@ -3317,7 +3317,7 @@
             "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 23.0
+          "value": 25.0
         },
         {
           "labels": {
@@ -3326,7 +3326,7 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 14.0
+          "value": 22.0
         },
         {
           "labels": {
@@ -3335,43 +3335,43 @@
             "tool": "finish_stage"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "0.025",
-            "stage": "verifier_repair",
-            "tool": "list_files"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "0.025",
-            "stage": "verifier_repair",
-            "tool": "other"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 0.0
-        },
-        {
-          "labels": {
-            "le": "0.025",
-            "stage": "verifier_repair",
-            "tool": "read_file"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
           "value": 2.0
         },
         {
           "labels": {
             "le": "0.025",
             "stage": "verifier_repair",
+            "tool": "list_files"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 3.0
+        },
+        {
+          "labels": {
+            "le": "0.025",
+            "stage": "verifier_repair",
+            "tool": "other"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 0.0
+        },
+        {
+          "labels": {
+            "le": "0.025",
+            "stage": "verifier_repair",
+            "tool": "read_file"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 5.0
+        },
+        {
+          "labels": {
+            "le": "0.025",
+            "stage": "verifier_repair",
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
+          "value": 12.0
         },
         {
           "labels": {
@@ -3389,7 +3389,7 @@
             "tool": "list_files"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 4.0
+          "value": 7.0
         },
         {
           "labels": {
@@ -3407,7 +3407,7 @@
             "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 24.0
+          "value": 26.0
         },
         {
           "labels": {
@@ -3416,7 +3416,7 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 14.0
+          "value": 22.0
         },
         {
           "labels": {
@@ -3425,43 +3425,43 @@
             "tool": "finish_stage"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "0.05",
-            "stage": "verifier_repair",
-            "tool": "list_files"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "0.05",
-            "stage": "verifier_repair",
-            "tool": "other"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 0.0
-        },
-        {
-          "labels": {
-            "le": "0.05",
-            "stage": "verifier_repair",
-            "tool": "read_file"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
           "value": 2.0
         },
         {
           "labels": {
             "le": "0.05",
             "stage": "verifier_repair",
+            "tool": "list_files"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 3.0
+        },
+        {
+          "labels": {
+            "le": "0.05",
+            "stage": "verifier_repair",
+            "tool": "other"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 0.0
+        },
+        {
+          "labels": {
+            "le": "0.05",
+            "stage": "verifier_repair",
+            "tool": "read_file"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 6.0
+        },
+        {
+          "labels": {
+            "le": "0.05",
+            "stage": "verifier_repair",
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
+          "value": 12.0
         },
         {
           "labels": {
@@ -3479,7 +3479,7 @@
             "tool": "list_files"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 4.0
+          "value": 7.0
         },
         {
           "labels": {
@@ -3497,7 +3497,7 @@
             "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 24.0
+          "value": 26.0
         },
         {
           "labels": {
@@ -3506,7 +3506,7 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 14.0
+          "value": 22.0
         },
         {
           "labels": {
@@ -3515,43 +3515,43 @@
             "tool": "finish_stage"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "0.075",
-            "stage": "verifier_repair",
-            "tool": "list_files"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "0.075",
-            "stage": "verifier_repair",
-            "tool": "other"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 0.0
-        },
-        {
-          "labels": {
-            "le": "0.075",
-            "stage": "verifier_repair",
-            "tool": "read_file"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
           "value": 2.0
         },
         {
           "labels": {
             "le": "0.075",
             "stage": "verifier_repair",
+            "tool": "list_files"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 3.0
+        },
+        {
+          "labels": {
+            "le": "0.075",
+            "stage": "verifier_repair",
+            "tool": "other"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 0.0
+        },
+        {
+          "labels": {
+            "le": "0.075",
+            "stage": "verifier_repair",
+            "tool": "read_file"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 6.0
+        },
+        {
+          "labels": {
+            "le": "0.075",
+            "stage": "verifier_repair",
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
+          "value": 12.0
         },
         {
           "labels": {
@@ -3569,7 +3569,7 @@
             "tool": "list_files"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 4.0
+          "value": 7.0
         },
         {
           "labels": {
@@ -3587,7 +3587,7 @@
             "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 24.0
+          "value": 26.0
         },
         {
           "labels": {
@@ -3596,7 +3596,7 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 14.0
+          "value": 22.0
         },
         {
           "labels": {
@@ -3605,43 +3605,43 @@
             "tool": "finish_stage"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "0.1",
-            "stage": "verifier_repair",
-            "tool": "list_files"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "0.1",
-            "stage": "verifier_repair",
-            "tool": "other"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 0.0
-        },
-        {
-          "labels": {
-            "le": "0.1",
-            "stage": "verifier_repair",
-            "tool": "read_file"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
           "value": 2.0
         },
         {
           "labels": {
             "le": "0.1",
             "stage": "verifier_repair",
+            "tool": "list_files"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 3.0
+        },
+        {
+          "labels": {
+            "le": "0.1",
+            "stage": "verifier_repair",
+            "tool": "other"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 0.0
+        },
+        {
+          "labels": {
+            "le": "0.1",
+            "stage": "verifier_repair",
+            "tool": "read_file"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 6.0
+        },
+        {
+          "labels": {
+            "le": "0.1",
+            "stage": "verifier_repair",
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
+          "value": 12.0
         },
         {
           "labels": {
@@ -3659,7 +3659,7 @@
             "tool": "list_files"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 4.0
+          "value": 7.0
         },
         {
           "labels": {
@@ -3677,7 +3677,7 @@
             "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 24.0
+          "value": 26.0
         },
         {
           "labels": {
@@ -3686,40 +3686,13 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 14.0
+          "value": 22.0
         },
         {
           "labels": {
             "le": "0.25",
             "stage": "verifier_repair",
             "tool": "finish_stage"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "0.25",
-            "stage": "verifier_repair",
-            "tool": "list_files"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "0.25",
-            "stage": "verifier_repair",
-            "tool": "other"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 0.0
-        },
-        {
-          "labels": {
-            "le": "0.25",
-            "stage": "verifier_repair",
-            "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
           "value": 2.0
@@ -3728,10 +3701,37 @@
           "labels": {
             "le": "0.25",
             "stage": "verifier_repair",
+            "tool": "list_files"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 3.0
+        },
+        {
+          "labels": {
+            "le": "0.25",
+            "stage": "verifier_repair",
+            "tool": "other"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 0.0
+        },
+        {
+          "labels": {
+            "le": "0.25",
+            "stage": "verifier_repair",
+            "tool": "read_file"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 6.0
+        },
+        {
+          "labels": {
+            "le": "0.25",
+            "stage": "verifier_repair",
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
+          "value": 12.0
         },
         {
           "labels": {
@@ -3749,7 +3749,7 @@
             "tool": "list_files"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 4.0
+          "value": 7.0
         },
         {
           "labels": {
@@ -3767,7 +3767,7 @@
             "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 24.0
+          "value": 26.0
         },
         {
           "labels": {
@@ -3776,40 +3776,13 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 14.0
+          "value": 22.0
         },
         {
           "labels": {
             "le": "0.5",
             "stage": "verifier_repair",
             "tool": "finish_stage"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "0.5",
-            "stage": "verifier_repair",
-            "tool": "list_files"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "0.5",
-            "stage": "verifier_repair",
-            "tool": "other"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 0.0
-        },
-        {
-          "labels": {
-            "le": "0.5",
-            "stage": "verifier_repair",
-            "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
           "value": 2.0
@@ -3818,10 +3791,37 @@
           "labels": {
             "le": "0.5",
             "stage": "verifier_repair",
+            "tool": "list_files"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 3.0
+        },
+        {
+          "labels": {
+            "le": "0.5",
+            "stage": "verifier_repair",
+            "tool": "other"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 0.0
+        },
+        {
+          "labels": {
+            "le": "0.5",
+            "stage": "verifier_repair",
+            "tool": "read_file"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 6.0
+        },
+        {
+          "labels": {
+            "le": "0.5",
+            "stage": "verifier_repair",
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
+          "value": 12.0
         },
         {
           "labels": {
@@ -3839,7 +3839,7 @@
             "tool": "list_files"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 4.0
+          "value": 7.0
         },
         {
           "labels": {
@@ -3857,7 +3857,7 @@
             "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 24.0
+          "value": 26.0
         },
         {
           "labels": {
@@ -3866,40 +3866,13 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 14.0
+          "value": 22.0
         },
         {
           "labels": {
             "le": "0.75",
             "stage": "verifier_repair",
             "tool": "finish_stage"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "0.75",
-            "stage": "verifier_repair",
-            "tool": "list_files"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "0.75",
-            "stage": "verifier_repair",
-            "tool": "other"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 0.0
-        },
-        {
-          "labels": {
-            "le": "0.75",
-            "stage": "verifier_repair",
-            "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
           "value": 2.0
@@ -3908,10 +3881,37 @@
           "labels": {
             "le": "0.75",
             "stage": "verifier_repair",
+            "tool": "list_files"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 3.0
+        },
+        {
+          "labels": {
+            "le": "0.75",
+            "stage": "verifier_repair",
+            "tool": "other"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 0.0
+        },
+        {
+          "labels": {
+            "le": "0.75",
+            "stage": "verifier_repair",
+            "tool": "read_file"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 6.0
+        },
+        {
+          "labels": {
+            "le": "0.75",
+            "stage": "verifier_repair",
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
+          "value": 12.0
         },
         {
           "labels": {
@@ -3929,7 +3929,7 @@
             "tool": "list_files"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 4.0
+          "value": 7.0
         },
         {
           "labels": {
@@ -3947,7 +3947,7 @@
             "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 24.0
+          "value": 26.0
         },
         {
           "labels": {
@@ -3956,40 +3956,13 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 14.0
+          "value": 22.0
         },
         {
           "labels": {
             "le": "1.0",
             "stage": "verifier_repair",
             "tool": "finish_stage"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "1.0",
-            "stage": "verifier_repair",
-            "tool": "list_files"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "1.0",
-            "stage": "verifier_repair",
-            "tool": "other"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 0.0
-        },
-        {
-          "labels": {
-            "le": "1.0",
-            "stage": "verifier_repair",
-            "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
           "value": 2.0
@@ -3998,10 +3971,37 @@
           "labels": {
             "le": "1.0",
             "stage": "verifier_repair",
+            "tool": "list_files"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 3.0
+        },
+        {
+          "labels": {
+            "le": "1.0",
+            "stage": "verifier_repair",
+            "tool": "other"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 0.0
+        },
+        {
+          "labels": {
+            "le": "1.0",
+            "stage": "verifier_repair",
+            "tool": "read_file"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 6.0
+        },
+        {
+          "labels": {
+            "le": "1.0",
+            "stage": "verifier_repair",
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
+          "value": 12.0
         },
         {
           "labels": {
@@ -4019,7 +4019,7 @@
             "tool": "list_files"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 4.0
+          "value": 7.0
         },
         {
           "labels": {
@@ -4037,7 +4037,7 @@
             "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 24.0
+          "value": 26.0
         },
         {
           "labels": {
@@ -4046,40 +4046,13 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 14.0
+          "value": 22.0
         },
         {
           "labels": {
             "le": "10.0",
             "stage": "verifier_repair",
             "tool": "finish_stage"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "10.0",
-            "stage": "verifier_repair",
-            "tool": "list_files"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "10.0",
-            "stage": "verifier_repair",
-            "tool": "other"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 0.0
-        },
-        {
-          "labels": {
-            "le": "10.0",
-            "stage": "verifier_repair",
-            "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
           "value": 2.0
@@ -4088,10 +4061,37 @@
           "labels": {
             "le": "10.0",
             "stage": "verifier_repair",
+            "tool": "list_files"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 3.0
+        },
+        {
+          "labels": {
+            "le": "10.0",
+            "stage": "verifier_repair",
+            "tool": "other"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 0.0
+        },
+        {
+          "labels": {
+            "le": "10.0",
+            "stage": "verifier_repair",
+            "tool": "read_file"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 6.0
+        },
+        {
+          "labels": {
+            "le": "10.0",
+            "stage": "verifier_repair",
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
+          "value": 12.0
         },
         {
           "labels": {
@@ -4109,7 +4109,7 @@
             "tool": "list_files"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 4.0
+          "value": 7.0
         },
         {
           "labels": {
@@ -4127,7 +4127,7 @@
             "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 24.0
+          "value": 26.0
         },
         {
           "labels": {
@@ -4136,40 +4136,13 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 14.0
+          "value": 22.0
         },
         {
           "labels": {
             "le": "2.5",
             "stage": "verifier_repair",
             "tool": "finish_stage"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "2.5",
-            "stage": "verifier_repair",
-            "tool": "list_files"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "2.5",
-            "stage": "verifier_repair",
-            "tool": "other"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 0.0
-        },
-        {
-          "labels": {
-            "le": "2.5",
-            "stage": "verifier_repair",
-            "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
           "value": 2.0
@@ -4178,10 +4151,37 @@
           "labels": {
             "le": "2.5",
             "stage": "verifier_repair",
+            "tool": "list_files"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 3.0
+        },
+        {
+          "labels": {
+            "le": "2.5",
+            "stage": "verifier_repair",
+            "tool": "other"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 0.0
+        },
+        {
+          "labels": {
+            "le": "2.5",
+            "stage": "verifier_repair",
+            "tool": "read_file"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 6.0
+        },
+        {
+          "labels": {
+            "le": "2.5",
+            "stage": "verifier_repair",
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
+          "value": 12.0
         },
         {
           "labels": {
@@ -4199,7 +4199,7 @@
             "tool": "list_files"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 4.0
+          "value": 7.0
         },
         {
           "labels": {
@@ -4217,7 +4217,7 @@
             "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 24.0
+          "value": 26.0
         },
         {
           "labels": {
@@ -4226,40 +4226,13 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 14.0
+          "value": 22.0
         },
         {
           "labels": {
             "le": "5.0",
             "stage": "verifier_repair",
             "tool": "finish_stage"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "5.0",
-            "stage": "verifier_repair",
-            "tool": "list_files"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "5.0",
-            "stage": "verifier_repair",
-            "tool": "other"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 0.0
-        },
-        {
-          "labels": {
-            "le": "5.0",
-            "stage": "verifier_repair",
-            "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
           "value": 2.0
@@ -4268,10 +4241,37 @@
           "labels": {
             "le": "5.0",
             "stage": "verifier_repair",
+            "tool": "list_files"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 3.0
+        },
+        {
+          "labels": {
+            "le": "5.0",
+            "stage": "verifier_repair",
+            "tool": "other"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 0.0
+        },
+        {
+          "labels": {
+            "le": "5.0",
+            "stage": "verifier_repair",
+            "tool": "read_file"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 6.0
+        },
+        {
+          "labels": {
+            "le": "5.0",
+            "stage": "verifier_repair",
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
+          "value": 12.0
         },
         {
           "labels": {
@@ -4289,7 +4289,7 @@
             "tool": "list_files"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 4.0
+          "value": 7.0
         },
         {
           "labels": {
@@ -4307,7 +4307,7 @@
             "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 24.0
+          "value": 26.0
         },
         {
           "labels": {
@@ -4316,40 +4316,13 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 14.0
+          "value": 22.0
         },
         {
           "labels": {
             "le": "7.5",
             "stage": "verifier_repair",
             "tool": "finish_stage"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "7.5",
-            "stage": "verifier_repair",
-            "tool": "list_files"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "le": "7.5",
-            "stage": "verifier_repair",
-            "tool": "other"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 0.0
-        },
-        {
-          "labels": {
-            "le": "7.5",
-            "stage": "verifier_repair",
-            "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
           "value": 2.0
@@ -4358,10 +4331,37 @@
           "labels": {
             "le": "7.5",
             "stage": "verifier_repair",
+            "tool": "list_files"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 3.0
+        },
+        {
+          "labels": {
+            "le": "7.5",
+            "stage": "verifier_repair",
+            "tool": "other"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 0.0
+        },
+        {
+          "labels": {
+            "le": "7.5",
+            "stage": "verifier_repair",
+            "tool": "read_file"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_bucket",
+          "value": 6.0
+        },
+        {
+          "labels": {
+            "le": "7.5",
+            "stage": "verifier_repair",
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_bucket",
-          "value": 1.0
+          "value": 12.0
         },
         {
           "labels": {
@@ -4377,7 +4377,7 @@
             "tool": "list_files"
           },
           "name": "factory_harness_tool_call_duration_seconds_count",
-          "value": 4.0
+          "value": 7.0
         },
         {
           "labels": {
@@ -4393,7 +4393,7 @@
             "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_count",
-          "value": 24.0
+          "value": 26.0
         },
         {
           "labels": {
@@ -4401,36 +4401,12 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_count",
-          "value": 14.0
+          "value": 22.0
         },
         {
           "labels": {
             "stage": "verifier_repair",
             "tool": "finish_stage"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_count",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "stage": "verifier_repair",
-            "tool": "list_files"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_count",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "stage": "verifier_repair",
-            "tool": "other"
-          },
-          "name": "factory_harness_tool_call_duration_seconds_count",
-          "value": 0.0
-        },
-        {
-          "labels": {
-            "stage": "verifier_repair",
-            "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_count",
           "value": 2.0
@@ -4438,10 +4414,34 @@
         {
           "labels": {
             "stage": "verifier_repair",
+            "tool": "list_files"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_count",
+          "value": 3.0
+        },
+        {
+          "labels": {
+            "stage": "verifier_repair",
+            "tool": "other"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_count",
+          "value": 0.0
+        },
+        {
+          "labels": {
+            "stage": "verifier_repair",
+            "tool": "read_file"
+          },
+          "name": "factory_harness_tool_call_duration_seconds_count",
+          "value": 6.0
+        },
+        {
+          "labels": {
+            "stage": "verifier_repair",
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_count",
-          "value": 1.0
+          "value": 12.0
         },
         {
           "labels": {
@@ -4449,7 +4449,7 @@
             "tool": "finish_stage"
           },
           "name": "factory_harness_tool_call_duration_seconds_sum",
-          "value": 0.018895466986577958
+          "value": 0.017722932971082628
         },
         {
           "labels": {
@@ -4457,7 +4457,7 @@
             "tool": "list_files"
           },
           "name": "factory_harness_tool_call_duration_seconds_sum",
-          "value": 0.07998009904986247
+          "value": 0.14106615592027083
         },
         {
           "labels": {
@@ -4473,7 +4473,7 @@
             "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_sum",
-          "value": 0.4518315310124308
+          "value": 0.49988981999922544
         },
         {
           "labels": {
@@ -4481,7 +4481,7 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_sum",
-          "value": 0.25779870606493205
+          "value": 0.4127633500029333
         },
         {
           "labels": {
@@ -4489,7 +4489,7 @@
             "tool": "finish_stage"
           },
           "name": "factory_harness_tool_call_duration_seconds_sum",
-          "value": 0.019121958001051098
+          "value": 0.03534006897825748
         },
         {
           "labels": {
@@ -4497,7 +4497,7 @@
             "tool": "list_files"
           },
           "name": "factory_harness_tool_call_duration_seconds_sum",
-          "value": 0.02079589501954615
+          "value": 0.05334560800110921
         },
         {
           "labels": {
@@ -4513,7 +4513,7 @@
             "tool": "read_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_sum",
-          "value": 0.03603329398902133
+          "value": 0.12834587396355346
         },
         {
           "labels": {
@@ -4521,7 +4521,7 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_call_duration_seconds_sum",
-          "value": 0.017523404967505485
+          "value": 0.22788585192756727
         }
       ],
       "type": "histogram"
@@ -4859,7 +4859,7 @@
             "tool": "list_files"
           },
           "name": "factory_harness_tool_calls_total",
-          "value": 0.0
+          "value": 1.0
         },
         {
           "labels": {
@@ -4904,7 +4904,7 @@
             "tool": "list_files"
           },
           "name": "factory_harness_tool_calls_total",
-          "value": 4.0
+          "value": 7.0
         },
         {
           "labels": {
@@ -4922,7 +4922,7 @@
             "tool": "read_file"
           },
           "name": "factory_harness_tool_calls_total",
-          "value": 24.0
+          "value": 26.0
         },
         {
           "labels": {
@@ -4931,40 +4931,13 @@
             "tool": "write_file"
           },
           "name": "factory_harness_tool_calls_total",
-          "value": 14.0
+          "value": 22.0
         },
         {
           "labels": {
             "outcome": "success",
             "stage": "verifier_repair",
             "tool": "finish_stage"
-          },
-          "name": "factory_harness_tool_calls_total",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "outcome": "success",
-            "stage": "verifier_repair",
-            "tool": "list_files"
-          },
-          "name": "factory_harness_tool_calls_total",
-          "value": 1.0
-        },
-        {
-          "labels": {
-            "outcome": "success",
-            "stage": "verifier_repair",
-            "tool": "other"
-          },
-          "name": "factory_harness_tool_calls_total",
-          "value": 0.0
-        },
-        {
-          "labels": {
-            "outcome": "success",
-            "stage": "verifier_repair",
-            "tool": "read_file"
           },
           "name": "factory_harness_tool_calls_total",
           "value": 2.0
@@ -4973,10 +4946,37 @@
           "labels": {
             "outcome": "success",
             "stage": "verifier_repair",
+            "tool": "list_files"
+          },
+          "name": "factory_harness_tool_calls_total",
+          "value": 2.0
+        },
+        {
+          "labels": {
+            "outcome": "success",
+            "stage": "verifier_repair",
+            "tool": "other"
+          },
+          "name": "factory_harness_tool_calls_total",
+          "value": 0.0
+        },
+        {
+          "labels": {
+            "outcome": "success",
+            "stage": "verifier_repair",
+            "tool": "read_file"
+          },
+          "name": "factory_harness_tool_calls_total",
+          "value": 6.0
+        },
+        {
+          "labels": {
+            "outcome": "success",
+            "stage": "verifier_repair",
             "tool": "write_file"
           },
           "name": "factory_harness_tool_calls_total",
-          "value": 1.0
+          "value": 12.0
         }
       ],
       "type": "counter"
@@ -4984,8 +4984,8 @@
   },
   "manual_edits": 0,
   "mode": "live",
-  "run_id": "20261226T134541Z-pingpong-1eecf7",
+  "run_id": "20261227T152343Z-pingpong-fa4946",
   "schema_version": "1",
   "status": "completed",
-  "wall_clock_s": 428.466
+  "wall_clock_s": 551.569
 }
