@@ -71,7 +71,6 @@ def test_schema_has_eight_tables_wal_and_user_version(tmp_path: Path) -> None:
     store = _new_store(tmp_path)
     try:
         assert store.list_tables() == sorted(TABLES)
-        assert len(store.list_tables()) == 8
         assert set(store.list_tables()) == {
             "runs",
             "checkpoints",
@@ -81,13 +80,19 @@ def test_schema_has_eight_tables_wal_and_user_version(tmp_path: Path) -> None:
             "approvals",
             "gate_evidence",
             "trace_events",
+            "model_api_requests",
+            "model_contexts",
+            "context_units",
+            "context_compaction_events",
+            "operation_spans",
         }
+        assert len(store.list_tables()) == 13
     finally:
         store.close()
 
     conn = sqlite3.connect(str(db_path))
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 1
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 2
         assert conn.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
     finally:
         conn.close()
@@ -218,13 +223,13 @@ def test_refuses_newer_schema_version(tmp_path: Path) -> None:
     db_path = tmp_path / "runs" / RUN_ID / "state.sqlite3"
     conn = sqlite3.connect(str(db_path))
     try:
-        conn.execute("PRAGMA user_version = 2")
+        conn.execute("PRAGMA user_version = 3")
         conn.commit()
     finally:
         conn.close()
     with pytest.raises(UnsupportedSchemaVersion) as exc:
         RunStore(db_path)
-    assert exc.value.found_version == 2
+    assert exc.value.found_version == 3
 
 
 def test_run_create_get_update(tmp_path: Path) -> None:
