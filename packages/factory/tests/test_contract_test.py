@@ -7,7 +7,7 @@ import json
 import shutil
 import sys
 from collections.abc import Generator
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -16,6 +16,8 @@ from uuid import uuid4
 import pytest
 import yaml
 from factory_harness.redaction import Redactor
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse, RedirectResponse
 from service_factory.golden_path.manifest import load_template_manifest
 from service_factory.planner.models import Plan
 from service_factory.render import render_workspace
@@ -515,6 +517,60 @@ def test_public_http_contract_test_fails_on_violating_record_and_passes_on_valid
             holder["record"] = copy.deepcopy(candidate)
             with pytest.raises(AssertionError):
                 module.test_http_kafka_event_contract_schema("unused")
+
+
+def test_rendered_asgi_runner_handles_shutdown_errors_redirects_and_request_order(
+    pingpong_workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with _load_contract_module(pingpong_workspace, "pingpong") as module:
+        closed: list[bool] = []
+
+        @asynccontextmanager
+        async def lifespan(_app: FastAPI) -> Any:
+            yield
+            closed.append(True)
+
+        failing_app = FastAPI(lifespan=lifespan)
+
+        async def fail(_client: Any) -> None:
+            raise RuntimeError("boom")
+
+        with pytest.raises(RuntimeError, match="boom"):
+            module._run_asgi_action(failing_app, fail)
+        assert closed == [True]
+
+        redirect_app = FastAPI()
+
+        @redirect_app.get("/start")
+        def start() -> RedirectResponse:
+            return RedirectResponse("/done")
+
+        @redirect_app.get("/done")
+        def done() -> dict[str, bool]:
+            return {"ok": True}
+
+        async def follow(client: Any) -> Any:
+            return (await client.get("/start")).json()
+
+        assert module._run_asgi_action(redirect_app, follow) == {"ok": True}
+
+        calls: list[int] = []
+        order_app = FastAPI()
+
+        def bad_smoke() -> JSONResponse:
+            calls.append(1)
+            return JSONResponse(status_code=202, content={"status": "wrong"})
+
+        order_app.add_api_route(
+            module.SMOKE_PATH,
+            bad_smoke,
+            methods=[module.SMOKE_METHOD],
+            status_code=202,
+        )
+        monkeypatch.setattr(module, "create_app", lambda _settings: order_app)
+        with pytest.raises(AssertionError):
+            module._post_smoke("unused")
+        assert calls == [1]
 
 
 def test_rendered_publish_failure_contract_returns_503_problem(
