@@ -205,6 +205,23 @@ def test_models_are_strict_and_require_schema_version_one() -> None:
         RatchetLesson.model_validate(lesson_data)
 
 
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda payload: payload.update({"held_out": []}),
+        lambda payload: payload.update({"held_out": ["NOT A SLUG"]}),
+        lambda payload: payload.update({"held_out": ["pingpong", "pingpong"]}),
+        lambda payload: payload.update({"lessons": []}),
+    ],
+)
+def test_ledger_model_rejects_empty_or_invalid_collections(mutate: Any) -> None:
+    data = _ledger_data()
+    mutate(data)
+
+    with pytest.raises(ValidationError):
+        RatchetLedger.model_validate(data)
+
+
 def test_required_constants_cover_all_layers_and_boundaries() -> None:
     assert set(REQUIRED_LESSONS) >= {
         "protected-files-read-only",
@@ -397,6 +414,95 @@ def test_pytest_param_marks_docker_is_rejected(tmp_path: Path) -> None:
     assert any("docker" in finding and "mark" in finding for finding in findings), findings
 
 
+def test_module_level_parametrize_cases_docker_is_rejected(tmp_path: Path) -> None:
+    source = (
+        "import pytest\n\n"
+        "CASES = [\n"
+        "    pytest.param(1, marks=pytest.mark.docker),\n"
+        "    pytest.param(2),\n"
+        "]\n\n\n"
+        "@pytest.mark.parametrize('value', CASES)\n"
+        "def test_module_cases_docker(value):\n"
+        "    assert value\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_module_cases_docker")
+
+    assert any("docker" in finding and "mark" in finding for finding in findings), findings
+
+
+def test_aliased_module_level_parametrize_cases_docker_is_rejected(tmp_path: Path) -> None:
+    source = (
+        "import pytest as pt\n"
+        "from pytest import mark as m\n"
+        "from pytest import param as p\n\n"
+        "CASES = [p(1, marks=m.docker), p(2)]\n"
+        "CASES_ALIAS = CASES\n\n\n"
+        "@pt.mark.parametrize('value', CASES_ALIAS)\n"
+        "def test_aliased_module_cases_docker(value):\n"
+        "    assert value\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_aliased_module_cases_docker")
+
+    assert any("docker" in finding and "mark" in finding for finding in findings), findings
+
+
+def test_pytest_param_mark_object_as_data_is_not_a_docker_mark(tmp_path: Path) -> None:
+    source = (
+        "import pytest\n\n\n"
+        "@pytest.mark.parametrize(\n"
+        "    'value',\n"
+        "    [pytest.param(pytest.mark.docker)],\n"
+        ")\n"
+        "def test_param_mark_object_as_data(value):\n"
+        "    assert value is not None\n"
+    )
+    tests_dir = tmp_path / "packages" / "factory" / "tests"
+    tests_dir.mkdir(parents=True)
+    (tests_dir / "test_bad.py").write_text(source, encoding="utf-8")
+    node = "packages/factory/tests/test_bad.py::test_param_mark_object_as_data"
+    data = copy.deepcopy(_ledger_data())
+    data["lessons"][0]["regression"] = [node]
+    _write_ledger(tmp_path / "ratchet" / "lessons.yaml", data)
+
+    report = check_ratchet(tmp_path)
+
+    node_findings = [finding for finding in report.findings if node in finding]
+    assert node_findings == []
+
+
+def test_function_scope_pytest_alias_cannot_hide_module_docker_decorator(tmp_path: Path) -> None:
+    source = (
+        "import pytest\n\n\n"
+        "def helper():\n"
+        "    from pytest import mark as pytest\n"
+        "    return pytest\n\n\n"
+        "@pytest.mark.docker\n"
+        "def test_module_docker_decorator():\n"
+        "    assert True\n"
+    )
+
+    findings = _node_findings_for_source(
+        tmp_path,
+        source,
+        "test_module_docker_decorator",
+    )
+
+    assert any("marked docker" in finding for finding in findings), findings
+
+
+def test_nul_byte_in_regression_path_is_a_finding(tmp_path: Path) -> None:
+    data = copy.deepcopy(_ledger_data())
+    data["lessons"][0]["regression"] = ["packages/factory/tests/test_bad\x00.py::test_any"]
+    _write_ledger(tmp_path / "ratchet" / "lessons.yaml", data)
+
+    report = check_ratchet(tmp_path)
+
+    assert not report.ok
+    assert any("NUL byte" in finding for finding in report.findings), report.findings
+
+
 def test_symlinked_test_paths_escaping_approved_roots_are_rejected(
     tmp_path: Path,
 ) -> None:
@@ -502,6 +608,14 @@ def test_compare_metric_samples_large_magnitudes_do_not_overflow() -> None:
     assert spread.delta == 0.0
     assert spread.pooled_sigma == pytest.approx(math.sqrt(2.0) * 1e200)
     assert spread.noise_floor == pytest.approx(2.0 * math.sqrt(2.0) * 1e200)
+
+
+def test_compare_metric_samples_exact_noise_boundary_is_within_noise() -> None:
+    result = compare_metric_samples([5, 13], [17, 17])
+
+    assert result.delta == 8.0
+    assert result.noise_floor == 8.0
+    assert result.verdict == "within_noise"
 
 
 @pytest.mark.parametrize(

@@ -125,6 +125,28 @@ _PRODUCTION_MODULE_PREFIXES = ("factory_harness.", "service_factory.")
 _TEST_PATH_PREFIXES = ("packages/factory/tests/", "packages/harness/tests/")
 
 
+def _held_out_errors(value: object) -> list[str]:
+    if not isinstance(value, list) or not value:
+        return ["held_out must be a non-empty list of fixture slugs"]
+    errors: list[str] = []
+    seen: set[str] = set()
+    for item in value:
+        if not isinstance(item, str) or not _SLUG_PATTERN.fullmatch(item):
+            errors.append(f"held_out entry is not a valid slug: {item!r}")
+            continue
+        if item in seen:
+            errors.append(f"duplicate held_out fixture: {item}")
+            continue
+        seen.add(item)
+    return errors
+
+
+def _lessons_shape_error(value: object) -> str | None:
+    if not isinstance(value, list) or not value:
+        return "lessons must be a non-empty list"
+    return None
+
+
 def _check_single_line(value: str, field: str, max_length: int) -> str:
     if "\n" in value or "\r" in value:
         raise ValueError(f"{field} must be single-line")
@@ -215,6 +237,22 @@ class RatchetLedger(BaseModel):
     held_out: list[str]
     lessons: list[RatchetLesson]
 
+    @field_validator("held_out")
+    @classmethod
+    def _validate_held_out(cls, value: list[str]) -> list[str]:
+        errors = _held_out_errors(value)
+        if errors:
+            raise ValueError(errors[0])
+        return value
+
+    @field_validator("lessons")
+    @classmethod
+    def _validate_lessons(cls, value: list[RatchetLesson]) -> list[RatchetLesson]:
+        error = _lessons_shape_error(value)
+        if error is not None:
+            raise ValueError(error)
+        return value
+
 
 @dataclass(frozen=True)
 class RatchetReport:
@@ -276,18 +314,8 @@ def compare_metric_samples(
     if not math.isfinite(sigma_value) or sigma_value <= 0:
         raise ValueError("sigma must be finite and positive")
 
-    baseline_scale = max(abs(value) for value in baseline_values)
-    candidate_scale = max(abs(value) for value in candidate_values)
-    baseline_mean = (
-        statistics.fmean([value / baseline_scale for value in baseline_values]) * baseline_scale
-        if baseline_scale
-        else 0.0
-    )
-    candidate_mean = (
-        statistics.fmean([value / candidate_scale for value in candidate_values]) * candidate_scale
-        if candidate_scale
-        else 0.0
-    )
+    baseline_mean = _safe_mean(baseline_values)
+    candidate_mean = _safe_mean(candidate_values)
     delta = candidate_mean - baseline_mean
     if len(baseline_values) < 2 or len(candidate_values) < 2:
         return NoiseComparison(
@@ -299,18 +327,8 @@ def compare_metric_samples(
             noise_floor=0.0,
         )
 
-    common_scale = max(baseline_scale, candidate_scale)
-    if common_scale == 0.0:
-        pooled_sigma = 0.0
-        noise_floor = 0.0
-    else:
-        scaled_baseline = [value / common_scale for value in baseline_values]
-        scaled_candidate = [value / common_scale for value in candidate_values]
-        pooled_variance = (
-            statistics.variance(scaled_baseline) + statistics.variance(scaled_candidate)
-        ) / 2.0
-        pooled_sigma = math.sqrt(pooled_variance) * common_scale
-        noise_floor = sigma_value * pooled_sigma
+    pooled_sigma = _safe_pooled_sigma(baseline_values, candidate_values)
+    noise_floor = sigma_value * pooled_sigma
     if abs(delta) <= noise_floor:
         verdict = "within_noise"
     elif delta > 0:
@@ -327,6 +345,40 @@ def compare_metric_samples(
     )
 
 
+def _safe_mean(samples: Sequence[float]) -> float:
+    try:
+        result = statistics.fmean(samples)
+        if math.isfinite(result):
+            return result
+    except OverflowError:
+        pass
+    scale = max(abs(value) for value in samples)
+    if scale == 0.0:
+        return 0.0
+    return statistics.fmean([value / scale for value in samples]) * scale
+
+
+def _safe_pooled_sigma(baseline: Sequence[float], candidate: Sequence[float]) -> float:
+    try:
+        pooled_variance = (statistics.variance(baseline) + statistics.variance(candidate)) / 2.0
+        if math.isfinite(pooled_variance):
+            return math.sqrt(pooled_variance)
+    except OverflowError, ValueError:
+        pass
+    common_scale = max(
+        max(abs(value) for value in baseline),
+        max(abs(value) for value in candidate),
+    )
+    if common_scale == 0.0:
+        return 0.0
+    scaled_baseline = [value / common_scale for value in baseline]
+    scaled_candidate = [value / common_scale for value in candidate]
+    pooled_variance = (
+        statistics.variance(scaled_baseline) + statistics.variance(scaled_candidate)
+    ) / 2.0
+    return math.sqrt(pooled_variance) * common_scale
+
+
 _FORBIDDEN_MARKS = frozenset({"docker", "skip", "skipif", "xfail"})
 _PYTEST_SKIP_CALLS = frozenset({"pytest.skip", "pytest.xfail"})
 
@@ -341,26 +393,147 @@ def _dotted_name(node: ast.AST) -> str | None:
     return None
 
 
-def _pytest_aliases(tree: ast.Module) -> dict[str, str]:
+def _apply_import_aliases(node: ast.Import | ast.ImportFrom, aliases: dict[str, str]) -> None:
+    if isinstance(node, ast.Import):
+        for alias in node.names:
+            if alias.name == "pytest":
+                aliases[alias.asname or "pytest"] = "pytest"
+        return
+    if node.level != 0:
+        return
+    module = node.module or ""
+    if module == "pytest":
+        for alias in node.names:
+            if alias.name != "*":
+                local = alias.asname or alias.name
+                aliases[local] = f"pytest.{alias.name}"
+    elif module in {"_pytest.outcomes", "_pytest.mark"}:
+        for alias in node.names:
+            if alias.name != "*":
+                local = alias.asname or alias.name
+                aliases[local] = f"pytest.{alias.name}"
+
+
+def _module_aliases(tree: ast.Module) -> dict[str, str]:
     aliases: dict[str, str] = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name == "pytest":
-                    aliases[alias.asname or "pytest"] = "pytest"
-        elif isinstance(node, ast.ImportFrom) and node.level == 0:
-            module = node.module or ""
-            if module == "pytest":
-                for alias in node.names:
-                    if alias.name != "*":
-                        local = alias.asname or alias.name
-                        aliases[local] = f"pytest.{alias.name}"
-            elif module in {"_pytest.outcomes", "_pytest.mark"}:
-                for alias in node.names:
-                    if alias.name != "*":
-                        local = alias.asname or alias.name
-                        aliases[local] = f"pytest.{alias.name}"
+    for statement in tree.body:
+        _collect_scope_import_aliases(statement, aliases)
     return aliases
+
+
+def _collect_scope_import_aliases(node: ast.AST, aliases: dict[str, str]) -> None:
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        _apply_import_aliases(node, aliases)
+        return
+    for child in ast.iter_child_nodes(node):
+        _collect_scope_import_aliases(child, aliases)
+
+
+def _collect_function_scope_calls(
+    node: ast.AST,
+    aliases: dict[str, str],
+    issues: list[str],
+) -> None:
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return
+    if isinstance(node, ast.Call):
+        resolved = _resolve_dotted(node.func, aliases)
+        if resolved in _PYTEST_SKIP_CALLS:
+            issues.append(f"calls {resolved} at line {node.lineno}")
+    for child in ast.iter_child_nodes(node):
+        _collect_function_scope_calls(child, aliases, issues)
+
+
+def _collect_function_issues(
+    node: ast.AST,
+    parent_aliases: dict[str, str],
+    issues: list[str],
+) -> None:
+    for child in ast.iter_child_nodes(node):
+        if not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            _collect_function_issues(child, parent_aliases, issues)
+            continue
+        local_aliases = dict(parent_aliases)
+        for statement in child.body:
+            _collect_scope_import_aliases(statement, local_aliases)
+        for decorator in child.decorator_list:
+            _collect_function_scope_calls(decorator, parent_aliases, issues)
+        for statement in child.body:
+            _collect_function_scope_calls(statement, local_aliases, issues)
+        _collect_function_issues(child, local_aliases, issues)
+
+
+def _collect_module_assignments(node: ast.AST, assignments: dict[str, list[ast.AST]]) -> None:
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return
+    if isinstance(node, ast.Assign):
+        for target in node.targets:
+            if isinstance(target, ast.Name):
+                assignments.setdefault(target.id, []).append(node.value)
+    elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+        if node.value is not None:
+            assignments.setdefault(node.target.id, []).append(node.value)
+    for child in ast.iter_child_nodes(node):
+        _collect_module_assignments(child, assignments)
+
+
+def _mark_kinds_in_spec(
+    node: ast.AST,
+    aliases: dict[str, str],
+    assignments: dict[str, list[ast.AST]],
+    seen: set[str],
+) -> set[str]:
+    kinds: set[str] = set()
+    if isinstance(node, ast.Name):
+        if node.id in assignments and node.id not in seen:
+            for value in assignments[node.id]:
+                kinds |= _mark_kinds_in_spec(value, aliases, assignments, seen | {node.id})
+        return kinds
+    if isinstance(node, ast.Attribute):
+        kind = _mark_kind(node, aliases)
+        if kind in _FORBIDDEN_MARKS:
+            kinds.add(kind)
+        return kinds
+    if isinstance(node, ast.Call):
+        kind = _mark_kind(node, aliases)
+        if kind in _FORBIDDEN_MARKS:
+            kinds.add(kind)
+        for child in ast.iter_child_nodes(node):
+            kinds |= _mark_kinds_in_spec(child, aliases, assignments, seen)
+        return kinds
+    for child in ast.iter_child_nodes(node):
+        kinds |= _mark_kinds_in_spec(child, aliases, assignments, seen)
+    return kinds
+
+
+def _param_mark_kinds(
+    node: ast.AST,
+    aliases: dict[str, str],
+    assignments: dict[str, list[ast.AST]],
+    seen: set[str] | None = None,
+) -> set[str]:
+    if seen is None:
+        seen = set()
+    kinds: set[str] = set()
+    if isinstance(node, ast.Name):
+        if node.id in assignments and node.id not in seen:
+            for value in assignments[node.id]:
+                kinds |= _param_mark_kinds(value, aliases, assignments, seen | {node.id})
+        return kinds
+    if isinstance(node, ast.Call):
+        if _resolve_dotted(node.func, aliases) == "pytest.param":
+            for keyword in node.keywords:
+                if keyword.arg == "marks":
+                    kinds |= _mark_kinds_in_spec(keyword.value, aliases, assignments, seen)
+            return kinds
+        for child in ast.iter_child_nodes(node):
+            kinds |= _param_mark_kinds(child, aliases, assignments, seen)
+        return kinds
+    for child in ast.iter_child_nodes(node):
+        kinds |= _param_mark_kinds(child, aliases, assignments, seen)
+    return kinds
 
 
 def _resolve_dotted(node: ast.AST, aliases: dict[str, str]) -> str | None:
@@ -392,6 +565,7 @@ class _TestFileInspection:
     functions: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]]
     module_issues: tuple[str, ...]
     aliases: dict[str, str]
+    assignments: dict[str, list[ast.AST]]
 
 
 class _Checker:
@@ -475,11 +649,13 @@ class _Checker:
             for decorator in function.decorator_list:
                 direct_kind = _mark_kind(decorator, inspection.aliases)
                 kinds: set[str] = set()
-                for child in ast.walk(decorator):
-                    if isinstance(child, (ast.Attribute, ast.Call)):
-                        kind = _mark_kind(child, inspection.aliases)
-                        if kind in _FORBIDDEN_MARKS:
-                            kinds.add(kind)
+                if direct_kind in _FORBIDDEN_MARKS:
+                    kinds.add(direct_kind)
+                kinds |= _param_mark_kinds(
+                    decorator,
+                    inspection.aliases,
+                    inspection.assignments,
+                )
                 for kind in sorted(kinds):
                     if kind == "docker":
                         if direct_kind == "docker":
@@ -503,6 +679,8 @@ class _Checker:
                         self.add(f"{context}: regression '{node}': {message}")
 
     def _resolve_test_path(self, path_part: str) -> tuple[Path | None, str | None]:
+        if "\x00" in path_part:
+            return None, f"test path contains NUL byte: {path_part!r}"
         if path_part.startswith("packages/factory/tests/"):
             tree_rel = "packages/factory/tests"
         elif path_part.startswith("packages/harness/tests/"):
@@ -512,7 +690,7 @@ class _Checker:
         try:
             resolved_root = self.repo_root.resolve()
             resolved_path = (self.repo_root / path_part).resolve()
-        except (OSError, RuntimeError) as exc:
+        except (OSError, RuntimeError, ValueError) as exc:
             return None, f"cannot resolve test path {path_part}: {exc}"
         allowed_tree = resolved_root / tree_rel
         if not resolved_path.is_relative_to(resolved_root) or not resolved_path.is_relative_to(
@@ -541,7 +719,13 @@ class _Checker:
         cached = self._test_files.get(path_part)
         if cached is not None:
             return cached
-        inspection = _TestFileInspection(error=None, functions={}, module_issues=(), aliases={})
+        inspection = _TestFileInspection(
+            error=None,
+            functions={},
+            module_issues=(),
+            aliases={},
+            assignments={},
+        )
         resolved_path, resolve_error = self._resolve_test_path(path_part)
         if resolve_error is not None or resolved_path is None:
             inspection.error = resolve_error or f"cannot resolve test path: {path_part}"
@@ -567,7 +751,9 @@ class _Checker:
             self._test_files[path_part] = inspection
             return inspection
 
-        aliases = _pytest_aliases(tree)
+        aliases = _module_aliases(tree)
+        assignments: dict[str, list[ast.AST]] = {}
+        _collect_module_assignments(tree, assignments)
         functions: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]] = {}
         for statement in tree.body:
             if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -586,23 +772,15 @@ class _Checker:
                 isinstance(target, ast.Name) and target.id == "pytestmark" for target in targets
             ):
                 continue
-            kinds: set[str] = set()
-            for child in ast.walk(value):
-                if isinstance(child, (ast.Attribute, ast.Call)):
-                    kind = _mark_kind(child, aliases)
-                    if kind in _FORBIDDEN_MARKS:
-                        kinds.add(kind)
+            kinds = _mark_kinds_in_spec(value, aliases, assignments, set())
             for kind in sorted(kinds):
                 issues.append(f"module pytestmark uses forbidden {kind} marker")
-        for child in ast.walk(tree):
-            if not isinstance(child, ast.Call):
-                continue
-            resolved = _resolve_dotted(child.func, aliases)
-            if resolved in _PYTEST_SKIP_CALLS:
-                issues.append(f"calls {resolved} at line {child.lineno}")
+        _collect_function_scope_calls(tree, aliases, issues)
+        _collect_function_issues(tree, aliases, issues)
         inspection.functions = functions
         inspection.module_issues = tuple(issues)
         inspection.aliases = aliases
+        inspection.assignments = assignments
         self._test_files[path_part] = inspection
         return inspection
 
@@ -657,23 +835,19 @@ def check_ratchet(repo_root: Path, ledger_path: Path | None = None) -> RatchetRe
 
     declared_fixtures: set[str] = set()
     held_out = raw.get("held_out")
-    if not isinstance(held_out, list) or not held_out:
-        add("held_out must be a non-empty list of fixture slugs")
-    else:
+    for error in _held_out_errors(held_out):
+        add(error)
+    if isinstance(held_out, list):
         for item in held_out:
-            if not isinstance(item, str) or not _SLUG_PATTERN.fullmatch(item):
-                add(f"held_out entry is not a valid slug: {item!r}")
-                continue
-            if item in declared_fixtures:
-                add(f"duplicate held_out fixture: {item}")
-                continue
-            declared_fixtures.add(item)
+            if isinstance(item, str) and _SLUG_PATTERN.fullmatch(item):
+                declared_fixtures.add(item)
 
     lessons_raw = raw.get("lessons")
+    lessons_error = _lessons_shape_error(lessons_raw)
+    if lessons_error is not None:
+        add(lessons_error)
     valid_lessons: list[RatchetLesson] = []
-    if not isinstance(lessons_raw, list) or not lessons_raw:
-        add("lessons must be a non-empty list")
-    else:
+    if isinstance(lessons_raw, list):
         for index, item in enumerate(lessons_raw):
             if not isinstance(item, dict):
                 add(f"lesson {index}: must be a mapping")
