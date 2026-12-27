@@ -8,9 +8,10 @@ import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from xml.sax.saxutils import escape as xml_escape
 
 from factory_harness.digests import sha256_bytes
 from factory_harness.limits import LimitExceeded, LimitTracker
@@ -167,6 +168,37 @@ def _gate_definitions() -> dict[str, dict[str, Any]]:
     }
 
 
+def _normalize_workspace_text(text: str, workspace: Path, evidence_workspace: Path) -> str:
+    source = str(workspace)
+    target = str(evidence_workspace)
+    if source == target:
+        return text
+    return text.replace(source, target)
+
+
+def _normalize_junit_xml_text(xml_text: str, workspace: Path, evidence_workspace: Path) -> str:
+    if str(workspace) == str(evidence_workspace):
+        return xml_text
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        escape_map = {'"': "&quot;", "'": "&apos;"}
+        source = str(workspace)
+        escaped_source = xml_escape(source, escape_map)
+        escaped_target = xml_escape(str(evidence_workspace), escape_map)
+        if escaped_source != source:
+            xml_text = xml_text.replace(escaped_source, escaped_target)
+        return xml_text.replace(source, escaped_target)
+    for element in root.iter():
+        if element.text is not None:
+            element.text = _normalize_workspace_text(element.text, workspace, evidence_workspace)
+        if element.tail is not None:
+            element.tail = _normalize_workspace_text(element.tail, workspace, evidence_workspace)
+        for key, value in list(element.attrib.items()):
+            element.attrib[key] = _normalize_workspace_text(value, workspace, evidence_workspace)
+    return ET.tostring(root, encoding="unicode")
+
+
 def _run_command(
     argv: list[str],
     *,
@@ -175,7 +207,9 @@ def _run_command(
     env: dict[str, str],
     timeout_s: float,
     redactor: Redactor,
+    canonical_workspace: Path | None = None,
 ) -> CommandResult:
+    evidence_workspace = canonical_workspace if canonical_workspace is not None else cwd
     try:
         completed = subprocess.run(
             argv,
@@ -187,7 +221,9 @@ def _run_command(
             check=False,
         )
         raw_output = completed.stdout + completed.stderr
-        output = redactor.redact_text(raw_output)
+        output = redactor.redact_text(
+            _normalize_workspace_text(raw_output, cwd, evidence_workspace)
+        )
         return CommandResult(
             argv=tuple(argv),
             display=display,
@@ -206,7 +242,10 @@ def _run_command(
             if isinstance(exc.stderr, str)
             else (exc.stderr or b"").decode("utf-8", errors="replace")
         )
-        output = redactor.redact_text(f"{stdout}{stderr}\ncommand timed out after {timeout_s:.1f}s")
+        raw_output = f"{stdout}{stderr}\ncommand timed out after {timeout_s:.1f}s"
+        output = redactor.redact_text(
+            _normalize_workspace_text(raw_output, cwd, evidence_workspace)
+        )
         return CommandResult(
             argv=tuple(argv),
             display=display,
@@ -214,14 +253,6 @@ def _run_command(
             output=output,
             timed_out=True,
         )
-
-
-def _normalize_workspace_text(text: str, workspace: Path, evidence_workspace: Path) -> str:
-    source = str(workspace)
-    target = str(evidence_workspace)
-    if source == target:
-        return text
-    return text.replace(source, target)
 
 
 def _cited_files(text: str, workspace: Path) -> list[str]:
@@ -330,21 +361,21 @@ def _gate_static_quality(
     evidence_workspace = canonical_workspace if canonical_workspace is not None else workspace
     env = _environment(workspace)
     specs = _static_quality_specs()
+    run_kwargs: dict[str, Any] = {}
+    if canonical_workspace is not None:
+        run_kwargs["canonical_workspace"] = canonical_workspace
     results: list[CommandResult] = []
     for argv, display in specs:
         timeout_s = _timeout_for_gate(limits, stage)
-        result = _run_command(
-            argv,
-            display=display,
-            cwd=workspace,
-            env=env,
-            timeout_s=timeout_s,
-            redactor=redactor,
-        )
         results.append(
-            replace(
-                result,
-                output=_normalize_workspace_text(result.output, workspace, evidence_workspace),
+            _run_command(
+                argv,
+                display=display,
+                cwd=workspace,
+                env=env,
+                timeout_s=timeout_s,
+                redactor=redactor,
+                **run_kwargs,
             )
         )
     combined_output = "\n".join(f"$ {result.display}\n{result.output}" for result in results)
@@ -482,6 +513,9 @@ def _gate_pytest(
     junit_relative = f"evidence/attempt-{attempt}/{gate_id}-{name}.xml"
     display = f"python -m pytest {target} -q --junitxml {junit_relative}"
     timeout_s = _timeout_for_gate(limits, stage)
+    run_kwargs: dict[str, Any] = {}
+    if canonical_workspace is not None:
+        run_kwargs["canonical_workspace"] = canonical_workspace
     result = _run_command(
         argv,
         display=display,
@@ -489,10 +523,7 @@ def _gate_pytest(
         env=env,
         timeout_s=timeout_s,
         redactor=redactor,
-    )
-    result = replace(
-        result,
-        output=_normalize_workspace_text(result.output, workspace, evidence_workspace),
+        **run_kwargs,
     )
     log_path = _write_log(
         run_dir,
@@ -505,7 +536,7 @@ def _gate_pytest(
     artifacts: list[FileDigest] = [_artifact(run_dir, log_path)]
     junit_facts: dict[str, Any]
     if junit_path.is_file():
-        junit_text = _normalize_workspace_text(
+        junit_text = _normalize_junit_xml_text(
             junit_path.read_text(encoding="utf-8", errors="replace"),
             workspace,
             evidence_workspace,
