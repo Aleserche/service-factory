@@ -513,6 +513,38 @@ def test_start_kafka_cleans_up_container_when_interrupted(
     assert any(command[:2] == ["docker", "run"] for command in commands)
 
 
+def test_start_kafka_nonzero_run_does_not_remove_container(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    demo = _load_demo_module()
+    commands: list[list[str]] = []
+
+    class Result:
+        returncode = 1
+        stdout = ""
+        stderr = (
+            'Error response from daemon: Conflict. The container name "/existing" '
+            "is already in use\n"
+        )
+
+    def fake_run(command: list[str], **kwargs: Any) -> Result:
+        commands.append(list(command))
+        return Result()
+
+    def unexpected_ready(bootstrap: str) -> bool:
+        raise AssertionError("readiness must not be polled after a failed docker run")
+
+    monkeypatch.setattr(demo.subprocess, "run", fake_run)
+    monkeypatch.setattr(demo, "_free_port", lambda: 45678)
+    monkeypatch.setattr(demo, "_broker_ready", unexpected_ready)
+    with pytest.raises(demo.DemoError, match="already in use") as excinfo:
+        demo._start_kafka()
+    assert "failed to start local Kafka container" in str(excinfo.value)
+    assert len(commands) == 1
+    assert commands[0][:2] == ["docker", "run"]
+    assert not any(command[:3] == ["docker", "rm", "-f"] for command in commands)
+
+
 def test_eval_script_orders_required_steps_and_fails_on_first_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -41,6 +41,18 @@ _ENV_PREFIXES_TO_CLEAR = ("FACTORY_", "KAFKA_", "DEMO_")
 _EXPECTED_GATES = [[f"G{index}", "pass"] for index in range(1, 10)]
 
 
+def _as_finite_float(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        converted = float(value)
+    except OverflowError, TypeError, ValueError:
+        return None
+    if not math.isfinite(converted):
+        return None
+    return converted
+
+
 class EvalError(RuntimeError):
     """Raised when the held-out evaluation cannot complete."""
 
@@ -125,12 +137,13 @@ def deterministic_vector(
                         samples.append(sample)
                         continue
                     raw_labels = sample.get("labels")
-                    if not isinstance(raw_labels, dict):
+                    if not isinstance(raw_labels, dict) or not all(
+                        isinstance(key, str) and isinstance(value, str)
+                        for key, value in raw_labels.items()
+                    ):
                         samples.append(sample)
                         continue
-                    sorted_labels = {
-                        str(key): raw_labels[key] for key in sorted(raw_labels, key=str)
-                    }
+                    sorted_labels = {key: raw_labels[key] for key in sorted(raw_labels)}
                     samples.append({"labels": sorted_labels, "value": sample.get("value")})
             samples.sort(
                 key=lambda item: json.dumps(
@@ -171,13 +184,10 @@ def _lookup_counter(
     if len(matches) > 1:
         return None, f"duplicate counter samples for {family} with labels {labels}"
     value = matches[0].get("value")
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, (int, float))
-        or not math.isfinite(float(value))
-    ):
+    converted = _as_finite_float(value)
+    if converted is None:
         return None, f"counter {family} {labels} has invalid value {value!r}"
-    return float(value), None
+    return converted, None
 
 
 def _expect_counter(
@@ -284,17 +294,17 @@ def _validate_counter_samples(scenario: str, counters: dict[str, Any]) -> list[s
                     f"non-object sample at index {index}"
                 )
                 continue
-            if not isinstance(sample.get("labels"), dict):
+            labels = sample.get("labels")
+            if not isinstance(labels, dict) or not all(
+                isinstance(key, str) and isinstance(label_value, str)
+                for key, label_value in labels.items()
+            ):
                 findings.append(
                     f"{scenario}: counter family {family_name} sample at index {index} "
                     "has malformed labels"
                 )
             value = sample.get("value")
-            if (
-                isinstance(value, bool)
-                or not isinstance(value, (int, float))
-                or not math.isfinite(float(value))
-            ):
+            if _as_finite_float(value) is None:
                 findings.append(
                     f"{scenario}: counter family {family_name} sample at index {index} "
                     f"has invalid value {value!r}"
@@ -352,12 +362,8 @@ def validate_vector(scenario: str, vector: dict[str, Any]) -> list[str]:
                     if not isinstance(sample, dict):
                         continue
                     value = sample.get("value")
-                    if (
-                        isinstance(value, bool)
-                        or not isinstance(value, (int, float))
-                        or not math.isfinite(float(value))
-                        or float(value) != 0.0
-                    ):
+                    converted = _as_finite_float(value)
+                    if converted is None or converted != 0.0:
                         findings.append(
                             f"{scenario}: factory_harness_limit_hits_total "
                             f"{sample.get('labels')} value is {value!r}, expected 0"
@@ -384,7 +390,7 @@ def validate_vector(scenario: str, vector: dict[str, Any]) -> list[str]:
 def summarize_durations(values: Sequence[float]) -> dict[str, float]:
     try:
         samples = [float(value) for value in values]
-    except (TypeError, ValueError) as exc:
+    except (OverflowError, TypeError, ValueError) as exc:
         raise ValueError("duration samples must be finite numbers") from exc
     if not samples:
         raise ValueError("duration samples must be non-empty")
@@ -468,14 +474,11 @@ def _validate_scenario_entry(
     else:
         parsed: list[float] = []
         for index, value in enumerate(durations):
-            if (
-                isinstance(value, bool)
-                or not isinstance(value, (int, float))
-                or not math.isfinite(float(value))
-            ):
+            converted = _as_finite_float(value)
+            if converted is None:
                 findings.append(f"{label}: durations_s[{index}] must be a finite number")
                 break
-            parsed.append(float(value))
+            parsed.append(converted)
         else:
             valid_durations = parsed
     return findings, deterministic, valid_durations

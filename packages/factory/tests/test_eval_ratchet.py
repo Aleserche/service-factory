@@ -506,6 +506,39 @@ def test_validate_vector_requires_limit_hits_family_with_zero_samples(scenario: 
     findings = eval_module.validate_vector(scenario, bad_value)
     assert any("factory_harness_limit_hits_total" in finding for finding in findings)
 
+    malformed_labels = _base_vector(scenario)
+    malformed_labels["counters"]["factory_harness_limit_hits_total"][0]["labels"] = {"limit": []}
+    findings = eval_module.validate_vector(scenario, malformed_labels)
+    assert any("factory_harness_limit_hits_total" in finding for finding in findings)
+    assert any("label" in finding for finding in findings)
+    assert any(scenario in finding for finding in findings)
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [
+        {"limit": []},
+        {"limit": {"nested": "value"}},
+        {"limit": 1},
+        {"limit": None},
+        {"limit": True},
+        {1: "max_iterations"},
+    ],
+)
+def test_validate_vector_rejects_non_string_counter_labels(labels: dict[Any, Any]) -> None:
+    eval_module = _load_eval_module()
+    vector = _base_vector("pingpong")
+    vector["counters"]["factory_harness_limit_hits_total"][0]["labels"] = labels
+    findings = eval_module.validate_vector("pingpong", vector)
+    assert any(
+        "factory_harness_limit_hits_total" in finding and "label" in finding for finding in findings
+    )
+
+    vector = _base_vector("pingpong")
+    vector["counters"]["factory_harness_repair_attempts_total"][0]["labels"] = labels
+    findings = eval_module.validate_vector("pingpong", vector)
+    assert any("label" in finding for finding in findings)
+
 
 def test_deterministic_vector_preserves_malformed_counter_samples_for_validation() -> None:
     eval_module = _load_eval_module()
@@ -553,6 +586,24 @@ def test_compare_baseline_checks_deterministic_even_when_durations_are_invalid()
 
     same = copy.deepcopy(baseline)
     same["scenarios"]["pingpong"]["durations_s"] = []
+    findings = eval_module.compare_baseline(baseline, same)
+    assert any("durations_s" in finding for finding in findings)
+    assert not any("deterministic" in finding for finding in findings)
+
+
+def test_compare_baseline_handles_huge_int_durations_and_checks_deterministic() -> None:
+    eval_module = _load_eval_module()
+    baseline = _baseline_document()
+
+    drifted = copy.deepcopy(baseline)
+    drifted["scenarios"]["pingpong"]["durations_s"] = [10**400, 11.0, 12.0]
+    drifted["scenarios"]["pingpong"]["deterministic"]["overall"] = "fail"
+    findings = eval_module.compare_baseline(baseline, drifted)
+    assert any("durations_s" in finding for finding in findings)
+    assert any("deterministic" in finding for finding in findings)
+
+    same = copy.deepcopy(baseline)
+    same["scenarios"]["pingpong"]["durations_s"] = [10**400, 11.0, 12.0]
     findings = eval_module.compare_baseline(baseline, same)
     assert any("durations_s" in finding for finding in findings)
     assert not any("deterministic" in finding for finding in findings)
