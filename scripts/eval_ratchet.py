@@ -39,6 +39,7 @@ SCHEMA_VERSION = "1"
 WORKLOAD = "ratchet-held-out-v1"
 _ENV_PREFIXES_TO_CLEAR = ("FACTORY_", "KAFKA_", "DEMO_")
 _EXPECTED_GATES = [[f"G{index}", "pass"] for index in range(1, 10)]
+_MAX_METRIC_JSON_DEPTH = 16
 
 
 def _as_finite_float(value: Any) -> float | None:
@@ -53,20 +54,37 @@ def _as_finite_float(value: Any) -> float | None:
     return converted
 
 
-def _json_safe(value: Any) -> Any:
-    if value is None or isinstance(value, (str, bool, int, float)):
+def _json_safe(value: Any, ancestors: frozenset[int] = frozenset()) -> Any:
+    """Keep malformed metric evidence representable and invalid after JSON encoding."""
+    value_type = type(value)
+    if value is None or value_type is str or value_type is bool:
         return value
-    if isinstance(value, dict):
-        if all(isinstance(key, str) for key in value):
-            return {key: _json_safe(value[key]) for key in sorted(value)}
-        pairs = [[_json_safe(key), _json_safe(item)] for key, item in value.items()]
-        pairs.sort(
-            key=lambda pair: json.dumps(pair, sort_keys=True, separators=(",", ":"), default=str)
-        )
+    if value_type is int or value_type is float:
+        # Counters must fit in a finite float. This also rules out integers that
+        # exceed Python's decimal conversion limit when encoding or decoding JSON.
+        if _as_finite_float(value) is not None:
+            return value
+        return {"__unserializable__": ["non-finite or overflowing number"]}
+    if id(value) in ancestors:
+        return {"__unserializable__": ["cyclic container"]}
+    if len(ancestors) >= _MAX_METRIC_JSON_DEPTH:
+        return {"__unserializable__": ["excessive nesting"]}
+    if value_type is dict:
+        child_ancestors = ancestors | {id(value)}
+        items = value.items()
+        if all(type(key) is str for key, _ in items):
+            return {key: _json_safe(item, child_ancestors) for key, item in sorted(items)}
+        pairs = [
+            [_json_safe(key, child_ancestors), _json_safe(item, child_ancestors)]
+            for key, item in items
+        ]
+        pairs.sort(key=lambda pair: json.dumps(pair, sort_keys=True, separators=(",", ":")))
         return pairs
-    if isinstance(value, (list, tuple)):
-        return [_json_safe(item) for item in value]
-    return {"__unserializable__": repr(value)}
+    if value_type is list or value_type is tuple:
+        child_ancestors = ancestors | {id(value)}
+        return [_json_safe(item, child_ancestors) for item in value]
+    # A non-string marker value also keeps the marker invalid as a label mapping.
+    return {"__unserializable__": ["unsupported type"]}
 
 
 class EvalError(RuntimeError):
@@ -149,28 +167,15 @@ def deterministic_vector(
             raw_samples = family.get("samples")
             if isinstance(raw_samples, list):
                 for sample in raw_samples:
-                    if not isinstance(sample, dict):
-                        samples.append(_json_safe(sample))
-                        continue
-                    raw_labels = sample.get("labels")
-                    if isinstance(raw_labels, dict) and all(
-                        isinstance(key, str) and isinstance(value, str)
-                        for key, value in raw_labels.items()
-                    ):
-                        sorted_labels = {key: raw_labels[key] for key in sorted(raw_labels)}
-                        samples.append(
-                            {
-                                "labels": sorted_labels,
-                                "value": _json_safe(sample.get("value")),
-                            }
-                        )
-                        continue
-                    samples.append(_json_safe(sample))
-            samples.sort(
-                key=lambda item: json.dumps(
-                    item, sort_keys=True, separators=(",", ":"), default=str
-                )
-            )
+                    safe_sample = _json_safe(sample)
+                    if isinstance(safe_sample, dict):
+                        labels = safe_sample.get("labels")
+                        if isinstance(labels, dict) and all(
+                            isinstance(value, str) for value in labels.values()
+                        ):
+                            safe_sample = {"labels": labels, "value": safe_sample.get("value")}
+                    samples.append(safe_sample)
+            samples.sort(key=lambda item: json.dumps(item, sort_keys=True, separators=(",", ":")))
             counters[str(family_name)] = samples
 
     return {

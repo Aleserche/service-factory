@@ -573,6 +573,30 @@ def test_deterministic_vector_preserves_malformed_counter_samples_for_validation
     assert any("factory_harness_limit_hits_total" in finding for finding in findings)
 
 
+def _cyclic_list() -> list[Any]:
+    value: list[Any] = []
+    value.append(value)
+    return value
+
+
+def _cyclic_dict() -> dict[str, Any]:
+    value: dict[str, Any] = {}
+    value["self"] = value
+    return value
+
+
+def _deep_list() -> list[Any]:
+    value: list[Any] = []
+    for _ in range(1500):
+        value = [value]
+    return value
+
+
+class _BrokenRepr:
+    def __repr__(self) -> str:
+        raise ValueError("no representation")
+
+
 @pytest.mark.parametrize(
     "malformed_samples",
     [
@@ -597,12 +621,30 @@ def test_deterministic_vector_preserves_malformed_counter_samples_for_validation
             {"labels": "not-a-mapping", "value": 0.0},
             {"labels": {"limit": 1}, "value": 0.0},
         ],
+        [{"labels": {"limit": _cyclic_list()}, "value": 0.0}],
+        [{"labels": {"limit": _cyclic_dict()}, "value": 0.0}],
+        [{"labels": {"limit": 10**4300}, "value": 0.0}],
+        [{"labels": {"limit": "max_iterations"}, "value": 10**4300}],
+        [10**4300],
+        [{"labels": {"limit": _deep_list()}, "value": 0.0}],
+        [{"labels": {"limit": _BrokenRepr()}, "value": 0.0}],
+        [{"labels": b"bytes", "value": 0.0}],
+        [{"labels": {"limit": "max_iterations"}, "value": float("inf")}],
     ],
     ids=[
         "mixed-keys",
         "nested-none-list-labels",
         "non-json-label-values",
         "non-dict-samples",
+        "cyclic-list-label",
+        "cyclic-dict-label",
+        "oversized-int-label",
+        "oversized-int-counter-value",
+        "oversized-int-sample",
+        "deeply-nested-label",
+        "broken-repr-label",
+        "non-json-label-mapping",
+        "non-finite-counter-value",
     ],
 )
 def test_deterministic_vector_is_json_safe_for_malformed_samples(
@@ -631,7 +673,7 @@ def test_deterministic_vector_is_json_safe_for_malformed_samples(
         }
     }
     vector = eval_module.deterministic_vector(report, verification, metrics)
-    serialized = json.dumps(vector, sort_keys=True)
+    serialized = json.dumps(vector, sort_keys=True, allow_nan=False)
     round_tripped = json.loads(serialized)
     samples = round_tripped["counters"]["factory_harness_limit_hits_total"]
     assert len(samples) == len(malformed_samples) + 1
