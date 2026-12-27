@@ -179,7 +179,7 @@ def _normalize_workspace_text(text: str, workspace: Path, evidence_workspace: Pa
 def _junit_xml_parse_ok(junit_path: Path) -> bool:
     try:
         ET.parse(junit_path)
-    except OSError, ET.ParseError:
+    except OSError, ET.ParseError, LookupError, ValueError:
         return False
     return True
 
@@ -189,7 +189,7 @@ def _normalize_junit_xml_text(xml_text: str, workspace: Path, evidence_workspace
         return xml_text
     try:
         root = ET.fromstring(xml_text)
-    except ET.ParseError:
+    except ET.ParseError, LookupError, ValueError:
         escape_map = {'"': "&quot;", "'": "&apos;"}
         source = str(workspace)
         escaped_source = xml_escape(source, escape_map)
@@ -437,7 +437,7 @@ def _gate_static_quality(
 def _parse_junit(junit_path: Path) -> dict[str, Any]:
     try:
         root = ET.parse(junit_path).getroot()
-    except OSError, ET.ParseError:
+    except OSError, ET.ParseError, LookupError, ValueError:
         return _unparsed_junit_facts()
     suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
     if not suites and root.tag == "testsuites":
