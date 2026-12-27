@@ -515,6 +515,43 @@ def _by_model(
                 "wall_clock_s": stage_wall,
                 "cost": stage_cost,
             }
+        success_count = len(successful)
+        if success_count == 0:
+            cost_per_success = _mv(None, "unavailable", "zero_denominator")
+            tokens_per_success = _mv(None, "unavailable", "zero_denominator")
+            time_per_success = _mv(None, "unavailable", "zero_denominator")
+        elif not cost["complete"]:
+            cost_per_success = _mv(None, "unavailable", "cost_incomplete")
+            tokens_per_success = (
+                _mv(float(total_sum["value"]) / success_count, "estimated", None)
+                if total_sum["value"] is not None
+                else _mv(None, "unavailable", "tokens_incomplete")
+            )
+            time_per_success = (
+                _mv(float(wall_sum["value"]) / success_count, "estimated", None)
+                if wall_sum["value"] is not None
+                else _mv(None, "unavailable", "time_incomplete")
+            )
+        else:
+            cost_per_success = _mv(float(cost["value"]) / success_count, "estimated", None)
+            tokens_per_success = (
+                _mv(float(total_sum["value"]) / success_count, "estimated", None)
+                if total_sum["value"] is not None
+                else _mv(None, "unavailable", "tokens_incomplete")
+            )
+            time_per_success = (
+                _mv(float(wall_sum["value"]) / success_count, "estimated", None)
+                if wall_sum["value"] is not None
+                else _mv(None, "unavailable", "time_incomplete")
+            )
+
+        def sub_ratio(subcost: Mapping[str, Any], cost: Mapping[str, Any] = cost) -> dict[str, Any]:
+            if not cost["complete"] or not subcost["complete"]:
+                return _mv(None, "unavailable", subcost["reason"] or "cost_incomplete")
+            if cost["value"] is None or cost["value"] <= 0:
+                return _mv(None, "unavailable", "zero_denominator")
+            return _mv(float(subcost["value"]) / float(cost["value"]), "estimated", None)
+
         result[key] = {
             "attempts": len(group),
             "successful_attempts": len(successful),
@@ -528,9 +565,15 @@ def _by_model(
             "wall_clock_s": wall_sum,
             "cost": _mv(cost["value"], cost["status"], cost["reason"]),
             "cost_complete": cost["complete"],
+            "cost_per_successful_service": cost_per_success,
+            "tokens_per_successful_service": tokens_per_success,
+            "time_per_successful_service": time_per_success,
             "repair_cost": _mv(repair["value"], repair["status"], repair["reason"]),
             "retry_cost": _mv(retry["value"], retry["status"], retry["reason"]),
             "fallback_cost": _mv(fallback["value"], fallback["status"], fallback["reason"]),
+            "repair_cost_ratio": sub_ratio(repair),
+            "retry_overhead_ratio": sub_ratio(retry),
+            "fallback_cost_ratio": sub_ratio(fallback),
             "context_caf": caf,
             "unique_introduced_tokens": unique_sum,
             "stages": stages,

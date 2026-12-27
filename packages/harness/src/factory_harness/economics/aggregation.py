@@ -656,6 +656,9 @@ def _gate_timings(
         item for item in spans if item.get("stage") == stage and item.get("operation") == "gate"
     ]
     if not gate_spans:
+        if stage == "verifier_repair":
+            unavailable = _mv(None, "unavailable", "gate_spans_unavailable")
+            return unavailable, _mv(None, "unavailable", "gate_spans_unavailable")
         return _mv(0.0, "measured", None), _mv(0.0, "measured", None)
     gate_duration = _duration_from_spans(gate_spans)
     groups: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
@@ -1021,21 +1024,14 @@ def _bundle_for_subset(
                 )
             ]
         )
+        gate_stages = {str(s.get("stage")) for s in spans if s.get("operation") == "gate"}
+        if any(_normalize_stage(row.get("stage")) == "verifier_repair" for row in requests):
+            gate_stages.add("verifier_repair")
         gate_duration = _sum_stage_metric_values(
-            [
-                _gate_timings(item, spans)[0]
-                for item in sorted(
-                    {str(s.get("stage")) for s in spans if s.get("operation") == "gate"}
-                )
-            ]
+            [_gate_timings(item, spans)[0] for item in sorted(gate_stages)]
         )
         overlap = _sum_stage_metric_values(
-            [
-                _gate_timings(item, spans)[1]
-                for item in sorted(
-                    {str(s.get("stage")) for s in spans if s.get("operation") == "gate"}
-                )
-            ]
+            [_gate_timings(item, spans)[1] for item in sorted(gate_stages)]
         )
     else:
         tool_duration = _tool_duration(stage, trace)
