@@ -7,6 +7,7 @@ import json
 import os
 import sys
 from collections.abc import Generator
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
@@ -571,6 +572,31 @@ def test_deterministic_vector_preserves_malformed_counter_samples_for_validation
     assert len(samples) == 3
     findings = eval_module.validate_vector("pingpong", vector)
     assert any("factory_harness_limit_hits_total" in finding for finding in findings)
+
+
+class _CounterLabel(StrEnum):
+    STAGE = "stage"
+    VERIFIER_REPAIR = "verifier_repair"
+
+
+@pytest.mark.parametrize("label_value", [_CounterLabel.VERIFIER_REPAIR, 42])
+def test_deterministic_vector_round_trips_string_subclass_labels(
+    label_value: _CounterLabel | int,
+) -> None:
+    eval_module = _load_eval_module()
+    report, verification, metrics, _ = _fake_run_documents(eval_module, "pingpong")
+    family = "factory_harness_repair_attempts_total"
+    metrics["harness_metrics"][family]["samples"][0]["labels"] = {_CounterLabel.STAGE: label_value}
+
+    vector = eval_module.deterministic_vector(report, verification["payload"], metrics)
+    round_tripped = json.loads(json.dumps(vector, sort_keys=True, allow_nan=False))
+    findings = eval_module.validate_vector("pingpong", round_tripped)
+    if isinstance(label_value, StrEnum):
+        assert findings == []
+        assert round_tripped["counters"][family][0]["labels"] == {"stage": "verifier_repair"}
+    else:
+        assert any(family in finding and "malformed labels" in finding for finding in findings)
+        assert round_tripped["counters"][family][0]["labels"] == {"stage": 42}
 
 
 def _cyclic_list() -> list[Any]:

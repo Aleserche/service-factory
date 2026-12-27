@@ -57,8 +57,11 @@ def _as_finite_float(value: Any) -> float | None:
 def _json_safe(value: Any, ancestors: frozenset[int] = frozenset()) -> Any:
     """Keep malformed metric evidence representable and invalid after JSON encoding."""
     value_type = type(value)
-    if value is None or value_type is str or value_type is bool:
+    if value is None or value_type is bool:
         return value
+    if issubclass(value_type, str):
+        # Read the underlying string without calling subclass overrides.
+        return str.__str__(value)
     if value_type is int or value_type is float:
         # Counters must fit in a finite float. This also rules out integers that
         # exceed Python's decimal conversion limit when encoding or decoding JSON.
@@ -72,8 +75,12 @@ def _json_safe(value: Any, ancestors: frozenset[int] = frozenset()) -> Any:
     if value_type is dict:
         child_ancestors = ancestors | {id(value)}
         items = value.items()
-        if all(type(key) is str for key, _ in items):
-            return {key: _json_safe(item, child_ancestors) for key, item in sorted(items)}
+        if all(issubclass(type(key), str) for key, _ in items):
+            string_items = ((str.__str__(key), item) for key, item in items)
+            return {
+                key: _json_safe(item, child_ancestors)
+                for key, item in sorted(string_items, key=lambda pair: pair[0])
+            }
         pairs = [
             [_json_safe(key, child_ancestors), _json_safe(item, child_ancestors)]
             for key, item in items
