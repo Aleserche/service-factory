@@ -34,6 +34,7 @@ from service_factory.economics import (
     load_configured_pricing,
     write_run_economics,
 )
+from service_factory.metrics_export import export_run_metrics
 from service_factory.pipeline.resume import resume_run
 from service_factory.pipeline.stages import run_pipeline, run_validate
 from service_factory.release.scope import target_scope_digest, target_scope_redaction_values
@@ -211,6 +212,11 @@ def _run_approval_command(args: argparse.Namespace, *, config: FactoryConfig) ->
                     redactor.redact_text(f"warning: economics report failed: {exc}"),
                     file=sys.stderr,
                 )
+            else:
+                if args.command == "approve":
+                    warning = export_run_metrics(run_dir, redactor=redactor)
+                    if warning is not None:
+                        print(redactor.redact_text(f"warning: {warning}"), file=sys.stderr)
             print(redactor.redact_text(f"run_id: {outcome.run_id}"), file=sys.stdout)
             print(redactor.redact_text(f"status: {outcome.status}"), file=sys.stdout)
             print(redactor.redact_text(f"decision: {outcome.decision}"), file=sys.stdout)

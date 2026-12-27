@@ -50,6 +50,7 @@ from service_factory.gates.reporter import (
     write_report_files,
 )
 from service_factory.golden_path.manifest import GoldenPathManifest, load_template_manifest
+from service_factory.metrics_export import export_run_metrics
 from service_factory.pipeline.artifacts import (
     ARTIFACT_BUILD_MANIFEST,
     ARTIFACT_DOD_PREVIEW,
@@ -1237,6 +1238,10 @@ def resume_run(
                 write_run_economics(run_dir, store, run_id, redactor)
             except Exception as exc:
                 economics_warnings.append(f"economics report failed: {exc}")
+            else:
+                warning = export_run_metrics(run_dir, redactor=redactor)
+                if warning is not None:
+                    economics_warnings.append(warning)
 
         if finalization_errors:
             exit_code = 1

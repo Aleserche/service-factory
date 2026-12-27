@@ -41,6 +41,7 @@ from service_factory.config import (
 )
 from service_factory.economics import write_run_economics
 from service_factory.golden_path.manifest import GoldenPathManifest, load_template_manifest
+from service_factory.metrics_export import export_run_metrics
 from service_factory.pipeline.artifacts import (
     ARTIFACT_DOD_PREVIEW,
     ARTIFACT_NORMALIZED_SPEC,
@@ -495,6 +496,10 @@ def run_validate(
                 write_run_economics(run_dir, store, run_id, redactor)
             except Exception as exc:
                 economics_warnings.append(f"economics report failed: {exc}")
+            else:
+                warning = export_run_metrics(run_dir, redactor=redactor)
+                if warning is not None:
+                    economics_warnings.append(warning)
     finally:
         store.close()
 
@@ -975,6 +980,10 @@ def run_pipeline(
                 write_run_economics(run_dir, store, run_id, redactor)
             except Exception as exc:
                 economics_warnings.append(f"economics report failed: {exc}")
+            else:
+                warning = export_run_metrics(run_dir, redactor=redactor)
+                if warning is not None:
+                    economics_warnings.append(warning)
     finally:
         store.close()
 
