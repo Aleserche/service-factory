@@ -6,7 +6,7 @@ import subprocess
 import sys
 import threading
 from collections.abc import Callable, Generator
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -268,9 +268,19 @@ def test_resume_state_guard_rejects_invalid_state_or_missing_artifacts_without_w
     assert not (paused_dir / "workspace").exists()
     assert state_snapshot(paused_dir) == snapshot
 
-    for case in ("missing_plan_row", "missing_approval_row", "missing_dod_file"):
+    for case in (
+        "missing_plan_row",
+        "missing_approval_row",
+        "missing_dod_file",
+        "corrupt_plan_json",
+        "plan_digest_mismatch",
+        "unreadable_dod_file",
+        "unknown_next_stage",
+    ):
         case_root = tmp_path / case
         run_dir, run_id = _approved_run(monkeypatch, case_root, capsys)
+        plan_path = run_dir / "artifacts" / "planner" / "plan.json"
+        dod_path = run_dir / "artifacts" / "planner" / "dod_preview.json"
         if case == "missing_plan_row":
             execute_sql(
                 run_dir,
@@ -283,10 +293,44 @@ def test_resume_state_guard_rejects_invalid_state_or_missing_artifacts_without_w
                 "DELETE FROM artifacts WHERE run_id = ? AND stage = ? AND artifact_type = ?",
                 (run_id, "human_gate", "approval_record"),
             )
-        else:
-            (run_dir / "artifacts" / "planner" / "dod_preview.json").unlink()
+        elif case == "missing_dod_file":
+            dod_path.unlink()
+        elif case == "corrupt_plan_json":
+            plan_path.write_bytes(b"{")
+            execute_sql(
+                run_dir,
+                "UPDATE artifacts SET sha256 = ? "
+                "WHERE run_id = ? AND stage = ? AND artifact_type = ?",
+                (sha256_bytes(b"{"), run_id, "planner", "plan"),
+            )
+        elif case == "plan_digest_mismatch":
+            plan_path.write_bytes(plan_path.read_bytes() + b" ")
+        elif case == "unknown_next_stage":
+            execute_sql(
+                run_dir,
+                "UPDATE runs SET next_stage = ? WHERE run_id = ?",
+                ("unexpected_stage", run_id),
+            )
         snapshot = state_snapshot(run_dir)
-        code, out, err = resume(run_id, capsys)
+        if case == "unreadable_dod_file":
+            read_patch = monkeypatch.context()
+            with read_patch as patch:
+                read_bytes = Path.read_bytes
+
+                def unreadable(
+                    path: Path,
+                    target: Path = dod_path,
+                    original: Callable[[Path], bytes] = read_bytes,
+                ) -> bytes:
+                    if path == target:
+                        raise PermissionError("unreadable DoD preview")
+                    return original(path)
+
+                patch.setattr(Path, "read_bytes", unreadable)
+                code, out, err = resume(run_id, capsys)
+        else:
+            with nullcontext():
+                code, out, err = resume(run_id, capsys)
         assert code != 0
         assert "error:" in err
         assert not (run_dir / "workspace").exists()
@@ -369,7 +413,11 @@ def test_resume_verifier_entry_skips_builder_and_continues(
     before = _builder_resume_snapshot(run_dir)
     assert before["model_calls"]
     assert before["tool_calls"]
-    assert any(item["event"] == "stage_started" for item in before["trace"])
+    trace_events = [item["event"] for item in before["trace"]]
+    assert trace_events.count("stage_started") == 1
+    assert trace_events[-3:] == ["gate_result", "gate_result", "transition"]
+    assert trace_events.count("transition") == 1
+    assert all(item["stage"] == "builder" for item in before["trace"])
     assert before["checkpoints"]
     assert before["gate_results"] == [{"stage": "builder", "status": "pass"}]
 

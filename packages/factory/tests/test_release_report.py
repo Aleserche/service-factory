@@ -787,7 +787,12 @@ def test_manual_edits_do_not_report_missing_files_for_symlinked_workspace_root(
         broken.symlink_to(tmp_path / "missing")
         broken_edits = compute_manual_edits(workspace=broken, store=store, run_id="run-1")
         assert broken_edits.count >= 0
-        assert any(entry.reason == "missing_attributed_file" for entry in broken_edits.entries)
+        assert any(
+            entry.path == extra
+            and entry.reason == "missing_attributed_file"
+            and entry.expected_sha256 == result["sha256"]
+            for entry in broken_edits.entries
+        )
     finally:
         store.close()
 
