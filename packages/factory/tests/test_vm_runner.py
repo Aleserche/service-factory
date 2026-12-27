@@ -711,6 +711,54 @@ def test_logs_rejects_invalid_run_id() -> None:
     assert transport.calls == []
 
 
+def test_logs_fallback_does_not_truncate_long_output(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    long_output = "start\n" + ("x" * 6000) + "\nTAIL-MARKER\n"
+    transport = FakeTransport(lambda argv, input_text: Result(0, long_output))
+    runner = _runner(transport)
+    for follow in (False, True):
+        assert runner.logs(RUN_ID_A, follow=follow) == 0
+        out = capsys.readouterr().out
+        assert "TAIL-MARKER" in out
+        assert "x" * 6000 in out
+        assert len(out) > 6000
+
+
+class StreamingTransport(FakeTransport):
+    def __init__(self, handler: Any | None = None) -> None:
+        super().__init__(handler)
+        self.stream_calls: list[list[str]] = []
+
+    def stream(self, argv: list[str]) -> Any:
+        with self._lock:
+            self.stream_calls.append(list(argv))
+        if self.handler is not None:
+            return self.handler(list(argv), None)
+        return 0
+
+
+def test_logs_prefers_streaming_transport(capsys: pytest.CaptureFixture[str]) -> None:
+    transport = StreamingTransport(lambda argv, input_text: Result(0))
+    runner = _runner(transport)
+    assert runner.logs(RUN_ID_A) == 0
+    assert runner.logs(RUN_ID_A, follow=True) == 0
+    assert transport.stream_calls == [
+        ["docker", "logs", f"sf-resume-{RUN_ID_A}"],
+        ["docker", "logs", "-f", f"sf-resume-{RUN_ID_A}"],
+    ]
+    assert transport.run_calls() == []
+
+
+def test_logs_streaming_failure_returns_nonzero(capsys: pytest.CaptureFixture[str]) -> None:
+    transport = StreamingTransport(lambda argv, input_text: Result(2, "", "stream failed"))
+    runner = _runner(transport)
+    assert runner.logs(RUN_ID_A, follow=True) != 0
+    err = capsys.readouterr().err
+    assert "stream failed" in err
+    assert "error: failed to read logs" in err
+
+
 def test_status_reports_metadata_economics_and_container(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -905,6 +953,18 @@ def test_ssh_transport_builds_ssh_and_rsync_commands(
         "/local/repo/",
         "factory-vm:/srv/factory/repo/",
     ]
+
+    returncode = transport.stream(["docker", "logs", "-f", f"sf-resume-{RUN_ID_A}"])
+    assert returncode == 0
+    stream_argv, stream_kwargs = recorded[2]
+    assert stream_argv == [
+        "ssh",
+        "-o",
+        "BatchMode=yes",
+        "factory-vm",
+        f"docker logs -f sf-resume-{RUN_ID_A}",
+    ]
+    assert stream_kwargs == {"check": False}
 
 
 class FakeRunner:

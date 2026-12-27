@@ -311,13 +311,17 @@ def _exit_code(returncode: int) -> int:
     return returncode if returncode > 0 else 1
 
 
-def _safe_text(text: str, *, limit: int = _SAFE_OUTPUT_LIMIT) -> str:
+def _sanitize_text(text: str) -> str:
     cleaned = "".join(
         character
         for character in text
         if character in {"\n", "\t"} or (ord(character) >= 0x20 and ord(character) != 0x7F)
     )
-    cleaned = cleaned.strip()
+    return cleaned.strip()
+
+
+def _safe_text(text: str, *, limit: int = _SAFE_OUTPUT_LIMIT) -> str:
+    cleaned = _sanitize_text(text)
     if len(cleaned) > limit:
         cleaned = cleaned[: limit - 3].rstrip() + "..."
     return cleaned
@@ -327,6 +331,21 @@ def _print_output(stream: TextIO, text: str) -> None:
     cleaned = _safe_text(text, limit=4000)
     if cleaned:
         print(cleaned, file=stream)
+
+
+def _write_stream_text(stream: TextIO, text: str) -> None:
+    """Writes captured log output without the error-summary truncation limit."""
+
+    cleaned = "".join(
+        character
+        for character in text
+        if character in {"\n", "\t"} or (ord(character) >= 0x20 and ord(character) != 0x7F)
+    )
+    if cleaned:
+        stream.write(cleaned)
+        if not cleaned.endswith("\n"):
+            stream.write("\n")
+        stream.flush()
 
 
 def _report_failure(prefix: str, result: _CommandResult, *, err: TextIO | None = None) -> None:
@@ -365,17 +384,26 @@ class SshTransport:
     def __init__(self, host: str) -> None:
         self.host = host
 
+    def _ssh_argv(self, argv: Sequence[str]) -> list[str]:
+        remote_command = shlex.join([str(part) for part in argv])
+        return ["ssh", "-o", "BatchMode=yes", self.host, remote_command]
+
     def run(
         self, argv: Sequence[str], input_text: str | None = None
     ) -> subprocess.CompletedProcess[str]:
-        remote_command = shlex.join([str(part) for part in argv])
         return subprocess.run(
-            ["ssh", "-o", "BatchMode=yes", self.host, remote_command],
+            self._ssh_argv(argv),
             input=input_text,
             text=True,
             capture_output=True,
             check=False,
         )
+
+    def stream(self, argv: Sequence[str]) -> int:
+        """Runs an SSH command inheriting stdio so logs stream incrementally."""
+
+        result = subprocess.run(self._ssh_argv(argv), check=False)
+        return int(result.returncode)
 
     def rsync(
         self, source: str, destination: str, excludes: Sequence[str]
@@ -413,6 +441,21 @@ class VmRunner:
             raw = self.transport.run(list(argv), input_text=input_text)
         except Exception:
             return _CommandResult(127, "", "transport failure")
+        try:
+            return _coerce_result(raw)
+        except TypeError, ValueError:
+            return _CommandResult(127, "", "invalid transport result")
+
+    def _stream_exec(self, argv: Sequence[str]) -> _CommandResult:
+        stream_method = getattr(self.transport, "stream", None)
+        if not callable(stream_method):
+            return self._exec(argv)
+        try:
+            raw = stream_method(list(argv))
+        except Exception:
+            return _CommandResult(127, "", "transport failure")
+        if isinstance(raw, int):
+            return _CommandResult(raw)
         try:
             return _coerce_result(raw)
         except TypeError, ValueError:
@@ -833,14 +876,17 @@ class VmRunner:
         if follow:
             argv.append("-f")
         argv.append(f"sf-resume-{validated_run_id}")
-        result = self._exec(argv)
+        result = self._stream_exec(argv)
         if result.stdout:
-            _print_output(sys.stdout, result.stdout)
-        if result.returncode != 0:
-            _report_failure(f"failed to read logs for run {validated_run_id}", result)
-            return _exit_code(result.returncode)
+            _write_stream_text(sys.stdout, result.stdout)
         if result.stderr:
-            _print_output(sys.stderr, result.stderr)
+            _write_stream_text(sys.stderr, result.stderr)
+        if result.returncode != 0:
+            print(
+                f"error: failed to read logs for run {validated_run_id} (exit {result.returncode})",
+                file=sys.stderr,
+            )
+            return _exit_code(result.returncode)
         return 0
 
 
