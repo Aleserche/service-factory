@@ -191,7 +191,7 @@ evidence the same way with `uv run python scripts/scan_published.py docs/live-ru
 | `make scan-published` | Deterministic secret/private-address/kubeconfig/machine-path scan of `docs/runs/` |
 | `make check` | Format, lint, type check, import-architecture boundary, rejection corpus, service-agnostic scans, static ratchet check and non-Docker tests (no Docker required) |
 | `make ratchet` | Validate the ratchet ledger and boundary anchors, then run every referenced regression node and verify its JUnit result |
-| `make eval-ratchet` | Docker-backed N-sample held-out ratchet evaluation over scripted fixtures (3 by default), checking deterministic outcomes across samples and reporting wall time with a 2σ noise floor; optional `--baseline` compares against a saved run (matching environment metadata required; slower above the 2σ floor fails) |
+| `make eval-ratchet` | Docker-backed held-out ratchet evaluation (3 samples by default), checking deterministic outcomes and printing a per-run 2σ wall-time floor. Save with `uv run python scripts/eval_ratchet.py --json-out baseline.json`; compare with `uv run python scripts/eval_ratchet.py --baseline baseline.json`. Only `valid: true` captures are eligible, and environment metadata must match. Slowdowns beyond the pooled 2σ threshold fail; faster-beyond-noise and insufficient-sample outcomes are informational. |
 | `make eval` | Docker-backed evaluation gate: `make demo`, full Docker-marked suite (echo-chain end-to-end, fault suite 3/3 + aggregate, metrics coverage, five consecutive runs, release/report/target tests) and published-tree scan |
 | `make bench-gates` | Paired serial vs parallel verifier-gate benchmark on rendered `specs/pingpong` (Docker required; 3 samples by default) |
 | `make test` | Run the full pytest suite (including Docker-marked tests) |
@@ -412,10 +412,12 @@ The deterministic outcome vector — overall status, ordered G1–G9 gate status
 manual-edit count, verification report status/repair attempts/stop reason and all
 counter-type metric samples with labels and values — was identical in 3/3 samples for
 every fixture and scenario, with every run passing G1–G9 with zero manual edits, zero
-repair attempts and zero limit hits. The 2σ noise floor is twice the sample sigma of
-the three wall-clock samples. No speed change is claimed within the noise floor
-(differences inside 2σ are not reported as improvements or regressions), while
-deterministic counters are compared exactly across samples. Save a new baseline
+repair attempts and zero limit hits. The printed per-run 2σ floor is twice the
+sample standard deviation of that run's wall times. The baseline comparison
+instead compares mean wall times against a 2σ threshold pooled from both runs.
+Slowdowns beyond the pooled threshold fail; faster results beyond it and
+insufficient samples are reported informationally without failing. Deterministic
+counters are compared exactly across samples. Save a new baseline
 with `uv run python scripts/eval_ratchet.py --json-out baseline.json`, then compare
 with `uv run python scripts/eval_ratchet.py --baseline baseline.json`. The report
 records the persisted run status and requires both it and the resume CLI to say

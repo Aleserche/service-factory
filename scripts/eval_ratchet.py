@@ -76,11 +76,13 @@ def _json_safe(value: Any, ancestors: frozenset[int] = frozenset()) -> Any:
         child_ancestors = ancestors | {id(value)}
         items = value.items()
         if all(issubclass(type(key), str) for key, _ in items):
-            string_items = ((str.__str__(key), item) for key, item in items)
-            return {
-                key: _json_safe(item, child_ancestors)
-                for key, item in sorted(string_items, key=lambda pair: pair[0])
-            }
+            string_items = [(str.__str__(key), item) for key, item in items]
+            if len({key for key, _ in string_items}) == len(string_items):
+                return {
+                    key: _json_safe(item, child_ancestors)
+                    for key, item in sorted(string_items, key=lambda pair: pair[0])
+                }
+        # Keep every item if the keys cannot be represented as a JSON object.
         pairs = [
             [_json_safe(key, child_ancestors), _json_safe(item, child_ancestors)]
             for key, item in items
@@ -360,8 +362,8 @@ def validate_vector(scenario: str, vector: dict[str, Any]) -> list[str]:
     if gates != _EXPECTED_GATES:
         findings.append(f"{scenario}: gates are {gates!r}, expected all G1-G9 pass")
     manual_edits = vector.get("manual_edits")
-    if manual_edits != 0:
-        findings.append(f"{scenario}: manual_edits is {manual_edits!r}, expected 0")
+    if type(manual_edits) is not int or manual_edits != 0:
+        findings.append(f"{scenario}: manual_edits is {manual_edits!r}, expected integer 0")
     verification = vector.get("verification")
     if not isinstance(verification, dict):
         findings.append(f"{scenario}: verification section is missing or malformed")
@@ -370,9 +372,10 @@ def validate_vector(scenario: str, vector: dict[str, Any]) -> list[str]:
         if status != "pass":
             findings.append(f"{scenario}: verification.status is {status!r}, expected 'pass'")
         repair_attempts = verification.get("repair_attempts")
-        if repair_attempts != 0:
+        if type(repair_attempts) is not int or repair_attempts != 0:
             findings.append(
-                f"{scenario}: verification.repair_attempts is {repair_attempts!r}, expected 0"
+                f"{scenario}: verification.repair_attempts is {repair_attempts!r}, "
+                "expected integer 0"
             )
 
     counters = vector.get("counters")
@@ -433,6 +436,8 @@ def summarize_durations(values: Sequence[float]) -> dict[str, float]:
         raise ValueError("duration samples must be non-empty")
     if any(not math.isfinite(sample) for sample in samples):
         raise ValueError("duration samples must be finite")
+    if any(sample < 0 for sample in samples):
+        raise ValueError("duration samples must be non-negative")
     sigma = float(statistics.stdev(samples)) if len(samples) >= 2 else 0.0
     return {
         "median": float(statistics.median(samples)),
@@ -522,17 +527,39 @@ def _validate_scenario_entry(
             if converted is None:
                 findings.append(f"{label}: durations_s[{index}] must be a finite number")
                 break
+            if converted < 0:
+                findings.append(f"{label}: durations_s[{index}] must be non-negative")
+                break
             parsed.append(converted)
         else:
             valid_durations = parsed
     return findings, deterministic, valid_durations
 
 
-def compare_baseline(
+def _strict_json_equal(left: Any, right: Any) -> bool:
+    """Compare JSON values recursively, with booleans distinct from numbers."""
+    if type(left) in (int, float) and type(right) in (int, float):
+        return left == right
+    if type(left) is not type(right):
+        return False
+    if type(left) is dict:
+        return left.keys() == right.keys() and all(
+            _strict_json_equal(left[key], right[key]) for key in left
+        )
+    if type(left) is list:
+        return len(left) == len(right) and all(
+            _strict_json_equal(left_item, right_item)
+            for left_item, right_item in zip(left, right, strict=True)
+        )
+    return type(left) in (str, bool, type(None)) and left == right
+
+
+def _compare_baseline(
     baseline: dict[str, Any],
     current: dict[str, Any],
-) -> list[str]:
+) -> tuple[list[str], list[str]]:
     findings: list[str] = []
+    notes: list[str] = []
     base_findings, base_env, base_env_valid, base_scenarios = _validate_document(
         baseline, "baseline"
     )
@@ -540,7 +567,7 @@ def compare_baseline(
     findings.extend(base_findings)
     findings.extend(curr_findings)
     if base_scenarios is None or curr_scenarios is None:
-        return findings
+        return findings, notes
 
     base_names = set(base_scenarios)
     curr_names = set(curr_scenarios)
@@ -549,6 +576,7 @@ def compare_baseline(
     for name in sorted(curr_names - base_names):
         findings.append(f"scenario {name}: missing from baseline document")
 
+    documents_valid = not findings
     timing_entries: list[tuple[str, list[float], list[float]]] = []
     for name in sorted(base_names & curr_names):
         base_entry = base_scenarios[name]
@@ -561,10 +589,12 @@ def compare_baseline(
         )
         findings.extend(base_entry_findings)
         findings.extend(curr_entry_findings)
+        if base_entry_findings or curr_entry_findings:
+            documents_valid = False
         if (
             base_deterministic is not None
             and curr_deterministic is not None
-            and base_deterministic != curr_deterministic
+            and not _strict_json_equal(base_deterministic, curr_deterministic)
         ):
             findings.append(f"scenario {name}: deterministic vector changed from baseline")
         if base_durations is not None and curr_durations is not None:
@@ -580,7 +610,7 @@ def compare_baseline(
     if not base_env_valid or not curr_env_valid:
         skip_wall = True
     if skip_wall:
-        return findings
+        return findings, notes
 
     for name, base_durations, curr_durations in timing_entries:
         try:
@@ -596,7 +626,24 @@ def compare_baseline(
                 f"delta {comparison.delta:.3f}s, "
                 f"2-sigma floor {comparison.noise_floor:.3f}s)"
             )
+        elif documents_valid and comparison.verdict == "below_noise":
+            notes.append(
+                f"scenario {name}: faster than baseline beyond noise floor; informational only"
+            )
+        elif documents_valid and comparison.verdict == "insufficient_samples":
+            notes.append(f"scenario {name}: insufficient samples for noise comparison")
+    return findings, notes
+
+
+def compare_baseline(baseline: dict[str, Any], current: dict[str, Any]) -> list[str]:
+    findings, _ = _compare_baseline(baseline, current)
     return findings
+
+
+def baseline_notes(baseline: dict[str, Any], current: dict[str, Any]) -> list[str]:
+    """Return informational timing outcomes for compatible, valid captures."""
+    _, notes = _compare_baseline(baseline, current)
+    return notes
 
 
 def _resolve_output_paths(
@@ -857,10 +904,12 @@ def _run_evaluation(
         except (OSError, json.JSONDecodeError) as exc:
             findings.append(f"baseline: cannot read {baseline_path}: {exc}")
         else:
-            baseline_findings = compare_baseline(baseline_document, document)
+            baseline_findings, notes = _compare_baseline(baseline_document, document)
             findings.extend(baseline_findings)
             status = "ok" if not baseline_findings else f"{len(baseline_findings)} finding(s)"
             print(f"baseline: {baseline_path} ({status})")
+            for note in notes:
+                print(f"baseline note: {note}")
 
     if json_out is not None:
         document["valid"] = not findings
