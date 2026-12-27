@@ -34,15 +34,21 @@ WORKDIR /app
 # caches, docs/superpowers, screenshots and secrets out of the image.
 COPY . /app
 
-RUN uv sync --locked --no-dev \
+# Install the full locked environment, including the dev group: pipeline gates
+# execute ruff, ty and pytest from this venv, and generated services import
+# fastapi, uvicorn, pydantic-settings and structlog.
+RUN uv sync --locked \
     && test -x /app/.venv/bin/factory \
     && docker --version \
     && docker compose version
 
 ENV PATH="/app/.venv/bin:${PATH}"
 
-# Smoke-check the baked CLI and template assets without starting a run.
+# Smoke-check the baked CLI, gate tools, generated-service imports and template assets.
 RUN factory --help > /dev/null \
-    && python -c "import factory_harness, service_factory; from pathlib import Path; assert (Path(service_factory.__file__).parent / 'templates' / 'golden_path').is_dir()"
+    && python -m ruff --version \
+    && python -m ty --version \
+    && python -m pytest --version \
+    && python -c "import fastapi, uvicorn, pydantic_settings, structlog, confluent_kafka, httpx, prometheus_client, factory_harness, service_factory; from pathlib import Path; assert (Path(service_factory.__file__).parent / 'templates' / 'golden_path').is_dir()"
 
 CMD ["factory", "--help"]
