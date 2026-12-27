@@ -4,14 +4,17 @@ import copy
 import importlib
 import importlib.util
 import json
+import shutil
 import sys
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
 import pytest
+import yaml
 from factory_harness.redaction import Redactor
 from service_factory.golden_path.manifest import load_template_manifest
 from service_factory.planner.models import Plan
@@ -136,6 +139,23 @@ def _pingpong_record(
     return {"topic": topic, "key": key, "envelope": envelope}
 
 
+def _fake_kafka_message(
+    envelope: dict[str, Any],
+    *,
+    offset: int,
+    key: str = VALID_UUID,
+    topic: str = "pingpong.pongs.v1",
+    partition: int = 0,
+) -> Any:
+    return SimpleNamespace(
+        topic=topic,
+        partition=partition,
+        offset=offset,
+        key=key,
+        value=json.dumps(envelope).encode("utf-8"),
+    )
+
+
 @pytest.mark.parametrize(
     ("spec_key", "scenario", "expected_topic", "expected_event_type"),
     [
@@ -173,6 +193,9 @@ def test_rendered_contract_helpers_accept_valid_and_reject_each_violation(
 ) -> None:
     with _load_contract_module(pingpong_workspace, "pingpong") as module:
         assert module.EVENT_KEY_CAPTURE == "ping_id"
+        assert module.PUBLISH_FAILURE_CONTENT_TYPE == "application/problem+json"
+        assert module._check_date_time("2026-12-27T10:00:00+01:00") is True
+        assert module._check_date_time("2026-12-27T10:00:00.250Z") is True
 
         valid_response = {"ping_id": VALID_UUID, "status": "accepted"}
         valid_problem_422 = {
@@ -326,6 +349,15 @@ def test_rendered_contract_helpers_accept_valid_and_reject_each_violation(
         _expect_event_failure(
             _pingpong_record({**valid_envelope, "occurred_at": "not-a-timestamp"})
         )
+        for malformed_timestamp in (
+            "20261227T100000+00:00",
+            "2026-12-27T10:00+00:00",
+            "2026-12-27T10:00:00+01:02:03",
+        ):
+            assert module._check_date_time(malformed_timestamp) is False
+            _expect_event_failure(
+                _pingpong_record({**valid_envelope, "occurred_at": malformed_timestamp})
+            )
         _expect_event_failure(_pingpong_record({**valid_envelope, "extra": "field"}))
         _expect_event_failure(_pingpong_record({**valid_envelope, "schema_version": 2}))
         _expect_event_failure(
@@ -377,23 +409,38 @@ def test_public_http_contract_test_fails_on_violating_record_and_passes_on_valid
         valid_envelope = _pingpong_envelope()
         holder = {"record": _pingpong_record(valid_envelope)}
         calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+        call_order: list[str] = []
+        boundary = {"pingpong.pongs.v1": {0: 7}}
+
+        def fake_capture_end_offsets(
+            bootstrap: str, topics: list[str]
+        ) -> dict[str, dict[int, int]]:
+            call_order.append("capture")
+            assert bootstrap == "unused"
+            assert topics == ["pingpong.pongs.v1"]
+            return boundary
 
         def fake_post_smoke(bootstrap: str) -> tuple[dict[str, Any], dict[str, Any]]:
+            call_order.append("post")
             return valid_response, {"ping_id": VALID_UUID}
 
         def fake_consume(*args: Any, **kwargs: Any) -> dict[str, Any]:
+            call_order.append("consume")
             calls.append((args, kwargs))
             return holder["record"]
 
+        monkeypatch.setattr(module, "_capture_end_offsets", fake_capture_end_offsets)
         monkeypatch.setattr(module, "_post_smoke", fake_post_smoke)
         monkeypatch.setattr(module, "_consume_matching", fake_consume)
 
         module.test_http_kafka_event_contract_schema("unused")
+        assert call_order == ["capture", "post", "consume"]
         assert len(calls) == 1
         args, kwargs = calls[0]
         assert args[0] == "unused"
         assert args[1] == [module.EVENT_CONTRACTS[module.HTTP_EVENT_TYPE]["topic"]]
         assert kwargs["event_type"] == module.HTTP_EVENT_TYPE
+        assert kwargs["min_offsets"] == boundary
         assert "exclude_event_type" not in kwargs
 
         invalid_records = [
@@ -428,6 +475,192 @@ def test_rendered_publish_failure_contract_returns_503_problem(
         publisher.ping()
         with pytest.raises(module.EventPublishError):
             publisher.publish_pong(object(), key=VALID_UUID)
+
+
+def test_rendered_publish_failure_test_rejects_swallowed_publish_error(tmp_path: Path) -> None:
+    rendered = _render_workspace("pingpong", tmp_path)
+    workspace = rendered.workspace_root
+    _apply_scripted_builder(workspace, "default")
+    handler_path = (
+        workspace / "src" / "pingpong" / "application" / "use_cases" / "publish_pong" / "handler.py"
+    )
+    handler = handler_path.read_text(encoding="utf-8")
+    mutated = handler.replace(
+        "from pingpong.application.contracts import (\n    EventPublisher,",
+        "from pingpong.application.contracts import (\n    EventPublishError,\n    EventPublisher,",
+    )
+    mutated = mutated.replace(
+        "        self._publisher.publish_pong(\n"
+        "            PongData(ping_id=ping_id, message=message, ponged_at=_utc_now()),\n"
+        "            key=ping_id,\n"
+        "        )\n",
+        "        try:\n"
+        "            self._publisher.publish_pong(\n"
+        "                PongData(ping_id=ping_id, message=message, ponged_at=_utc_now()),\n"
+        "                key=ping_id,\n"
+        "            )\n"
+        "        except EventPublishError:\n"
+        "            pass\n",
+    )
+    assert "except EventPublishError" in mutated
+    assert mutated != handler
+    handler_path.write_text(mutated, encoding="utf-8")
+    with _load_contract_module(workspace, "pingpong") as module:
+        with pytest.raises(AssertionError):
+            module.test_http_publish_failure_returns_problem()
+
+
+def test_rendered_publish_failure_content_type_uses_declared_media_type(tmp_path: Path) -> None:
+    spec_dir = tmp_path / "variant-spec"
+    shutil.copytree(REPO_ROOT / "specs" / "pingpong", spec_dir)
+    openapi_path = spec_dir / "contracts" / "openapi.yaml"
+    document = yaml.safe_load(openapi_path.read_text(encoding="utf-8"))
+    response_503 = document["paths"]["/ping"]["post"]["responses"]["503"]
+    schema = response_503["content"].pop("application/problem+json")["schema"]
+    response_503["content"]["application/json"] = {"schema": schema}
+    openapi_path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    manifest = load_template_manifest()
+    validated = run_deterministic_validation(spec_dir, manifest)
+    assert validated.errors == []
+    assert validated.spec is not None
+    spec = NormalizedSpec.model_validate(validated.spec.model_dump(mode="json"))
+    planner_fixture = REPO_ROOT / "fixtures" / "scripted" / "default" / "planner" / "1.json"
+    plan_payload = json.loads(planner_fixture.read_text(encoding="utf-8"))["structured"]["plan"]
+    plan = Plan.model_validate(plan_payload).model_copy(update={"spec_digest": spec.spec_digest})
+    rendered = render_workspace(
+        spec=spec,
+        plan=plan,
+        manifest=manifest,
+        run_dir=tmp_path / "variant-run",
+        redactor=Redactor(),
+    )
+    workspace = rendered.workspace_root
+    _apply_scripted_builder(workspace, "default")
+    source = (workspace / "tests" / "integration" / "test_contract.py").read_text(encoding="utf-8")
+    assert 'PUBLISH_FAILURE_CONTENT_TYPE = "application/json"' in source
+    with _load_contract_module(workspace, "pingpong") as module:
+        assert module.PUBLISH_FAILURE_CONTENT_TYPE == "application/json"
+        assert module.ERROR_CONTENT_TYPE == "application/problem+json"
+
+
+def test_rendered_capture_end_offsets_handles_missing_topic_and_partitions(
+    pingpong_workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with _load_contract_module(pingpong_workspace, "pingpong") as module:
+
+        class FakeTopicMetadata:
+            def __init__(
+                self, *, error: Any = None, partitions: dict[int, Any] | None = None
+            ) -> None:
+                self.error = error
+                self.partitions = partitions or {}
+
+        class FakeMetadata:
+            def __init__(self) -> None:
+                self.topics = {
+                    "pingpong.pongs.v1": FakeTopicMetadata(partitions={0: object(), 1: object()}),
+                    "empty.topic": FakeTopicMetadata(partitions={}),
+                    "errored.topic": FakeTopicMetadata(error=object(), partitions={0: object()}),
+                }
+
+        class FakeAdminClient:
+            def __init__(self, config: dict[str, Any]) -> None:
+                self.config = config
+
+            def list_topics(self, timeout: float = -1) -> Any:
+                return FakeMetadata()
+
+        class FakeTopicPartition:
+            def __init__(self, topic: str, partition: int) -> None:
+                self.topic = topic
+                self.partition = partition
+
+        class FakeConsumer:
+            def __init__(self, config: dict[str, Any]) -> None:
+                self.config = config
+                self.closed = False
+
+            def get_watermark_offsets(
+                self, partition: Any, timeout: float = -1, cached: bool = False
+            ) -> tuple[int, int]:
+                return 0, 40 + int(partition.partition)
+
+            def close(self) -> None:
+                self.closed = True
+
+        monkeypatch.setattr(module, "AdminClient", FakeAdminClient)
+        monkeypatch.setattr(module, "TopicPartition", FakeTopicPartition)
+        monkeypatch.setattr(module, "Consumer", FakeConsumer)
+        offsets = module._capture_end_offsets(
+            "unused",
+            [
+                "pingpong.pongs.v1",
+                "missing.topic",
+                "empty.topic",
+                "errored.topic",
+            ],
+        )
+        assert offsets == {
+            "pingpong.pongs.v1": {0: 40, 1: 41},
+            "missing.topic": {},
+            "empty.topic": {},
+            "errored.topic": {},
+        }
+
+
+def test_consume_matching_ignores_retained_records_before_offset_boundary(
+    pingpong_workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with _load_contract_module(pingpong_workspace, "pingpong") as module:
+        envelope = _pingpong_envelope()
+        old_message = _fake_kafka_message(envelope, offset=3)
+        new_message = _fake_kafka_message(envelope, offset=5)
+        observed_offsets: list[int] = []
+        queue: list[Any] = []
+
+        class FakeKafkaEventConsumer:
+            def __init__(self, *, bootstrap_servers: str, group_id: str, topics: list[str]) -> None:
+                self._topics = list(topics)
+                self.closed = False
+
+            def start(self) -> None:
+                return None
+
+            def poll(self, timeout: float | None = None) -> Any:
+                if queue:
+                    message = queue.pop(0)
+                    observed_offsets.append(int(message.offset))
+                    return message
+                return None
+
+            def close(self) -> None:
+                self.closed = True
+
+        monkeypatch.setattr(module, "KafkaEventConsumer", FakeKafkaEventConsumer)
+        boundary = {"pingpong.pongs.v1": {0: 5}}
+        queue[:] = [old_message]
+        with pytest.raises(AssertionError):
+            module._consume_matching(
+                "unused",
+                ["pingpong.pongs.v1"],
+                VALID_UUID,
+                event_type="pong",
+                min_offsets=boundary,
+                timeout_s=0.02,
+            )
+        assert observed_offsets == [3]
+        queue[:] = [old_message, new_message]
+        record = module._consume_matching(
+            "unused",
+            ["pingpong.pongs.v1"],
+            VALID_UUID,
+            event_type="pong",
+            min_offsets=boundary,
+            timeout_s=0.5,
+        )
+        assert record["topic"] == "pingpong.pongs.v1"
+        assert record["key"] == VALID_UUID
+        assert record["envelope"] == envelope
 
 
 def test_rendered_echo_chain_contract_expectations(echo_chain_workspace: Path) -> None:
