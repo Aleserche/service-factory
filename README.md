@@ -133,7 +133,9 @@ make publish-pingpong
 
 Scripted and live modes are documented in the [engineering guide](docs/engineering-guide.md);
 the Approval workflow and `LocalTarget` release path use the same guide and the
-[model routing reference](docs/model-routing.md). Published offline evidence lives under
+[model routing reference](docs/model-routing.md). Parallel live runs on the dedicated
+Docker VM and their Grafana metrics are covered in the [Docker VM runs guide](docs/docker-vm-runs.md).
+Published offline evidence lives under
 [`docs/runs/pingpong/`](docs/runs/pingpong/), and the source repository is
 [github.com/aleserche/service-factory](https://github.com/aleserche/service-factory).
 
@@ -149,6 +151,7 @@ the Approval workflow and `LocalTarget` release path use the same guide and the
 
 - [Engineering and operations guide](docs/engineering-guide.md) — commands, approval workflow, runtime semantics, verifier isolation, ratchet, benchmarks and publication.
 - [Model routing](docs/model-routing.md) — providers, configuration and fallback semantics.
+- [Docker VM runs and Grafana metrics](docs/docker-vm-runs.md) — dedicated Proxmox VM, wrapper commands, explicit approval, `factory_run_*` metrics and dashboard.
 - [Economic observability](docs/economics/README.md) — metrics specification, dictionary,
   pricing model, gap analysis, ADRs and known limitations.
 - [Historical live-run economics](docs/live-runs/economics/README.md).
