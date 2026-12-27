@@ -7,6 +7,7 @@ import importlib
 import math
 import re
 import sys
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
@@ -16,6 +17,10 @@ from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
+from yaml.constructor import ConstructorError
+from yaml.error import Mark
+from yaml.events import AliasEvent
+from yaml.nodes import MappingNode, Node, ScalarNode
 
 LAYERS: tuple[str, ...] = ("harness", "harness_memory", "loop", "graph")
 BOUNDARIES: tuple[str, ...] = ("verifier", "evidence", "approval")
@@ -401,6 +406,16 @@ FORBIDDEN_REGRESSION_MARKS = frozenset({"docker", "skip", "skipif", "xfail"})
 _PYTEST_SKIP_CALLS = frozenset({"pytest.skip", "pytest.xfail"})
 
 
+def _node_end(node: ast.stmt | ast.expr) -> tuple[int, int]:
+    return (node.end_lineno or node.lineno, node.end_col_offset or node.col_offset)
+
+
+def _literal_if_branch(node: ast.AST) -> list[ast.stmt] | None:
+    if isinstance(node, ast.If) and isinstance(node.test, ast.Constant):
+        return node.body if node.test.value else node.orelse
+    return None
+
+
 def _import_aliases(node: ast.Import | ast.ImportFrom) -> dict[str, str | None]:
     aliases: dict[str, str | None] = {}
     if isinstance(node, ast.Import):
@@ -421,16 +436,22 @@ class _AliasScope:
     ) -> None:
         self.parent = parent
         self.parameters = None if parameters is None else {arg.arg for arg in parameters}
+        self.module = self if parent is None else parent.module
+        self.global_names: set[str] = set()
         self.bindings: dict[str, list[tuple[tuple[int, int], str | ast.Dict | None]]] = {}
+        self.dict_mark_writes: dict[ast.Dict, list[tuple[tuple[int, int], ast.expr | None]]] = {}
 
     @property
     def is_function(self) -> bool:
         return self.parameters is not None
 
-    def bind(self, node: ast.stmt, name: str, target: str | ast.Dict | None) -> None:
+    def bind(
+        self, node: ast.stmt, name: str, target: str | ast.Dict | None, *, reachable: bool
+    ) -> None:
         # An assignment's own RHS and annotations are evaluated before it binds the name.
-        position = (node.end_lineno or node.lineno, node.end_col_offset or node.col_offset)
-        self.bindings.setdefault(name, []).append((position, target))
+        bindings = self.bindings.setdefault(name, [])
+        if reachable:
+            bindings.append((_node_end(node), target))
 
     def resolve(
         self, name: str, position: tuple[int, int], *, final_module: bool = False
@@ -438,10 +459,12 @@ class _AliasScope:
         bindings = self.bindings.get(name, ())
         if self.parent is None and final_module and bindings:
             return bindings[-1][1]
-        for bound_at, target in reversed(bindings):
-            if bound_at <= position:
-                return target
-        if self.parameters is not None and (name in self.parameters or bindings):
+        binding_index = bisect_right(bindings, position, key=lambda binding: binding[0])
+        if binding_index:
+            return bindings[binding_index - 1][1]
+        if self.is_function and name in self.global_names:
+            return self.module.resolve(name, position, final_module=True)
+        if self.parameters is not None and (name in self.parameters or name in self.bindings):
             return None
         if self.parent is not None:
             # Function bodies run after module initialization; their own bindings
@@ -464,30 +487,54 @@ def _assignment_alias(node: ast.expr, aliases: _AliasScope) -> str | ast.Dict | 
     return _resolve_dotted(node, aliases)
 
 
-def _collect_scope_aliases(node: ast.AST, aliases: _AliasScope) -> None:
+def _collect_scope_aliases(node: ast.AST, aliases: _AliasScope, *, reachable: bool = True) -> None:
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return
+    if isinstance(node, ast.Global):
+        aliases.global_names.update(node.names)
         return
     if isinstance(node, (ast.Import, ast.ImportFrom)):
         for name, target in _import_aliases(node).items():
-            aliases.bind(node, name, target)
+            aliases.bind(node, name, target, reachable=reachable)
         return
     if isinstance(node, ast.Assign):
-        value = _assignment_alias(node.value, aliases)
+        value = _assignment_alias(node.value, aliases) if reachable else None
+        if reachable:
+            _record_dict_method_write(node.value, aliases)
         for target in node.targets:
             if isinstance(target, ast.Name):
-                aliases.bind(node, target.id, value)
+                aliases.bind(node, target.id, value, reachable=reachable)
+            elif reachable:
+                _record_subscript_mark_write(node, target, node.value, aliases)
         return
-    if (
-        isinstance(node, ast.AnnAssign)
-        and isinstance(node.target, ast.Name)
-        and node.value is not None
-    ):
-        aliases.bind(node, node.target.id, _assignment_alias(node.value, aliases))
+    if isinstance(node, ast.AnnAssign) and node.value is not None:
+        if reachable:
+            _record_dict_method_write(node.value, aliases)
+        if isinstance(node.target, ast.Name):
+            value = _assignment_alias(node.value, aliases) if reachable else None
+            aliases.bind(node, node.target.id, value, reachable=reachable)
+        elif reachable:
+            _record_subscript_mark_write(node, node.target, node.value, aliases)
         return
-    # Control-flow statements do not introduce unconditional module/class bindings.
+    if reachable and isinstance(node, ast.Delete):
+        for target in node.targets:
+            _record_subscript_mark_write(node, target, None, aliases)
+        return
+    if reachable and isinstance(node, ast.Expr):
+        _record_dict_method_write(node.value, aliases)
+        return
+    branch = _literal_if_branch(node)
+    if branch is not None and isinstance(node, ast.If):
+        # A dead branch still declares locals but cannot replace a live binding.
+        for statements in (node.body, node.orelse):
+            branch_reachable = reachable and statements is branch
+            if branch_reachable or aliases.is_function:
+                for statement in statements:
+                    _collect_scope_aliases(statement, aliases, reachable=branch_reachable)
+        return
     if aliases.is_function:
         for child in ast.iter_child_nodes(node):
-            _collect_scope_aliases(child, aliases)
+            _collect_scope_aliases(child, aliases, reachable=reachable)
 
 
 def _scope_aliases(
@@ -523,14 +570,10 @@ def _function_header_expressions(
     return expressions
 
 
-def _collect_call_issues(
-    statements: Sequence[ast.stmt],
-    scope_aliases: _AliasScope,
-    body_base_aliases: _AliasScope,
-    issues: list[str],
-) -> None:
-    for statement in statements:
-        _collect_node_call_issues(statement, scope_aliases, body_base_aliases, issues)
+@dataclass
+class _TestFunction:
+    node: ast.FunctionDef | ast.AsyncFunctionDef
+    issues: list[str]
 
 
 def _collect_node_call_issues(
@@ -538,13 +581,23 @@ def _collect_node_call_issues(
     scope_aliases: _AliasScope,
     body_base_aliases: _AliasScope,
     issues: list[str],
+    *,
+    functions: dict[tuple[str, ...], list[_TestFunction]] | None = None,
+    class_names: tuple[str, ...] = (),
 ) -> None:
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
         parameters = _function_parameters(node.args)
         for expression in _function_header_expressions(node, parameters):
             _collect_node_call_issues(expression, scope_aliases, body_base_aliases, issues)
         local_aliases = _scope_aliases(node.body, body_base_aliases, parameters=parameters)
-        _collect_call_issues(node.body, local_aliases, local_aliases, issues)
+        if functions is not None:
+            function = _TestFunction(node, [])
+            functions.setdefault((*class_names, node.name), []).append(function)
+            if node.name.startswith("test"):
+                issues = function.issues
+        # Nested definitions belong to this callable, not to another collected node.
+        for statement in node.body:
+            _collect_node_call_issues(statement, local_aliases, local_aliases, issues)
         return
     if isinstance(node, ast.ClassDef):
         for decorator in node.decorator_list:
@@ -560,42 +613,67 @@ def _collect_node_call_issues(
             )
         # A class namespace is visible to its statement headers, not to nested bodies.
         class_aliases = _scope_aliases(node.body, body_base_aliases)
-        _collect_call_issues(node.body, class_aliases, body_base_aliases, issues)
+        for statement in node.body:
+            _collect_node_call_issues(
+                statement,
+                class_aliases,
+                body_base_aliases,
+                issues,
+                functions=functions,
+                class_names=(*class_names, node.name),
+            )
         return
     if isinstance(node, ast.Call):
         resolved = _resolve_dotted(node.func, scope_aliases)
         if resolved in _PYTEST_SKIP_CALLS:
             issues.append(f"calls {resolved} at line {node.lineno}")
-    for child in ast.iter_child_nodes(node):
-        _collect_node_call_issues(child, scope_aliases, body_base_aliases, issues)
+    branch = _literal_if_branch(node)
+    children = ast.iter_child_nodes(node) if branch is None else branch
+    for child in children:
+        _collect_node_call_issues(
+            child,
+            scope_aliases,
+            body_base_aliases,
+            issues,
+            functions=functions,
+            class_names=class_names,
+        )
 
 
 @dataclass(frozen=True)
 class _ModuleAssignment:
     position: tuple[int, int]
     value: ast.AST
+    conditional: bool
 
 
 def _collect_module_assignments(
     node: ast.AST,
     assignments: dict[str, list[_ModuleAssignment]],
+    *,
+    conditional: bool = False,
 ) -> None:
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
         return
     if isinstance(node, ast.Assign):
-        position = (node.lineno, node.col_offset)
+        assignment = _ModuleAssignment(_node_end(node), node.value, conditional)
         for target in node.targets:
             if isinstance(target, ast.Name):
-                assignments.setdefault(target.id, []).append(
-                    _ModuleAssignment(position, node.value)
-                )
-    elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                assignments.setdefault(target.id, []).append(assignment)
+        return
+    if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
         if node.value is not None:
             assignments.setdefault(node.target.id, []).append(
-                _ModuleAssignment((node.lineno, node.col_offset), node.value)
+                _ModuleAssignment(_node_end(node), node.value, conditional)
             )
+        return
+    branch = _literal_if_branch(node)
+    if branch is not None:
+        for statement in branch:
+            _collect_module_assignments(statement, assignments, conditional=conditional)
+        return
     for child in ast.iter_child_nodes(node):
-        _collect_module_assignments(child, assignments)
+        _collect_module_assignments(child, assignments, conditional=True)
 
 
 def _assignments_before(
@@ -612,45 +690,87 @@ def _mark_kinds_in_spec(
     node: ast.AST,
     aliases: _AliasScope,
     assignments: dict[str, list[_ModuleAssignment]],
-    seen: set[str],
 ) -> set[str]:
     kinds: set[str] = set()
-    kind = _mark_kind(node, aliases)
-    if kind in FORBIDDEN_REGRESSION_MARKS:
-        kinds.add(kind)
-    if isinstance(node, ast.Name):
-        if node.id not in seen:
-            for assignment in _assignments_before(
-                node.id,
-                (node.lineno, node.col_offset),
-                assignments,
-            ):
-                kinds |= _mark_kinds_in_spec(
-                    assignment.value,
-                    aliases,
-                    assignments,
-                    seen | {node.id},
-                )
-        return kinds
-    if isinstance(node, ast.Attribute):
-        return kinds
-    for child in ast.iter_child_nodes(node):
-        kinds |= _mark_kinds_in_spec(child, aliases, assignments, seen)
+    pending = [node]
+    visited: set[ast.AST] = set()
+    while pending:
+        expression = pending.pop()
+        if expression in visited:
+            continue
+        # AST identity includes the source position: repeated reads can share an
+        # RHS without conflating different assignments to the same name.
+        visited.add(expression)
+        kind = _mark_kind(expression, aliases)
+        if kind in FORBIDDEN_REGRESSION_MARKS:
+            kinds.add(kind)
+        if isinstance(expression, ast.Name):
+            history = assignments.get(expression.id, ())
+            position = (expression.lineno, expression.col_offset)
+            end = bisect_left(history, position, key=lambda assignment: assignment.position)
+            # A definite assignment replaces older values; a branch of unknown
+            # truth may leave them intact.
+            for index in range(end - 1, -1, -1):
+                assignment = history[index]
+                pending.append(assignment.value)
+                if not assignment.conditional:
+                    break
+        elif not isinstance(expression, ast.Attribute):
+            pending.extend(ast.iter_child_nodes(expression))
     return kinds
 
 
-def _literal_dict_marks(
-    node: ast.expr, aliases: _AliasScope, marks: ast.expr | None = None
-) -> ast.expr | None:
+def _literal_dict_marks(node: ast.expr, aliases: _AliasScope) -> ast.expr | None:
     mapping = _assignment_alias(node, aliases)
     if not isinstance(mapping, ast.Dict):
-        return marks
+        return None
+    position = (node.lineno, node.col_offset)
+    for written_at, marks in reversed(aliases.dict_mark_writes.get(mapping, ())):
+        if written_at <= position:
+            return marks
+    marks = None
     for key, value in zip(mapping.keys, mapping.values, strict=True):
-        if isinstance(key, ast.Constant) and key.value == "marks":
+        if _is_marks_key(key):
             marks = value
         elif key is None:
-            marks = _literal_dict_marks(value, aliases, marks)
+            unpacked_marks = _literal_dict_marks(value, aliases)
+            if unpacked_marks is not None:
+                marks = unpacked_marks
     return marks
+
+
+def _is_marks_key(node: ast.expr | None) -> bool:
+    return isinstance(node, ast.Constant) and node.value == "marks"
+
+
+def _record_dict_mark_write(
+    node: ast.stmt | ast.expr, receiver: ast.expr, marks: ast.expr | None, aliases: _AliasScope
+) -> None:
+    mapping = _assignment_alias(receiver, aliases)
+    if isinstance(mapping, ast.Dict):
+        # Aliases share the literal's identity. A write of None removes the key.
+        aliases.dict_mark_writes.setdefault(mapping, []).append((_node_end(node), marks))
+
+
+def _record_subscript_mark_write(
+    node: ast.stmt, target: ast.expr, marks: ast.expr | None, aliases: _AliasScope
+) -> None:
+    if isinstance(target, ast.Subscript) and _is_marks_key(target.slice):
+        _record_dict_mark_write(node, target.value, marks, aliases)
+
+
+def _record_dict_method_write(call: ast.expr, aliases: _AliasScope) -> None:
+    if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute) or call.keywords:
+        return
+    method = call.func.attr
+    if (method == "clear" and not call.args) or (
+        method == "pop" and len(call.args) in {1, 2} and _is_marks_key(call.args[0])
+    ):
+        _record_dict_mark_write(call, call.func.value, None, aliases)
+    elif method == "update" and len(call.args) == 1 and isinstance(call.args[0], ast.Dict):
+        marks = _literal_dict_marks(call.args[0], aliases)
+        if marks is not None:
+            _record_dict_mark_write(call, call.func.value, marks, aliases)
 
 
 def _param_mark_kinds(
@@ -685,7 +805,7 @@ def _param_mark_kinds(
                 elif keyword.arg is None:
                     marks = _literal_dict_marks(keyword.value, aliases)
                 if marks is not None:
-                    kinds |= _mark_kinds_in_spec(marks, aliases, assignments, seen)
+                    kinds |= _mark_kinds_in_spec(marks, aliases, assignments)
             return kinds
         for child in ast.iter_child_nodes(node):
             kinds |= _param_mark_kinds(child, aliases, assignments, seen)
@@ -721,7 +841,7 @@ def _mark_kind(node: ast.AST, aliases: _AliasScope) -> str | None:
 @dataclass
 class _TestFileInspection:
     error: str | None
-    functions: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]]
+    functions: dict[tuple[str, ...], list[_TestFunction]]
     module_issues: tuple[str, ...]
     aliases: _AliasScope
     assignments: dict[str, list[_ModuleAssignment]]
@@ -809,7 +929,7 @@ class _Checker:
             return
         for issue in inspection.module_issues:
             self.add(f"{context}: regression '{node}': {issue}")
-        functions = inspection.functions.get(function_name)
+        functions = inspection.functions.get((function_name,))
         if not functions:
             self.add(
                 f"{context}: regression '{node}': function not found: "
@@ -817,7 +937,9 @@ class _Checker:
             )
             return
         for function in functions:
-            for decorator in function.decorator_list:
+            for issue in function.issues:
+                self.add(f"{context}: regression '{node}': {issue}")
+            for decorator in function.node.decorator_list:
                 direct_kind = _mark_kind(decorator, inspection.aliases)
                 kinds: set[str] = set()
                 if direct_kind in FORBIDDEN_REGRESSION_MARKS:
@@ -924,11 +1046,8 @@ class _Checker:
 
         aliases = _scope_aliases(tree.body)
         assignments: dict[str, list[_ModuleAssignment]] = {}
-        _collect_module_assignments(tree, assignments)
-        functions: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]] = {}
         for statement in tree.body:
-            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                functions.setdefault(statement.name, []).append(statement)
+            _collect_module_assignments(statement, assignments)
         issues: list[str] = []
         for statement in tree.body:
             if isinstance(statement, ast.Assign):
@@ -943,11 +1062,13 @@ class _Checker:
                 isinstance(target, ast.Name) and target.id == "pytestmark" for target in targets
             ):
                 continue
-            kinds = _mark_kinds_in_spec(value, aliases, assignments, set())
+            kinds = _mark_kinds_in_spec(value, aliases, assignments)
             for kind in sorted(kinds):
                 issues.append(f"module pytestmark uses forbidden {kind} marker")
-        _collect_call_issues(tree.body, aliases, aliases, issues)
-        inspection.functions = functions
+        for statement in tree.body:
+            _collect_node_call_issues(
+                statement, aliases, aliases, issues, functions=inspection.functions
+            )
         inspection.module_issues = tuple(issues)
         inspection.aliases = aliases
         inspection.assignments = assignments
@@ -965,6 +1086,58 @@ def _empty_report(findings: list[str], declared_fixtures: set[str]) -> RatchetRe
         regression_nodes=(),
         fixtures=tuple(sorted(declared_fixtures)),
     )
+
+
+class _LedgerLoader(yaml.SafeLoader):
+    def __init__(self, stream: str) -> None:
+        super().__init__(stream)
+        self._checked_mappings: set[MappingNode] = set()
+        self._alias_key_marks: dict[tuple[MappingNode, int], Mark] = {}
+
+    def compose_node(self, parent: Node | None, index: Node | int | None) -> Node:
+        if isinstance(parent, MappingNode) and index is None:
+            event = self.peek_event()
+            if isinstance(event, AliasEvent) and event.start_mark is not None:
+                # PyYAML reuses the anchored node, whose mark is the anchor's location.
+                self._alias_key_marks[parent, len(parent.value)] = event.start_mark
+        return super().compose_node(parent, index)
+
+    def flatten_mapping(self, node: MappingNode) -> None:
+        # Before PyYAML expands merge keys, inspect the explicit keys once.
+        # Explicit keys can still override values inherited through a merge.
+        if node not in self._checked_mappings:
+            self._checked_mappings.add(node)
+            keys: set[Any] = set()
+            merge_key = object()
+            for index, (key_node, _) in enumerate(node.value):
+                key_mark = self._alias_key_marks.get((node, index), key_node.start_mark)
+                if key_node.tag == "tag:yaml.org,2002:merge":
+                    key = merge_key
+                else:
+                    if key_node.tag == "tag:yaml.org,2002:value" and isinstance(
+                        key_node, ScalarNode
+                    ):
+                        key_node.tag = "tag:yaml.org,2002:str"
+                    key = self.construct_object(key_node)
+                try:
+                    duplicate = key in keys
+                except TypeError as exc:
+                    raise ConstructorError(
+                        "while constructing a mapping",
+                        node.start_mark,
+                        "found unhashable key",
+                        key_mark,
+                    ) from exc
+                if duplicate:
+                    label = "<<" if key is merge_key else key
+                    raise ConstructorError(
+                        "while constructing a mapping",
+                        node.start_mark,
+                        f"duplicate key {label!r}",
+                        key_mark,
+                    )
+                keys.add(key)
+        super().flatten_mapping(node)
 
 
 def check_ratchet(repo_root: Path, ledger_path: Path | None = None) -> RatchetReport:
@@ -986,7 +1159,7 @@ def check_ratchet(repo_root: Path, ledger_path: Path | None = None) -> RatchetRe
         add(f"ledger file cannot be read: {ledger_file}: {exc}")
         return _empty_report(findings, set())
     try:
-        raw = yaml.safe_load(raw_text)
+        raw = yaml.load(raw_text, Loader=_LedgerLoader)
     except yaml.YAMLError as exc:
         add(f"ledger YAML is invalid: {exc}")
         return _empty_report(findings, set())
