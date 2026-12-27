@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -493,6 +494,45 @@ def test_interrupted_subscription_request_is_not_complete_known_cost(tmp_path: P
         store.close()
 
 
+def test_interrupted_request_with_zero_allocation_and_positive_marginal_is_accounted_unknown(
+    tmp_path: Path,
+) -> None:
+    store = _store(tmp_path, status="running")
+    try:
+        call = _logical_call(store, "builder", 1)
+        store.start_model_api_request(
+            RUN_ID,
+            logical_call_id=call,
+            stage="builder",
+            model_call_index=1,
+            attempt=1,
+            scenario="default",
+            request_digest="sha256:" + "a" * 64,
+            provider="opencode",
+            adapter="opencode",
+            model_id="model-a",
+            reason="initial",
+            fallback_index=0,
+            repair_cycle=None,
+        )
+        entry = PricingEntry(
+            provider="opencode",
+            model_id="model-a",
+            billing_mode="subscription",
+            per_request=2.0,
+            allocated_per_request=0.0,
+            source="test-plan",
+        )
+        catalog = PricingCatalog(pricing_version="v1", source="test-plan", entries=[entry])
+        doc = build_run_economics(store, RUN_ID, pricing=catalog)
+        accounted = doc["totals"]["cost"]["accounted"]
+        assert accounted["status"] == "unavailable"
+        assert accounted["reason"] == "billing_uncertainty_unresolved"
+        assert accounted["value"] is None
+    finally:
+        store.close()
+
+
 def test_legacy_database_without_ledger_is_reconstructed(tmp_path: Path) -> None:
     store = _store(tmp_path, status="completed")
     try:
@@ -596,6 +636,25 @@ def test_migration_plus_resume_keeps_pre_upgrade_consumption(tmp_path: Path) -> 
                 call_id, {"structured": {"ok": True}}, tokens_in, tokens_out, "stop", 100
             )
         builder_call = _logical_call(store, "builder", 1)
+        with sqlite3.connect(store.path) as conn:
+            conn.execute(
+                "INSERT INTO run_migration_state (run_id, legacy_model_call_max_id, created_at) "
+                "VALUES (?, ?, ?)",
+                (RUN_ID, 2, "2026-12-27T12:00:00Z"),
+            )
+            conn.execute(
+                """
+                INSERT INTO legacy_model_calls (
+                    id, run_id, stage, attempt, model_call_index, scenario,
+                    request_digest, adapter, status, tokens_in, tokens_out,
+                    finish_reason, error_code, duration_ms, created_at
+                )
+                SELECT id, run_id, stage, attempt, model_call_index, scenario,
+                       request_digest, adapter, status, tokens_in, tokens_out,
+                       finish_reason, error_code, duration_ms, created_at
+                FROM model_calls WHERE id <= 2
+                """
+            )
         _request(
             store,
             builder_call,
@@ -625,6 +684,147 @@ def test_migration_plus_resume_keeps_pre_upgrade_consumption(tmp_path: Path) -> 
         assert origins.count("legacy_reconstruction") == 2
         assert origins.count("ledger") == 1
         assert len(doc["requests"]) == 3
+    finally:
+        store.close()
+
+
+def test_resumed_pre_upgrade_pending_call_keeps_interrupted_uncertainty(
+    tmp_path: Path,
+) -> None:
+    store = _store(tmp_path)
+    try:
+        _gates(store, {})
+        pending_call, _ = store.start_model_call(
+            RUN_ID, "builder", "default", "sha256:" + "c" * 64, "opencode", attempt=1
+        )
+        with sqlite3.connect(store.path) as conn:
+            conn.execute(
+                "INSERT INTO run_migration_state (run_id, legacy_model_call_max_id, created_at) "
+                "VALUES (?, ?, ?)",
+                (RUN_ID, pending_call, "2026-12-27T12:00:00Z"),
+            )
+            conn.execute(
+                """
+                INSERT INTO legacy_model_calls (
+                    id, run_id, stage, attempt, model_call_index, scenario,
+                    request_digest, adapter, status, tokens_in, tokens_out,
+                    finish_reason, error_code, duration_ms, created_at
+                )
+                SELECT id, run_id, stage, attempt, model_call_index, scenario,
+                       request_digest, adapter, status, tokens_in, tokens_out,
+                       finish_reason, error_code, duration_ms, created_at
+                FROM model_calls WHERE id = ?
+                """,
+                (pending_call,),
+            )
+        # Simulate v2 resume overwriting the same logical model_calls row, then
+        # recording a new physical request linked to that logical call.
+        store.restart_model_call(
+            pending_call,
+            scenario="default",
+            request_digest="sha256:" + "c" * 64,
+            adapter="opencode",
+            attempt=2,
+        )
+        store.complete_model_call(pending_call, {"structured": {"ok": True}}, 10, 5, "stop", 200)
+        _request(
+            store,
+            pending_call,
+            stage="builder",
+            index=1,
+            input_tokens=10,
+            output_tokens=5,
+            cached_input_tokens=0,
+            total_tokens=15,
+            reason="resume_recovery",
+        )
+        doc = build_run_economics(store, RUN_ID)
+        assert doc["measurement"]["request_source"] == "mixed_ledger_and_legacy"
+        assert doc["measurement"]["legacy_proxy_requests"] == 1
+        origins = [item["record_origin"] for item in doc["requests"]]
+        assert origins.count("legacy_reconstruction") == 1
+        assert origins.count("ledger") == 1
+        statuses = [item["status"] for item in doc["requests"]]
+        assert statuses.count("interrupted") == 1
+        assert statuses.count("completed") == 1
+        legacy = next(
+            item for item in doc["requests"] if item["record_origin"] == "legacy_reconstruction"
+        )
+        assert legacy["billing_status"] == "unknown"
+        assert legacy["usage"]["input_tokens"] is None
+        assert doc["totals"]["usage"]["input_tokens"]["status"] == "partial"
+        assert doc["totals"]["cost"]["accounted"]["status"] == "unavailable"
+    finally:
+        store.close()
+
+
+def test_legacy_zero_tokens_stay_unavailable_and_provenance_is_redacted(
+    tmp_path: Path,
+) -> None:
+    store = _store(tmp_path, status="completed")
+    try:
+        _gates(store, {})
+        call_id, _ = store.start_model_call(
+            RUN_ID, "spec_gate", "default", "sha256:" + "e" * 64, "opencode", attempt=1
+        )
+        store.complete_model_call(call_id, {"structured": {"ok": True}}, 12, 0, "stop", 100)
+        doc = build_run_economics(
+            store,
+            RUN_ID,
+            legacy_overrides={
+                "model_id": "/home/alice/model",
+                "provider": "https://example.com/provider",
+                "source": "/home/alice/attribution.json",
+            },
+        )
+        assert doc["model"]["ids"] == ["redacted_reference"]
+        assert doc["model"]["providers"] == ["redacted_reference"]
+        assert doc["model"]["attribution_source"] == "redacted_reference"
+        audit = doc["requests"][0]
+        assert audit["model_id"] == "redacted_reference"
+        assert audit["provider"] == "redacted_reference"
+        assert audit["usage"]["input_tokens"] == 12
+        assert audit["usage"]["output_tokens"] is None
+        assert audit["usage"]["total_tokens"] is None
+        assert doc["totals"]["usage"]["input_tokens"]["value"] == pytest.approx(12.0)
+        assert doc["totals"]["usage"]["output_tokens"]["status"] == "unavailable"
+        assert doc["totals"]["usage"]["total_tokens"]["status"] == "unavailable"
+        assert "/home/alice" not in json.dumps(doc)
+        assert "https://example.com" not in json.dumps(doc)
+    finally:
+        store.close()
+
+
+def test_v2_logical_replay_row_without_ledger_link_is_not_counted_as_request(
+    tmp_path: Path,
+) -> None:
+    store = _store(tmp_path)
+    try:
+        _gates(store, {})
+        call = _logical_call(store, "spec_gate", 1)
+        _request(
+            store,
+            call,
+            stage="spec_gate",
+            index=1,
+            input_tokens=10,
+            output_tokens=5,
+            cached_input_tokens=0,
+            total_tokens=15,
+        )
+        # A fresh v2 duplicate-replay logical row has no ledger row and no migration
+        # boundary entry; it must not be mistaken for a pre-upgrade physical proxy.
+        replay_call, _ = store.start_model_call(
+            RUN_ID, "spec_gate", "default", "sha256:" + "d" * 64, "opencode", attempt=2
+        )
+        store.complete_model_call(replay_call, {"structured": {"ok": True}}, 10, 5, "stop", 5)
+        doc = build_run_economics(store, RUN_ID)
+        assert doc["measurement"]["request_source"] == "ledger"
+        assert doc["measurement"]["legacy_proxy_requests"] == 0
+        assert doc["totals"]["api_requests"] == 1
+        assert len(doc["requests"]) == 1
+        assert doc["totals"]["usage"]["input_tokens"]["value"] == pytest.approx(10.0)
+        assert doc["totals"]["logical_calls"] == 2
     finally:
         store.close()
 
@@ -709,6 +909,27 @@ def test_unfinished_stage_span_makes_wall_time_partial_and_kpi_unavailable(
         assert kpi["status"] == "unavailable"
         assert kpi["reason"] == "time_incomplete"
         assert kpi["value"] is None
+    finally:
+        store.close()
+
+
+def test_stale_metrics_wall_clock_cannot_understate_completed_stage_spans(
+    tmp_path: Path,
+) -> None:
+    store = _store(tmp_path)
+    try:
+        _gates(store, {})
+        for stage, duration_ms in (("spec_gate", 4000), ("builder", 7000)):
+            span = store.start_operation_span(RUN_ID, stage=stage, operation="stage", name=stage)
+            store.finish_operation_span(span, status="pass", duration_ms=duration_ms)
+        (tmp_path / RUN_ID / "metrics.json").write_text(
+            json.dumps({"wall_clock_s": 1.0, "status": "running"}),
+            encoding="utf-8",
+        )
+        doc = build_run_economics(store, RUN_ID)
+        wall = doc["totals"]["wall_clock"]
+        assert wall["status"] == "measured"
+        assert wall["value"] == pytest.approx(11.0)
     finally:
         store.close()
 

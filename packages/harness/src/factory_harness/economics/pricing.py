@@ -150,17 +150,17 @@ def _result(
         "status": status,
         "reason": reason,
         "billing_mode": entry.billing_mode if entry is not None else None,
-        "currency": entry.currency if entry is not None else None,
+        "currency": safe_reference(entry.currency) if entry is not None else None,
         "estimated_cost": estimated_cost,
         "estimated_cost_usd": estimated_cost_usd,
         "provider_reported_cost": _field(request, "provider_reported_cost"),
-        "provider_reported_currency": _field(request, "provider_cost_currency"),
+        "provider_reported_currency": safe_reference(_field(request, "provider_cost_currency")),
         "marginal_cost": marginal_cost,
         "allocated_cost": allocated_cost,
         "effective_cost": effective_cost,
         "effective_cost_usd": effective_cost_usd,
         "quota_consumption": quota_consumption,
-        "quota_unit": quota_unit,
+        "quota_unit": safe_reference(quota_unit) if quota_unit is not None else None,
         "credit_consumption": credit_consumption,
         "components": components or {},
         "entry_source": safe_reference(entry.source) if entry is not None else None,
@@ -294,10 +294,10 @@ def estimate_request_cost(
             quota_unit: str | None = entry.quota_unit or "quota_units"
         elif total_tokens is not None:
             quota_consumption = total_tokens
-            quota_unit = entry.quota_unit or "tokens"
+            quota_unit = "tokens"
         else:
             quota_consumption = None
-            quota_unit = entry.quota_unit or None
+            quota_unit = None
         if effective is None:
             return _result(
                 status="unavailable",
@@ -313,7 +313,11 @@ def estimate_request_cost(
             components["marginal"] = marginal
         if allocated is not None:
             components["allocated"] = allocated
-        status = "zero_marginal" if effective == 0 else "estimated"
+        status = (
+            "zero_marginal"
+            if marginal == 0 and (allocated is None or allocated == 0)
+            else "estimated"
+        )
         return _result(
             status=status,
             reason=None,

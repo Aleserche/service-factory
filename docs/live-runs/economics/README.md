@@ -46,13 +46,17 @@ Historical runs predate the physical request ledger, context tables and gate spa
 
 | Date | Attempts | Passed G1–G9 | Failed/rejected/limit | First attempts | First-pass rate | Overall success rate | Tokens/successful | Time/successful |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 2026-12-26 | 11 | 3 | 8 | 5 | 0.400 | 0.273 | unavailable (usage missing on one failed run) | 1021.20 s |
-| 2026-12-27 | 5 | 3 | 2 | 3 | 0.333 | 0.600 | 917,953 | 512.82 s |
-| Combined | 16 | 6 | 10 | 5 | 0.400 | 0.375 | unavailable | 767.01 s |
+| 2026-12-26 | 11 | 3 | 8 | 5 | 0.400 | 0.273 | unavailable (`physical_coverage_unverified`) | 1021.20 s |
+| 2026-12-27 | 5 | 3 | 2 | 3 | 0.333 | 0.600 | unavailable (`physical_coverage_unverified`) | 512.82 s |
+| Combined | 16 | 6 | 10 | 5 | 0.400 | 0.375 | unavailable (`physical_coverage_unverified`) | 767.01 s |
 
 Time per Successful Service includes all attempts (including failed attempts) divided by
-G1–G9 passing attempts, as specified. Cost KPIs are unavailable because historical runs
-have no measured usage for every failed request and no approved pricing catalog.
+G1–G9 passing attempts, as specified. Tokens per Successful Service is explicitly
+unavailable because these legacy logical rows are physical-request proxies with unverified
+attempt coverage (and the reported token totals are estimated); the per-run/date token
+totals remain available with `estimated` status. Cost KPIs are unavailable because
+historical runs have no measured usage for every failed request and no approved pricing
+catalog.
 
 ## Model comparison by date (all documented attempts)
 
@@ -64,18 +68,18 @@ Markdown reports and machine-readable JSON (`by_model.<model>.stages`).
 
 | Model | Attempts | Passed | Failed | First attempts | Input tokens | Output tokens | Total tokens | Tokens/successful | Wall-clock | CAF | Estimated cost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| deepseek-v4.1-flash | 4 | 1 | 3 | 1 | 1,314,385 | 126,598 | 1,440,983 | 1,440,983 | 912.42 s | unavailable | unavailable |
-| hy4-flash | 1 | 1 | 0 | 1 | 278,619 | 27,127 | 305,746 | 305,746 | 280.52 s | unavailable | unavailable |
-| muse-ember-1.1 | 1 | 1 | 0 | 1 | 544,364 | 59,024 | 603,388 | 603,388 | 250.88 s | unavailable | unavailable |
+| deepseek-v4.1-flash | 4 | 1 | 3 | 1 | 1,314,385 | 126,598 | 1,440,983 | unavailable | 912.42 s | unavailable | unavailable |
+| hy4-flash | 1 | 1 | 0 | 1 | 278,619 | 27,127 | 305,746 | unavailable | 280.52 s | unavailable | unavailable |
+| muse-ember-1.1 | 1 | 1 | 0 | 1 | 544,364 | 59,024 | 603,388 | unavailable | 250.88 s | unavailable | unavailable |
 | unknown | 5 | 0 | 5 | 2 | 1,238,279 | 169,384 | 1,407,663 | unavailable | 1,619.77 s | unavailable | unavailable |
 
 ### 2026-12-27
 
 | Model | Attempts | Passed | Failed | First attempts | Input tokens | Output tokens | Total tokens | Tokens/successful | Wall-clock | CAF | Estimated cost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| deepseek-v4.1-flash | 2 | 1 | 1 | 1 | 957,283 | 77,570 | 1,034,853 | 1,034,853 | 597.99 s | unavailable | unavailable |
-| hy4-flash | 2 | 1 | 1 | 1 | 1,449,921 | 72,552 | 1,522,473 | 1,522,473 | 768.61 s | unavailable | unavailable |
-| muse-ember-1.1 | 1 | 1 | 0 | 1 | 172,425 | 24,108 | 196,533 | 196,533 | 171.85 s | unavailable | unavailable |
+| deepseek-v4.1-flash | 2 | 1 | 1 | 1 | 957,283 | 77,570 | 1,034,853 | unavailable | 597.99 s | unavailable | unavailable |
+| hy4-flash | 2 | 1 | 1 | 1 | 1,449,921 | 72,552 | 1,522,473 | unavailable | 768.61 s | unavailable | unavailable |
+| muse-ember-1.1 | 1 | 1 | 0 | 1 | 172,425 | 24,108 | 196,533 | unavailable | 171.85 s | unavailable | unavailable |
 
 ## Successful-run observations across dates
 

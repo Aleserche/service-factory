@@ -113,6 +113,7 @@ def call_model_structured[T](
                         "schema_retry",
                         stage=stage,
                         model_call_index=call_index,
+                        event_key=f"{stage}:{call_index}:schema_retry",
                     )
                     previous_error = last_error
                     request_reason = "schema_retry"
@@ -271,6 +272,7 @@ def call_model_structured[T](
                     "schema_retry",
                     stage=stage,
                     model_call_index=call_index,
+                    event_key=f"{stage}:{call_index}:schema_retry",
                 )
                 previous_error = last_error
                 request_reason = "schema_retry"

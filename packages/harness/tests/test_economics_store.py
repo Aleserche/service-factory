@@ -124,6 +124,13 @@ def test_v1_database_is_migrated_additively(tmp_path: Path) -> None:
         assert set(ECONOMICS_TABLES) <= set(store.list_tables())
         assert "model_api_requests" in store.list_tables()
         assert "operation_spans" in store.list_tables()
+        assert "legacy_model_calls" in store.list_tables()
+        assert store.legacy_model_call_boundary(RUN_ID) == 1
+        snapshots = store.list_legacy_model_calls(RUN_ID)
+        assert len(snapshots) == 1
+        assert snapshots[0]["status"] == "committed"
+        assert snapshots[0]["tokens_in"] == 3
+        assert snapshots[0]["tokens_out"] == 2
     finally:
         store.close()
 
@@ -133,6 +140,63 @@ def test_v1_database_is_migrated_additively(tmp_path: Path) -> None:
         assert conn.execute("SELECT COUNT(*) FROM model_calls").fetchone()[0] == 1
     finally:
         conn.close()
+
+
+def test_v1_pending_call_snapshot_survives_resume_overwrite(tmp_path: Path) -> None:
+    db_path = tmp_path / "state.sqlite3"
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.executescript(V1_SCHEMA)
+        conn.execute("PRAGMA user_version = 1")
+        conn.execute(
+            "INSERT INTO runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                RUN_ID,
+                "example-service",
+                "live",
+                "running",
+                None,
+                "0.1.0",
+                None,
+                None,
+                "2026-12-27T00:00:00Z",
+                "2026-12-27T00:00:01Z",
+                "{}",
+            ),
+        )
+        conn.execute(
+            "INSERT INTO model_calls (run_id, stage, attempt, model_call_index, scenario, "
+            "request_digest, adapter, status, created_at) "
+            "VALUES (?, 'builder', 1, 1, 'default', 'digest', 'opencode', 'pending', "
+            "'2026-12-27T00:00:00Z')",
+            (RUN_ID,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    store = RunStore(db_path)
+    try:
+        pending = store.list_legacy_model_calls(RUN_ID)
+        assert len(pending) == 1
+        assert pending[0]["status"] == "pending"
+        call_id = int(pending[0]["id"])
+        store.restart_model_call(
+            call_id,
+            scenario="default",
+            request_digest="digest",
+            adapter="opencode",
+            attempt=2,
+        )
+        store.complete_model_call(call_id, {"structured": {"ok": True}}, 10, 5, "stop", 250)
+        assert store.list_model_calls(RUN_ID)[0]["status"] == "committed"
+        snapshot = store.list_legacy_model_calls(RUN_ID)
+        assert len(snapshot) == 1
+        assert snapshot[0]["status"] == "pending"
+        assert snapshot[0]["tokens_in"] is None
+        assert snapshot[0]["tokens_out"] is None
+    finally:
+        store.close()
 
 
 def test_existing_v2_database_gets_missing_additive_economics_tables(tmp_path: Path) -> None:
@@ -329,9 +393,16 @@ def test_counter_events_record_count_and_seed_without_double_counting(tmp_path: 
     try:
         store.record_counter_event(RUN_ID, "repair_attempt", stage="verifier_repair")
         store.record_counter_event(RUN_ID, "schema_retry", stage="builder")
+        first_event = store.record_counter_event(
+            RUN_ID, "schema_retry", stage="builder", event_key="builder:1"
+        )
+        duplicate_event = store.record_counter_event(
+            RUN_ID, "schema_retry", stage="builder", event_key="builder:1"
+        )
+        assert duplicate_event == first_event
         assert store.counter_event_counts(RUN_ID) == {
             "repair_attempt": 1,
-            "schema_retry": 1,
+            "schema_retry": 2,
         }
         assert store.seed_counter_events(RUN_ID, "repair_attempt", 3) == 2
         assert store.seed_counter_events(RUN_ID, "repair_attempt", 2) == 0

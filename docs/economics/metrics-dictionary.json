@@ -379,7 +379,7 @@
       "definition": "Total effective accounted cost divided by total attempts.",
       "formula": "total_cost / total_attempts",
       "denominator": "all attempts in cohort",
-      "status_semantics": "unavailable cost_incomplete when any attempt cost is missing; zero_denominator for empty cohort.",
+      "status_semantics": "unavailable cost_incomplete when any attempt cost is missing; zero_denominator for empty cohort. Every result includes coverage counts and pricing_versions.",
       "artifact": "cohort economics.json / economics.md"
     },
     {
@@ -467,7 +467,7 @@
       "definition": "Total tokens consumed by all attempts divided by number of successful G1-G9 attempts.",
       "formula": "sum(total_tokens of all attempts) / successful_attempts",
       "denominator": "G1-G9 passing completed attempts",
-      "status_semantics": "unavailable zero_denominator when none pass; tokens_incomplete when total_tokens are partial/unavailable.",
+      "status_semantics": "unavailable zero_denominator when none pass; physical_coverage_unverified when any input run relies on legacy reconstruction proxies; tokens_incomplete when total_tokens are partial/unavailable; only measured or fixture token totals are accepted.",
       "artifact": "cohort economics.json / economics.md"
     },
     {

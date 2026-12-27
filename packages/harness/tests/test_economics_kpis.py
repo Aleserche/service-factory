@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -350,6 +351,62 @@ def test_duplicate_run_ids_are_rejected_and_partial_by_model_metrics_are_unavail
     assert model["time_per_successful_service"]["value"] is None
     assert model["context_caf"]["status"] == "unavailable"
     assert model["context_caf"]["value"] is None
+
+
+def test_unsafe_model_attribution_is_redacted_in_cohort_and_markdown() -> None:
+    doc = _doc(
+        "run-1",
+        created_at="2026-12-27T10:00:00Z",
+        success=True,
+        model_id="model-a",
+        cost=0.1,
+        tokens=100,
+        wall=10.0,
+    )
+    cohort = aggregate_cohort(
+        [doc],
+        model_attribution={
+            "run-1": {
+                "model_id": "/home/alice/model",
+                "provider": "https://example.com/provider",
+                "source": "https://example.com/attribution",
+            }
+        },
+    )
+    assert cohort["runs"][0]["model_ids"] == ["redacted_reference"]
+    assert list(cohort["by_model"]) == ["redacted_reference"]
+    markdown = render_cohort_markdown(cohort)
+    for text in (json.dumps(cohort), markdown):
+        assert "/home/alice" not in text
+        assert "https://example.com" not in text
+        assert "redacted_reference" in text
+
+
+def test_unverified_legacy_physical_coverage_blocks_tokens_per_successful_service() -> None:
+    doc = _doc(
+        "run-legacy",
+        created_at="2026-12-27T10:00:00Z",
+        success=True,
+        model_id="model-a",
+        cost=0.1,
+        tokens=100,
+        wall=10.0,
+    )
+    doc["measurement"] = {
+        "request_source": "legacy_reconstruction",
+        "physical_request_count_status": "unverified",
+        "legacy_proxy_requests": 1,
+    }
+    cohort = aggregate_cohort([doc])
+    kpi = cohort["kpis"]["tokens_per_successful_service"]
+    assert kpi["status"] == "unavailable"
+    assert kpi["reason"] == "physical_coverage_unverified"
+    assert kpi["value"] is None
+    model_metric = cohort["by_model"]["model-a"]["tokens_per_successful_service"]
+    assert model_metric["status"] == "unavailable"
+    assert model_metric["reason"] == "physical_coverage_unverified"
+    assert cohort["cohort"]["physical_request_count_status"] == "unverified"
+    assert cohort["runs"][0]["physical_request_count_status"] == "unverified"
 
 
 def _make_store_run(tmp_path: Path, run_id: str, *, input_tokens: int, output_tokens: int) -> Path:

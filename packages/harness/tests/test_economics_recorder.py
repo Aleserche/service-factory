@@ -401,6 +401,55 @@ def test_interrupted_pending_request_is_preserved_and_resume_retry_is_new(tmp_pa
         store.close()
 
 
+def test_replayed_invalid_cached_response_does_not_duplicate_schema_retry_event(
+    tmp_path: Path,
+) -> None:
+    store = _setup(tmp_path)
+    try:
+        inner = _SequenceAdapter(
+            [
+                ModelResponse(structured={"ok": False}, tokens_in=2, tokens_out=1),
+                ModelResponse(structured={"ok": True}, tokens_in=3, tokens_out=1),
+            ]
+        )
+        recorder = EconomicsRecorder(store=store, run_id=RUN_ID, redactor=Redactor())
+        adapter = RecordingModelAdapter(inner, recorder, provider="p", adapter_kind="custom")
+
+        def validator(value: Any) -> str:
+            if not value.get("ok"):
+                raise ValueError("not ok")
+            return "ok"
+
+        def run_once() -> str:
+            limits = LimitTracker(RunLimits(max_schema_retries=2))
+            limits.begin_stage("spec_gate")
+            result = call_model_structured(
+                store=store,
+                run_id=RUN_ID,
+                stage="spec_gate",
+                adapter=adapter,
+                adapter_name="custom",
+                scenario="default",
+                limits=limits,
+                request_builder=lambda call_index, attempt, previous: ModelRequest(
+                    model="fake-model",
+                    messages=[ModelMessage(role="user", content=f"attempt {attempt} {previous}")],
+                    metadata={"stage": "spec_gate"},
+                ),
+                validator=validator,
+                start_call_index=1,
+            )
+            return result.structured
+
+        assert run_once() == "ok"
+        assert store.counter_event_counts(RUN_ID).get("schema_retry") == 1
+        assert run_once() == "ok"
+        assert store.counter_event_counts(RUN_ID).get("schema_retry") == 1
+        assert len(store.list_model_api_requests(RUN_ID)) == 2
+    finally:
+        store.close()
+
+
 def test_real_openai_adapter_is_wrapped_by_bind_economics(tmp_path: Path) -> None:
     store = _setup(tmp_path)
     try:

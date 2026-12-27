@@ -20,7 +20,7 @@
 | Repair Cost Ratio | unavailable | unavailable | repair_cost_incomplete |
 | Failure Waste Ratio | unavailable | unavailable | failure_cost_unavailable |
 | Retry Overhead Ratio | unavailable | unavailable | retry_cost_unavailable |
-| Tokens per Successful Service | unavailable | unavailable | tokens_incomplete |
+| Tokens per Successful Service | unavailable | unavailable | physical_coverage_unverified |
 | Time per Successful Service | 767.007 | estimated |  |
 
 ## Models
@@ -36,9 +36,9 @@
 
 | Model | CAF | Unique context | Tokens/success | Time/success s | Cost/success | Repair ratio | Retry ratio | Fallback ratio |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- | --- |
-| deepseek-v4.1-flash | unavailable | unavailable | 1.23792e+06 | 755.206 | unavailable | unavailable | unavailable | unavailable |
-| hy4-flash | unavailable | unavailable | 914110 | 524.566 | unavailable | unavailable | unavailable | unavailable |
-| muse-ember-1.1 | unavailable | unavailable | 399960 | 211.363 | unavailable | unavailable | unavailable | unavailable |
+| deepseek-v4.1-flash | unavailable | unavailable | unavailable | 755.206 | unavailable | unavailable | unavailable | unavailable |
+| hy4-flash | unavailable | unavailable | unavailable | 524.566 | unavailable | unavailable | unavailable | unavailable |
+| muse-ember-1.1 | unavailable | unavailable | unavailable | 211.363 | unavailable | unavailable | unavailable | unavailable |
 | unknown | unavailable | unavailable | unavailable | unavailable | unavailable | unavailable | unavailable | unavailable |
 
 ## Model stage consumption

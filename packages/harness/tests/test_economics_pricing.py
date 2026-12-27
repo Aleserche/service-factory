@@ -336,6 +336,49 @@ def test_subscription_quota_defaults_and_explicit_marginal_zero() -> None:
     assert result["quota_unit"] == "quota_units"
 
 
+def test_subscription_zero_allocation_with_positive_marginal_is_not_zero_marginal() -> None:
+    entry = _entry(
+        billing_mode="subscription",
+        per_request=2.0,
+        allocated_per_request=0.0,
+    )
+    result = estimate_request_cost({"total_tokens": 10}, entry)
+    assert result["status"] == "estimated"
+    assert result["marginal_cost"] == pytest.approx(2.0)
+    assert result["allocated_cost"] == pytest.approx(0.0)
+    assert result["effective_cost"] == pytest.approx(0.0)
+
+
+def test_subscription_configured_quota_unit_does_not_relabel_unconverted_tokens() -> None:
+    entry = _entry(
+        billing_mode="subscription",
+        per_request=0.1,
+        quota_unit="requests",
+    )
+    result = estimate_request_cost({"total_tokens": 150}, entry)
+    assert result["quota_consumption"] == 150
+    assert result["quota_unit"] == "tokens"
+
+
+def test_unsafe_currency_quota_and_provider_currency_labels_are_sanitized() -> None:
+    entry = _entry(
+        billing_mode="subscription",
+        per_request=1.0,
+        currency="https://example.com/currency",
+        quota_per_request=2.0,
+        quota_unit="/home/alice/quota",
+    )
+    request = {
+        "total_tokens": 10,
+        "provider_reported_cost": 1.0,
+        "provider_cost_currency": "/home/alice/cost-currency",
+    }
+    result = estimate_request_cost(request, entry)
+    assert result["currency"] == "redacted_reference"
+    assert result["quota_unit"] == "redacted_reference"
+    assert result["provider_reported_currency"] == "redacted_reference"
+
+
 def test_unsafe_pricing_provenance_is_replaced_with_safe_reference() -> None:
     catalog = PricingCatalog(
         pricing_version="file:/tmp/pricing-v1.json",

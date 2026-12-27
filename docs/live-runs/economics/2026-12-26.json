@@ -36,11 +36,13 @@
         "status": "estimated",
         "value": 1314385.0
       },
+      "legacy_proxy_requests": 86,
       "output_tokens": {
         "reason": null,
         "status": "estimated",
         "value": 126598.0
       },
+      "physical_request_count_status": "unverified",
       "repair_cost": {
         "reason": "repair_cost_incomplete",
         "status": "partial",
@@ -278,9 +280,9 @@
         "value": 912.4200000000001
       },
       "tokens_per_successful_service": {
-        "reason": null,
-        "status": "estimated",
-        "value": 1440983.0
+        "reason": "physical_coverage_unverified",
+        "status": "unavailable",
+        "value": null
       },
       "total_tokens": {
         "reason": null,
@@ -334,11 +336,13 @@
         "status": "estimated",
         "value": 278619.0
       },
+      "legacy_proxy_requests": 20,
       "output_tokens": {
         "reason": null,
         "status": "estimated",
         "value": 27127.0
       },
+      "physical_request_count_status": "unverified",
       "repair_cost": {
         "reason": null,
         "status": "measured",
@@ -574,9 +578,9 @@
         "value": 280.522
       },
       "tokens_per_successful_service": {
-        "reason": null,
-        "status": "estimated",
-        "value": 305746.0
+        "reason": "physical_coverage_unverified",
+        "status": "unavailable",
+        "value": null
       },
       "total_tokens": {
         "reason": null,
@@ -630,11 +634,13 @@
         "status": "estimated",
         "value": 544364.0
       },
+      "legacy_proxy_requests": 34,
       "output_tokens": {
         "reason": null,
         "status": "estimated",
         "value": 59024.0
       },
+      "physical_request_count_status": "unverified",
       "repair_cost": {
         "reason": "repair_cost_unavailable",
         "status": "unavailable",
@@ -870,9 +876,9 @@
         "value": 250.877
       },
       "tokens_per_successful_service": {
-        "reason": null,
-        "status": "estimated",
-        "value": 603388.0
+        "reason": "physical_coverage_unverified",
+        "status": "unavailable",
+        "value": null
       },
       "total_tokens": {
         "reason": null,
@@ -926,11 +932,13 @@
         "status": "partial",
         "value": 1238279.0
       },
+      "legacy_proxy_requests": 91,
       "output_tokens": {
         "reason": "metric_incomplete",
         "status": "partial",
         "value": 169384.0
       },
+      "physical_request_count_status": "unverified",
       "repair_cost": {
         "reason": "repair_cost_incomplete",
         "status": "partial",
@@ -1141,6 +1149,7 @@
       "value": 0.0
     },
     "first_attempts": 5,
+    "physical_request_count_status": "unverified",
     "pricing_sources": [],
     "pricing_versions": [],
     "quality_services": null,
@@ -1168,6 +1177,10 @@
   },
   "kpis": {
     "cost_per_accepted_service": {
+      "coverage": {
+        "complete": 0,
+        "total": 11
+      },
       "denominator": 0,
       "numerator": null,
       "pricing_versions": [],
@@ -1176,6 +1189,10 @@
       "value": null
     },
     "cost_per_attempt": {
+      "coverage": {
+        "complete": 0,
+        "total": 11
+      },
       "denominator": 11,
       "numerator": null,
       "pricing_versions": [],
@@ -1184,6 +1201,10 @@
       "value": null
     },
     "cost_per_quality_level": {
+      "coverage": {
+        "complete": 0,
+        "total": 11
+      },
       "denominator": null,
       "numerator": null,
       "pricing_versions": [],
@@ -1192,6 +1213,10 @@
       "value": null
     },
     "cost_per_successful_service": {
+      "coverage": {
+        "complete": 0,
+        "total": 11
+      },
       "denominator": 3,
       "numerator": null,
       "pricing_versions": [],
@@ -1200,6 +1225,10 @@
       "value": null
     },
     "failure_waste_ratio": {
+      "coverage": {
+        "complete": 0,
+        "total": 11
+      },
       "denominator": null,
       "numerator": null,
       "pricing_versions": [],
@@ -1222,6 +1251,10 @@
       "value": 0.2727272727272727
     },
     "repair_cost_ratio": {
+      "coverage": {
+        "complete": 0,
+        "total": 11
+      },
       "denominator": null,
       "numerator": 0.0,
       "pricing_versions": [],
@@ -1230,6 +1263,10 @@
       "value": null
     },
     "retry_overhead_ratio": {
+      "coverage": {
+        "complete": 0,
+        "total": 11
+      },
       "denominator": null,
       "numerator": null,
       "pricing_versions": [],
@@ -1247,9 +1284,9 @@
     },
     "tokens_per_successful_service": {
       "denominator": 3,
-      "numerator": 3757780.0,
+      "numerator": null,
       "pricing_versions": [],
-      "reason": "tokens_incomplete",
+      "reason": "physical_coverage_unverified",
       "status": "unavailable",
       "value": null
     }
@@ -1269,6 +1306,7 @@
       "fallback_cost_status": "measured",
       "first_attempt": true,
       "input_tokens": null,
+      "legacy_proxy_requests": 1,
       "logical_calls": 1,
       "manual_interventions": 0,
       "model_attribution_source": "run_config",
@@ -1276,6 +1314,7 @@
         "unknown"
       ],
       "output_tokens": null,
+      "physical_request_count_status": "unverified",
       "repair_attempts": 0,
       "repair_cost": 0.0,
       "repair_cost_status": "measured",
@@ -1309,6 +1348,7 @@
       "fallback_cost_status": "measured",
       "first_attempt": true,
       "input_tokens": 1711.0,
+      "legacy_proxy_requests": 1,
       "logical_calls": 1,
       "manual_interventions": 0,
       "model_attribution_source": "run_config",
@@ -1316,6 +1356,7 @@
         "unknown"
       ],
       "output_tokens": 7097.0,
+      "physical_request_count_status": "unverified",
       "repair_attempts": 0,
       "repair_cost": 0.0,
       "repair_cost_status": "measured",
@@ -1349,6 +1390,7 @@
       "fallback_cost_status": "measured",
       "first_attempt": true,
       "input_tokens": 88797.0,
+      "legacy_proxy_requests": 11,
       "logical_calls": 11,
       "manual_interventions": 2,
       "model_attribution_source": "approval_note",
@@ -1356,6 +1398,7 @@
         "deepseek-v4.1-flash"
       ],
       "output_tokens": 8731.0,
+      "physical_request_count_status": "unverified",
       "repair_attempts": 0,
       "repair_cost": 0.0,
       "repair_cost_status": "measured",
@@ -1389,6 +1432,7 @@
       "fallback_cost_status": "measured",
       "first_attempt": false,
       "input_tokens": 589719.0,
+      "legacy_proxy_requests": 30,
       "logical_calls": 30,
       "manual_interventions": 2,
       "model_attribution_source": "approval_note",
@@ -1396,6 +1440,7 @@
         "deepseek-v4.1-flash"
       ],
       "output_tokens": 44980.0,
+      "physical_request_count_status": "unverified",
       "repair_attempts": 0,
       "repair_cost": 0.0,
       "repair_cost_status": "measured",
@@ -1429,6 +1474,7 @@
       "fallback_cost_status": "measured",
       "first_attempt": false,
       "input_tokens": 4239.0,
+      "legacy_proxy_requests": 3,
       "logical_calls": 3,
       "manual_interventions": 0,
       "model_attribution_source": "run_config",
@@ -1436,6 +1482,7 @@
         "unknown"
       ],
       "output_tokens": 6144.0,
+      "physical_request_count_status": "unverified",
       "repair_attempts": 0,
       "repair_cost": 0.0,
       "repair_cost_status": "measured",
@@ -1469,6 +1516,7 @@
       "fallback_cost_status": "measured",
       "first_attempt": false,
       "input_tokens": 113231.0,
+      "legacy_proxy_requests": 11,
       "logical_calls": 11,
       "manual_interventions": 2,
       "model_attribution_source": "approval_note",
@@ -1476,6 +1524,7 @@
         "deepseek-v4.1-flash"
       ],
       "output_tokens": 15482.0,
+      "physical_request_count_status": "unverified",
       "repair_attempts": 0,
       "repair_cost": 0.0,
       "repair_cost_status": "measured",
@@ -1509,6 +1558,7 @@
       "fallback_cost_status": "measured",
       "first_attempt": false,
       "input_tokens": 522638.0,
+      "legacy_proxy_requests": 34,
       "logical_calls": 34,
       "manual_interventions": 2,
       "model_attribution_source": "approval_note_and_archive",
@@ -1516,6 +1566,7 @@
         "deepseek-v4.1-flash"
       ],
       "output_tokens": 57405.0,
+      "physical_request_count_status": "unverified",
       "repair_attempts": 1,
       "repair_cost": null,
       "repair_cost_status": "unavailable",
@@ -1549,6 +1600,7 @@
       "fallback_cost_status": "measured",
       "first_attempt": false,
       "input_tokens": 517013.0,
+      "legacy_proxy_requests": 34,
       "logical_calls": 34,
       "manual_interventions": 2,
       "model_attribution_source": "run_config",
@@ -1556,6 +1608,7 @@
         "unknown"
       ],
       "output_tokens": 104050.0,
+      "physical_request_count_status": "unverified",
       "repair_attempts": 0,
       "repair_cost": null,
       "repair_cost_status": "unavailable",
@@ -1589,6 +1642,7 @@
       "fallback_cost_status": "measured",
       "first_attempt": false,
       "input_tokens": 715316.0,
+      "legacy_proxy_requests": 52,
       "logical_calls": 52,
       "manual_interventions": 2,
       "model_attribution_source": "run_config",
@@ -1596,6 +1650,7 @@
         "unknown"
       ],
       "output_tokens": 52093.0,
+      "physical_request_count_status": "unverified",
       "repair_attempts": 3,
       "repair_cost": null,
       "repair_cost_status": "unavailable",
@@ -1629,6 +1684,7 @@
       "fallback_cost_status": "measured",
       "first_attempt": true,
       "input_tokens": 278619.0,
+      "legacy_proxy_requests": 20,
       "logical_calls": 20,
       "manual_interventions": 2,
       "model_attribution_source": "committed_archive",
@@ -1636,6 +1692,7 @@
         "hy4-flash"
       ],
       "output_tokens": 27127.0,
+      "physical_request_count_status": "unverified",
       "repair_attempts": 0,
       "repair_cost": 0.0,
       "repair_cost_status": "measured",
@@ -1669,6 +1726,7 @@
       "fallback_cost_status": "measured",
       "first_attempt": true,
       "input_tokens": 544364.0,
+      "legacy_proxy_requests": 34,
       "logical_calls": 34,
       "manual_interventions": 2,
       "model_attribution_source": "committed_archive",
@@ -1676,6 +1734,7 @@
         "muse-ember-1.1"
       ],
       "output_tokens": 59024.0,
+      "physical_request_count_status": "unverified",
       "repair_attempts": 1,
       "repair_cost": null,
       "repair_cost_status": "unavailable",

@@ -31,6 +31,8 @@ ECONOMICS_TABLES: tuple[str, ...] = (
     "context_compaction_events",
     "operation_spans",
     "counter_events",
+    "run_migration_state",
+    "legacy_model_calls",
 )
 TABLES: tuple[str, ...] = (*V1_TABLES, *ECONOMICS_TABLES)
 
@@ -267,11 +269,39 @@ CREATE TABLE IF NOT EXISTS counter_events (
     kind TEXT NOT NULL,
     stage TEXT,
     model_call_index INTEGER,
+    event_key TEXT,
     created_at TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_counter_events_run
     ON counter_events (run_id, kind);
+
+CREATE TABLE IF NOT EXISTS run_migration_state (
+    run_id TEXT PRIMARY KEY REFERENCES runs(run_id) ON DELETE CASCADE,
+    legacy_model_call_max_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS legacy_model_calls (
+    id INTEGER PRIMARY KEY,
+    run_id TEXT NOT NULL REFERENCES runs(run_id) ON DELETE CASCADE,
+    stage TEXT NOT NULL,
+    attempt INTEGER NOT NULL,
+    model_call_index INTEGER NOT NULL,
+    scenario TEXT NOT NULL,
+    request_digest TEXT NOT NULL,
+    adapter TEXT NOT NULL,
+    status TEXT NOT NULL,
+    tokens_in INTEGER,
+    tokens_out INTEGER,
+    finish_reason TEXT,
+    error_code TEXT,
+    duration_ms INTEGER,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_legacy_model_calls_run
+    ON legacy_model_calls (run_id, id);
 """
 
 _TRACE_FIELDS: tuple[str, ...] = (
@@ -342,13 +372,77 @@ class RunStore:
                 conn.commit()
             elif version == 1:
                 conn.executescript(_ECONOMICS_SCHEMA_SQL)
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO run_migration_state (
+                        run_id, legacy_model_call_max_id, created_at
+                    )
+                    SELECT r.run_id,
+                           COALESCE(
+                               (SELECT MAX(mc.id) FROM model_calls mc WHERE mc.run_id = r.run_id),
+                               0
+                           ),
+                           ?
+                    FROM runs r
+                    """,
+                    (utc_now(),),
+                )
                 conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
                 conn.commit()
             elif version == SCHEMA_VERSION:
                 # Keep additive v2 tables present for databases created during the v2
                 # development revision before all ledger tables were finalized.
                 conn.executescript(_ECONOMICS_SCHEMA_SQL)
+                # A v2 database produced during the development revision may contain
+                # ledger-less legacy runs; snapshot those once before they can be
+                # overwritten by a resume.
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO run_migration_state (
+                        run_id, legacy_model_call_max_id, created_at
+                    )
+                    SELECT r.run_id, MAX(mc.id), ?
+                    FROM runs r
+                    JOIN model_calls mc ON mc.run_id = r.run_id
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM model_api_requests mar WHERE mar.run_id = r.run_id
+                    )
+                    AND NOT EXISTS (
+                        SELECT 1 FROM model_calls pending
+                        WHERE pending.run_id = r.run_id AND pending.status = 'pending'
+                    )
+                    GROUP BY r.run_id
+                    """,
+                    (utc_now(),),
+                )
                 conn.commit()
+            columns = {
+                row[1] for row in conn.execute("PRAGMA table_info(counter_events)").fetchall()
+            }
+            if "event_key" not in columns:
+                conn.execute("ALTER TABLE counter_events ADD COLUMN event_key TEXT")
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_counter_events_dedupe "
+                "ON counter_events (run_id, kind, event_key)"
+            )
+            if version >= 1:
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO legacy_model_calls (
+                        id, run_id, stage, attempt, model_call_index, scenario,
+                        request_digest, adapter, status, tokens_in, tokens_out,
+                        finish_reason, error_code, duration_ms, created_at
+                    )
+                    SELECT mc.id, mc.run_id, mc.stage, mc.attempt, mc.model_call_index,
+                           mc.scenario, mc.request_digest, mc.adapter, mc.status,
+                           mc.tokens_in, mc.tokens_out, mc.finish_reason, mc.error_code,
+                           mc.duration_ms, mc.created_at
+                    FROM model_calls mc
+                    JOIN run_migration_state rms ON rms.run_id = mc.run_id
+                    WHERE mc.id <= rms.legacy_model_call_max_id
+                    """
+                )
+            conn.commit()
         except Exception:
             conn.close()
             self._conn = None
@@ -1349,6 +1443,15 @@ class RunStore:
             if cursor.rowcount == 0:
                 raise KeyError(span_id)
 
+    def set_operation_span_parallel_group(self, span_id: int, parallel_group: str) -> None:
+        with self._lock, self._connection() as conn:
+            cursor = conn.execute(
+                "UPDATE operation_spans SET parallel_group = ? WHERE id = ?",
+                (parallel_group, span_id),
+            )
+            if cursor.rowcount == 0:
+                raise KeyError(span_id)
+
     def list_operation_spans(self, run_id: str) -> list[dict[str, Any]]:
         with self._lock:
             rows = (
@@ -1368,8 +1471,30 @@ class RunStore:
         *,
         stage: str | None = None,
         model_call_index: int | None = None,
+        event_key: str | None = None,
     ) -> int:
         with self._lock, self._connection() as conn:
+            if event_key is not None:
+                cursor = conn.execute(
+                    """
+                    INSERT OR IGNORE INTO counter_events (
+                        run_id, kind, stage, model_call_index, event_key, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (run_id, kind, stage, model_call_index, event_key, utc_now()),
+                )
+                if cursor.rowcount == 0:
+                    existing = conn.execute(
+                        """
+                        SELECT id FROM counter_events
+                        WHERE run_id = ? AND kind = ? AND event_key = ?
+                        """,
+                        (run_id, kind, event_key),
+                    ).fetchone()
+                    if existing is not None:
+                        return int(existing["id"])
+                assert cursor.lastrowid is not None
+                return int(cursor.lastrowid)
             cursor = conn.execute(
                 """
                 INSERT INTO counter_events (run_id, kind, stage, model_call_index, created_at)
@@ -1379,6 +1504,30 @@ class RunStore:
             )
             assert cursor.lastrowid is not None
             return int(cursor.lastrowid)
+
+    def legacy_model_call_boundary(self, run_id: str) -> int | None:
+        with self._lock:
+            row = (
+                self._connection()
+                .execute(
+                    "SELECT legacy_model_call_max_id FROM run_migration_state WHERE run_id = ?",
+                    (run_id,),
+                )
+                .fetchone()
+            )
+        return int(row["legacy_model_call_max_id"]) if row is not None else None
+
+    def list_legacy_model_calls(self, run_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = (
+                self._connection()
+                .execute(
+                    "SELECT * FROM legacy_model_calls WHERE run_id = ? ORDER BY id ASC",
+                    (run_id,),
+                )
+                .fetchall()
+            )
+        return [dict(row) for row in rows]
 
     def counter_event_counts(self, run_id: str) -> dict[str, int]:
         with self._lock:
@@ -1411,13 +1560,14 @@ class RunStore:
             existing = int(row["count"]) if row is not None else 0
             missing = max(0, target - existing)
             now = utc_now()
-            for _ in range(missing):
+            for index in range(missing):
                 conn.execute(
                     """
-                    INSERT INTO counter_events (run_id, kind, stage, model_call_index, created_at)
-                    VALUES (?, ?, ?, NULL, ?)
+                    INSERT OR IGNORE INTO counter_events (
+                        run_id, kind, stage, model_call_index, event_key, created_at
+                    ) VALUES (?, ?, ?, NULL, ?, ?)
                     """,
-                    (run_id, kind, stage, now),
+                    (run_id, kind, stage, f"seed:{existing + index + 1}", now),
                 )
             return missing
 

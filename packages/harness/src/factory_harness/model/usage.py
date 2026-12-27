@@ -142,25 +142,30 @@ def usage_from_scripted_response(
     """Builds fixture usage; scripted values are never labelled provider-measured."""
 
     if explicit is not None:
+        updates: dict[str, Any] = {}
+        if explicit.semantics == "unknown":
+            updates["semantics"] = "scripted_fixture_v1"
+        if explicit.input_tokens is None and tokens_in is not None:
+            updates["input_tokens"] = tokens_in
+        if explicit.output_tokens is None and tokens_out is not None:
+            updates["output_tokens"] = tokens_out
+        merged = explicit.model_copy(update=updates)
         has_value = any(
             value is not None
             for value in (
-                explicit.input_tokens,
-                explicit.output_tokens,
-                explicit.cached_input_tokens,
-                explicit.cache_write_tokens,
-                explicit.reasoning_tokens,
-                explicit.total_tokens,
-                explicit.provider_reported_cost,
+                merged.input_tokens,
+                merged.output_tokens,
+                merged.cached_input_tokens,
+                merged.cache_write_tokens,
+                merged.reasoning_tokens,
+                merged.total_tokens,
+                merged.provider_reported_cost,
             )
         )
-        updates: dict[str, Any] = {
-            "source": "scripted_fixture" if has_value else "unavailable",
-        }
-        if explicit.semantics == "unknown":
-            updates["semantics"] = "scripted_fixture_v1"
-        usage = explicit.model_copy(update=updates)
-        return _with_derived_total(usage)
+        merged = merged.model_copy(
+            update={"source": "scripted_fixture" if has_value else "unavailable"}
+        )
+        return _with_derived_total(merged)
     if tokens_in is None and tokens_out is None:
         return ModelUsage(
             source="unavailable",

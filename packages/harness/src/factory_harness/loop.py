@@ -353,6 +353,7 @@ def run_tool_loop(
                     "schema_retry",
                     stage=stage,
                     model_call_index=call_index,
+                    event_key=f"{stage}:{call_index}:schema_retry",
                 )
                 conversation.append(
                     ModelMessage(

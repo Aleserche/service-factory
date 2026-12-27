@@ -776,17 +776,14 @@ def _run_verifier_gates_serial(
 ) -> list[GateEvidence]:
     definitions = _gate_definitions()
     gates: list[GateEvidence] = []
-    existing_groups = sum(
-        1 for span in store.list_operation_spans(run_id) if span.get("operation") == "gate_group"
-    )
-    parallel_group = f"verifier-attempt-{attempt}-g{existing_groups + 1}"
     group_span_id = store.start_operation_span(
         run_id,
         stage="verifier_repair",
         operation="gate_group",
         name=f"attempt-{attempt}",
-        parallel_group=parallel_group,
     )
+    parallel_group = f"verifier-attempt-{attempt}-g{group_span_id}"
+    store.set_operation_span_parallel_group(group_span_id, parallel_group)
     group_started = time.monotonic()
     group_status = "ok"
     try:
@@ -937,10 +934,7 @@ def _run_verifier_gates_parallel(
         rooms[gate_id] = room
 
     executor: ThreadPoolExecutor | None = None
-    existing_groups = sum(
-        1 for span in store.list_operation_spans(run_id) if span.get("operation") == "gate_group"
-    )
-    parallel_group = f"verifier-attempt-{attempt}-g{existing_groups + 1}"
+    parallel_group = ""
     group_span_id: int | None = None
     group_started = time.monotonic()
     group_status = "ok"
@@ -950,8 +944,9 @@ def _run_verifier_gates_parallel(
             stage="verifier_repair",
             operation="gate_group",
             name=f"attempt-{attempt}",
-            parallel_group=parallel_group,
         )
+        parallel_group = f"verifier-attempt-{attempt}-g{group_span_id}"
+        store.set_operation_span_parallel_group(group_span_id, parallel_group)
     try:
         futures: dict[str, Future[GateEvidence]] = {}
         if rooms:

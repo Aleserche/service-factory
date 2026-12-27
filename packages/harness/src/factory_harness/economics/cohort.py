@@ -16,6 +16,14 @@ from factory_harness.state.store import RunStore
 
 COMPLETE_COST_STATUSES = frozenset({"measured", "estimated", "zero_marginal"})
 COMPLETE_TOKEN_STATUSES = frozenset({"measured", "estimated", "fixture"})
+KPI_TOKEN_STATUSES = frozenset({"measured", "fixture"})
+
+
+def _physical_status(doc: Mapping[str, Any]) -> str:
+    measurement = _as_dict(doc.get("measurement"))
+    status = measurement.get("physical_request_count_status")
+    return str(status) if isinstance(status, str) and status else "verified"
+
 
 KPI_NAMES: tuple[tuple[str, str], ...] = (
     ("cost_per_attempt", "Cost per Attempt"),
@@ -82,22 +90,37 @@ def load_model_attribution(path: str | Path) -> dict[str, dict[str, Any]]:
     return result
 
 
+def _safe_model_refs(values: Any) -> list[str]:
+    if not isinstance(values, list):
+        return []
+    return [
+        safe_reference(item) or "redacted_reference"
+        for item in values
+        if isinstance(item, str) and item
+    ]
+
+
 def _apply_attribution(
     document: Mapping[str, Any],
     attribution: Mapping[str, Mapping[str, Any]] | None,
 ) -> dict[str, Any]:
     doc = deepcopy(dict(document))
     run_id = doc.get("run_id")
+    existing_model = _as_dict(doc.get("model"))
+    ids = _safe_model_refs(existing_model.get("ids"))
+    providers = _safe_model_refs(existing_model.get("providers"))
+    attribution_source = safe_reference(existing_model.get("attribution_source"))
     if attribution and isinstance(run_id, str) and run_id in attribution:
         record = attribution[run_id]
-        existing_model = _as_dict(doc.get("model"))
-        providers = existing_model.get("providers") or []
+        ids = _safe_model_refs([record.get("model_id")])
         if record.get("provider"):
-            providers = [record["provider"]]
+            providers = _safe_model_refs([record.get("provider")])
+        attribution_source = safe_reference(record.get("source")) or "documented"
+    if existing_model or attribution:
         doc["model"] = {
-            "ids": [record["model_id"]],
-            "providers": list(providers),
-            "attribution_source": safe_reference(record.get("source")) or "documented",
+            "ids": ids,
+            "providers": providers,
+            "attribution_source": attribution_source,
         }
     return doc
 
@@ -309,9 +332,7 @@ def _ratio_kpis(
 
 def _model_key(doc: Mapping[str, Any]) -> str:
     model = _as_dict(doc.get("model"))
-    raw_ids = model.get("ids")
-    ids = raw_ids if isinstance(raw_ids, list) else []
-    cleaned = sorted(str(item) for item in ids if item)
+    cleaned = sorted(_safe_model_refs(model.get("ids")))
     return ",".join(cleaned) if cleaned else "unknown"
 
 
@@ -366,8 +387,12 @@ def _run_summary(
         "service_name": doc.get("service_name"),
         "spec_digest": doc.get("spec_digest"),
         "factory_version": doc.get("factory_version"),
-        "model_ids": list(model.get("ids") or []),
-        "model_attribution_source": model.get("attribution_source"),
+        "model_ids": _safe_model_refs(model.get("ids")),
+        "model_attribution_source": safe_reference(model.get("attribution_source")),
+        "physical_request_count_status": _physical_status(doc),
+        "legacy_proxy_requests": int(
+            _as_dict(doc.get("measurement")).get("legacy_proxy_requests") or 0
+        ),
         "status": doc.get("status"),
         "success": bool(outcome.get("success")),
         "failure_stage": outcome.get("failure_stage"),
@@ -519,10 +544,9 @@ def _by_model(
                 "cost": stage_cost,
             }
         success_count = len(successful)
+        physical_verified = all(_physical_status(doc) == "verified" for doc in group)
         total_complete = (
-            total_sum["status"] in COMPLETE_TOKEN_STATUSES
-            and str(total_sum["status"]) != "partial"
-            and total_sum["value"] is not None
+            total_sum["status"] in KPI_TOKEN_STATUSES and total_sum["value"] is not None
         )
         wall_complete = wall_sum["status"] == "measured" and wall_sum["value"] is not None
         if success_count == 0:
@@ -535,11 +559,16 @@ def _by_model(
                 if not cost["complete"]
                 else _mv(float(cost["value"]) / success_count, "estimated", None)
             )
-            tokens_per_success = (
-                _mv(float(total_sum["value"]) / success_count, str(total_sum["status"]), None)
-                if total_complete
-                else _mv(None, "unavailable", "tokens_incomplete")
-            )
+            if not physical_verified:
+                tokens_per_success = _mv(None, "unavailable", "physical_coverage_unverified")
+            elif total_complete:
+                tokens_per_success = _mv(
+                    float(total_sum["value"]) / success_count,
+                    str(total_sum["status"]),
+                    None,
+                )
+            else:
+                tokens_per_success = _mv(None, "unavailable", "tokens_incomplete")
             time_per_success = (
                 _mv(float(wall_sum["value"]) / success_count, "measured", None)
                 if wall_complete
@@ -557,6 +586,11 @@ def _by_model(
             "attempts": len(group),
             "successful_attempts": len(successful),
             "failed_attempts": failed,
+            "physical_request_count_status": ("verified" if physical_verified else "unverified"),
+            "legacy_proxy_requests": sum(
+                int(_as_dict(doc.get("measurement")).get("legacy_proxy_requests") or 0)
+                for doc in group
+            ),
             "first_attempts": sum(
                 1 for doc in group if first_flags.get(str(doc.get("run_id")), False)
             ),
@@ -643,10 +677,11 @@ def aggregate_cohort(
     retry_cost = _sum_costs(docs, "retry_cost", label="retry_cost")
     fallback_cost = _sum_costs(docs, "fallback_cost", label="fallback_cost")
     failed_cost = _sum_costs(failed_docs, "cost", label="failure_cost")
+    physical_verified = all(_physical_status(doc) == "verified" for doc in docs)
     tokens = _sum_metric(
         docs,
         lambda doc: _token_metric(doc, "total_tokens"),
-        allowed_statuses=COMPLETE_TOKEN_STATUSES,
+        allowed_statuses=KPI_TOKEN_STATUSES,
         incomplete_reason="tokens_incomplete",
     )
     wall = _sum_metric(
@@ -673,6 +708,7 @@ def aggregate_cohort(
             numerator=cost_value,
             denominator=0,
             pricing_versions=pricing_versions,
+            coverage=total_cost["coverage"],
         )
     elif not cost_complete:
         cpa = _ratio_kpis(
@@ -681,6 +717,7 @@ def aggregate_cohort(
             numerator=cost_value,
             denominator=total_attempts,
             pricing_versions=pricing_versions,
+            coverage=total_cost["coverage"],
         )
     else:
         cpa = _ratio_kpis(
@@ -700,6 +737,7 @@ def aggregate_cohort(
             numerator=cost_value,
             denominator=0,
             pricing_versions=pricing_versions,
+            coverage=total_cost["coverage"],
         )
     elif not cost_complete:
         cost_success = _ratio_kpis(
@@ -708,6 +746,7 @@ def aggregate_cohort(
             numerator=cost_value,
             denominator=total_successful,
             pricing_versions=pricing_versions,
+            coverage=total_cost["coverage"],
         )
     else:
         cost_success = _ratio_kpis(
@@ -727,6 +766,7 @@ def aggregate_cohort(
             numerator=cost_value,
             denominator=len(accepted_docs),
             pricing_versions=pricing_versions,
+            coverage=total_cost["coverage"],
         )
     elif not accepted_docs:
         cost_accepted = _ratio_kpis(
@@ -735,6 +775,7 @@ def aggregate_cohort(
             numerator=cost_value,
             denominator=0,
             pricing_versions=pricing_versions,
+            coverage=total_cost["coverage"],
         )
     elif not cost_complete:
         cost_accepted = _ratio_kpis(
@@ -743,6 +784,7 @@ def aggregate_cohort(
             numerator=cost_value,
             denominator=len(accepted_docs),
             pricing_versions=pricing_versions,
+            coverage=total_cost["coverage"],
         )
     else:
         cost_accepted = _ratio_kpis(
@@ -762,6 +804,7 @@ def aggregate_cohort(
             numerator=cost_value,
             denominator=None,
             pricing_versions=pricing_versions,
+            coverage=total_cost["coverage"],
         )
     elif not quality_evidence_available:
         cost_quality = _ratio_kpis(
@@ -770,6 +813,7 @@ def aggregate_cohort(
             numerator=cost_value,
             denominator=None,
             pricing_versions=pricing_versions,
+            coverage=total_cost["coverage"],
         )
     elif not quality_docs:
         cost_quality = _ratio_kpis(
@@ -778,6 +822,7 @@ def aggregate_cohort(
             numerator=cost_value,
             denominator=0,
             pricing_versions=pricing_versions,
+            coverage=total_cost["coverage"],
         )
     elif not cost_complete:
         cost_quality = _ratio_kpis(
@@ -786,6 +831,7 @@ def aggregate_cohort(
             numerator=cost_value,
             denominator=len(quality_docs),
             pricing_versions=pricing_versions,
+            coverage=total_cost["coverage"],
         )
     else:
         cost_quality = _ratio_kpis(
@@ -832,6 +878,7 @@ def aggregate_cohort(
                 numerator=subcost["value"],
                 denominator=cost_value,
                 pricing_versions=pricing_versions,
+                coverage=total_cost["coverage"],
             )
         if not cost_complete:
             return _ratio_kpis(
@@ -840,6 +887,7 @@ def aggregate_cohort(
                 numerator=subcost["value"],
                 denominator=cost_value,
                 pricing_versions=pricing_versions,
+                coverage=total_cost["coverage"],
             )
         if cost_value is None or cost_value <= 0:
             return _ratio_kpis(
@@ -848,6 +896,7 @@ def aggregate_cohort(
                 numerator=subcost["value"],
                 denominator=cost_value,
                 pricing_versions=pricing_versions,
+                coverage=total_cost["coverage"],
             )
         return _ratio_kpis(
             float(subcost["value"]) / float(cost_value),
@@ -868,6 +917,14 @@ def aggregate_cohort(
             "zero_denominator",
             numerator=tokens["value"],
             denominator=0,
+            pricing_versions=pricing_versions,
+        )
+    elif not physical_verified:
+        tokens_success = _ratio_kpis(
+            None,
+            "physical_coverage_unverified",
+            numerator=tokens["value"],
+            denominator=total_successful,
             pricing_versions=pricing_versions,
         )
     elif not tokens["complete"]:
@@ -954,6 +1011,7 @@ def aggregate_cohort(
             "accepted_services": len(accepted_docs),
             "rejected_services": len(rejected_docs),
             "acceptance_records_available": acceptance_available,
+            "physical_request_count_status": ("verified" if physical_verified else "unverified"),
             "quality_threshold": quality_threshold,
             "quality_services": len(quality_docs) if quality_threshold is not None else None,
             "statuses": statuses,

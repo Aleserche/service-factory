@@ -240,6 +240,8 @@ def test_scripted_fixture_without_usage_fields_is_unavailable_not_zero(tmp_path:
         json.dumps(
             {
                 "structured": {"findings": []},
+                "tokens_in": 7,
+                "tokens_out": 3,
                 "usage": {"input_tokens": 5, "source": "scripted_fixture"},
                 "finish_reason": "stop",
                 "tool_calls": [],
@@ -268,8 +270,8 @@ def test_scripted_fixture_without_usage_fields_is_unavailable_not_zero(tmp_path:
     assert second.usage is not None
     assert second.usage.source == "scripted_fixture"
     assert second.usage.input_tokens == 5
-    assert second.usage.output_tokens is None
-    assert second.usage.total_tokens is None
+    assert second.usage.output_tokens == 3
+    assert second.usage.total_tokens == 8
 
 
 def test_model_response_defaults_are_backwards_compatible() -> None:

@@ -106,7 +106,14 @@ A `RunStore` schema migration (user_version 2) adds:
   the ledger.
 - `context_compaction_events`: pre/post estimate and saved tokens per logical call.
 - `operation_spans`: stage, gate and gate-group spans for wall-clock versus operation-time
-  and parallel-overlap accounting.
+  and parallel-overlap accounting; a gate group's identity is its inserted span id so
+  concurrent or repeated verifier executions cannot reuse a group key.
+- `counter_events`: durable `repair_attempt` and `schema_retry` increments with optional
+  idempotency keys (schema retry replay cannot double count).
+- `run_migration_state` and `legacy_model_calls`: durable v1→v2 cutover boundary and a
+  snapshot of pre-upgrade `model_calls` rows taken when the database is migrated. The
+  snapshot survives a resume that overwrites the logical row and a fresh v2 logical replay
+  row is never mistaken for a legacy physical request.
 
 Rows are written before a provider call (`pending`) and completed afterwards. A process
 crash leaves the row pending; resume or reporting marks it explicitly as
@@ -115,16 +122,22 @@ next attempt. The replacement request gets reason `resume_recovery`. Cache repla
 no new request. Legacy runs without ledger rows are reconstructed from `model_calls`,
 `trace_events` and `gate_evidence`; missing fields stay unavailable.
 
-A run that started under schema v1 and is resumed under v2 reconciles both sources: v2
-ledger rows are authoritative for logical calls they cover, and uncovered pre-upgrade
-`model_calls` rows are included as `legacy_reconstruction` proxies (`request_source =
-mixed_ledger_and_legacy`). Legacy proxy usage is labelled `estimated` (not
-provider-measured), physical attempt counts are marked unverified, and legacy-derived cost
-is not treated as complete accounted cost. Counter increments (`repair_attempt`,
-`schema_retry`) are appended to `counter_events` as they happen; resume seeds missing
-historical increments from the maximum checkpoint counters before adding new events, and
-reporting takes the maximum of event count and checkpoint counters. Pre-v2 timing,
-pricing fallback, and repair attempts remain explicitly qualified by completeness flags.
+A run that started under schema v1 and is resumed under v2 reconciles both sources:
+pre-upgrade calls from the migration snapshot (`legacy_model_calls`, bounded by
+`run_migration_state`) are included as `legacy_reconstruction` proxies
+(`request_source = mixed_ledger_and_legacy`), alongside v2 physical ledger rows. A
+pre-upgrade pending call therefore remains an interrupted unknown-billing proxy even when
+resume reuses and completes its logical `model_calls` row, and a fresh v2 logical replay
+row without a ledger link is not counted as a physical request. Legacy proxy usage is
+labelled `estimated` (not provider-measured); v1 zero token counts are ambiguous (old
+adapters coerced omitted provider usage to zero) and stay unavailable instead of becoming
+measured zeroes; physical attempt counts are marked unverified, and legacy-derived cost is
+not treated as complete accounted cost. Counter increments (`repair_attempt`,
+`schema_retry`) are appended to `counter_events` as they happen (schema retry events carry
+an idempotency key); resume seeds missing historical increments from the maximum
+checkpoint counters before adding new events, and reporting takes the maximum of event
+count and checkpoint counters. Pre-v2 timing, pricing fallback, and repair attempts remain
+explicitly qualified by completeness flags.
 
 ## 4. Cost and pricing
 
@@ -164,8 +177,10 @@ accounted cost. Native quantities (`marginal`, `allocated`, `effective`, `credit
 `quota`) are grouped by currency/unit (`*_by_currency`, `quota_by_unit`); scalar totals
 sum only USD-converted values and never add USD to credits or tokens to request-quota
 units. Provenance strings (pricing source/version, entry source, attribution source,
-reviewer) are bounded to safe identifiers; unsafe path/URL values are replaced with
-`redacted_reference`.
+reviewer, provider/model identifiers, currency and quota labels) are bounded to safe
+identifiers in exported reports; unsafe path/URL values are replaced with
+`redacted_reference`. Unconverted token usage is always labelled `tokens`, never relabelled
+as a configured request quota unit.
 
 ## 5. Context accounting and CAF
 
@@ -238,9 +253,11 @@ pending request contributes explicit unknown billing uncertainty; cost ratios th
 on complete cost are unavailable when coverage is incomplete.
 
 Timing coverage is tracked explicitly. An unfinished stage span makes wall-clock time
-`partial` (known elapsed time is retained) even when an older `metrics.json` exists; KPI
-consumers require `measured` wall-clock time and otherwise return `time_incomplete`.
-Gate group keys are unique per execution (`verifier-attempt-<n>-g<k>`) so repeated verifier
+`partial` (known elapsed time is retained) even when an older `metrics.json` exists; when
+stage spans exist, total wall clock is at least the sum of known stage spans so a stale
+metrics file cannot understate elapsed work. KPI consumers require `measured` wall-clock
+time and otherwise return `time_incomplete`. Gate group keys are unique per inserted group
+span (`verifier-attempt-<n>-g<span_id>`) so concurrent invocations, repeated verifier
 attempts or resumes cannot merge spans; release target work is recorded as
 `operation = release` spans and is unavailable (not zero) for runs without them.
 
@@ -261,11 +278,12 @@ unavailable or if the denominator is zero; the result records the reason.
 | Repair Cost Ratio | repair cost / total cost | Repair cost = physical requests in `verifier_repair` repair turns (all requests in that stage whose repair cycle is set); ratios use complete cost coverage. |
 | Failure Waste Ratio | cost of unsuccessful attempts / total cost | Unsuccessful = not G1–G9 passing completed. Cost coverage must be complete. |
 | Retry Overhead Ratio | retry cost / total cost | Retry cost = physical requests with reason `schema_retry`, `unavailable_retry` or `resume_recovery`; fallback requests are reported separately as fallback cost (and separately in retry overhead only if reason is also a retry reason, counted once by request id). |
-| Tokens per Successful Service | total tokens (input+output) consumed by all attempts / successful services | Requires complete measured/fixture usage; zero successful → unavailable. |
+| Tokens per Successful Service | total tokens (input+output) consumed by all attempts / successful services | Requires complete measured/fixture usage and verified physical request coverage (legacy estimated proxies are unavailable with `physical_coverage_unverified`); zero successful → unavailable. |
 | Time per Successful Service | active wall-clock time of all attempts / successful services | All attempts including failed; zero successful → unavailable. |
 
 Cost KPI outputs include `status`, `value`, `numerator`, `denominator`, `reason`,
-`pricing_version(s)` and `coverage` (counts of measured/estimated/unavailable attempts).
+`pricing_version(s)` and `coverage` (counts of measured/estimated/unavailable attempts)
+on both available and unavailable results so incomplete cost coverage remains auditable.
 
 A missing independent acceptance never falls back to G1–G9.
 

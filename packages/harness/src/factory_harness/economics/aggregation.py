@@ -143,8 +143,19 @@ def _legacy_requests(
         if isinstance(candidate, str) and candidate:
             default_provider = candidate
 
+    boundary = store.legacy_model_call_boundary(run_id)
+    if boundary is not None:
+        legacy_calls = store.list_legacy_model_calls(run_id)
+        legacy_calls = [
+            call
+            for call in legacy_calls
+            if isinstance(call.get("id"), int) and int(call["id"]) <= boundary
+        ]
+    else:
+        legacy_calls = store.list_model_calls(run_id)
+
     rows: list[dict[str, Any]] = []
-    for call in store.list_model_calls(run_id):
+    for call in legacy_calls:
         stage = str(call.get("stage") or "other")
         adapter = str(call.get("adapter") or "unknown")
         status_raw = str(call.get("status") or "unknown")
@@ -157,36 +168,42 @@ def _legacy_requests(
         else:
             status = "failed"
             outcome = "error"
-        tokens_in = call.get("tokens_in")
-        tokens_out = call.get("tokens_out")
+        raw_tokens_in = call.get("tokens_in")
+        raw_tokens_out = call.get("tokens_out")
+        # Legacy adapters coerced omitted provider usage to zero, so a v1 zero
+        # cannot be distinguished from an unobserved count and stays unavailable.
+        input_tokens = (
+            int(raw_tokens_in)
+            if isinstance(raw_tokens_in, (int, float))
+            and not isinstance(raw_tokens_in, bool)
+            and raw_tokens_in > 0
+            else None
+        )
+        output_tokens = (
+            int(raw_tokens_out)
+            if isinstance(raw_tokens_out, (int, float))
+            and not isinstance(raw_tokens_out, bool)
+            and raw_tokens_out > 0
+            else None
+        )
         usage_source = "unavailable"
-        if status == "completed" and (tokens_in is not None or tokens_out is not None):
+        if input_tokens is not None or output_tokens is not None:
             usage_source = (
                 "scripted_fixture"
                 if adapter in {"scripted", "fault_injecting"}
                 else "legacy_recorded"
             )
-        elif status != "completed":
-            if not (tokens_in in (None, 0) and tokens_out in (None, 0)):
-                usage_source = (
-                    "scripted_fixture"
-                    if adapter in {"scripted", "fault_injecting"}
-                    else "legacy_recorded"
-                )
         if usage_source == "unavailable":
             input_tokens = None
             output_tokens = None
             total_tokens = None
             total_source = "unavailable"
+        elif input_tokens is not None and output_tokens is not None:
+            total_tokens = input_tokens + output_tokens
+            total_source = "derived"
         else:
-            input_tokens = int(tokens_in) if tokens_in is not None else None
-            output_tokens = int(tokens_out) if tokens_out is not None else None
-            if input_tokens is not None and output_tokens is not None:
-                total_tokens = input_tokens + output_tokens
-                total_source = "derived"
-            else:
-                total_tokens = None
-                total_source = "unavailable"
+            total_tokens = None
+            total_source = "unavailable"
         billing = (
             "fixture"
             if usage_source == "scripted_fixture"
@@ -253,7 +270,7 @@ def _no_pricing_results(requests: Sequence[Mapping[str, Any]]) -> list[dict[str,
                 "estimated_cost": None,
                 "estimated_cost_usd": None,
                 "provider_reported_cost": row.get("provider_reported_cost"),
-                "provider_reported_currency": row.get("provider_cost_currency"),
+                "provider_reported_currency": safe_reference(row.get("provider_cost_currency")),
                 "marginal_cost": None,
                 "allocated_cost": None,
                 "effective_cost": None,
@@ -388,7 +405,7 @@ def _aggregate_cost(
         cost = _safe_float(row.get("provider_reported_cost"))
         currency = row.get("provider_cost_currency")
         if cost is not None and isinstance(currency, str) and currency:
-            provider_currencies.add(currency)
+            provider_currencies.add(safe_reference(currency) or "redacted_reference")
             provider_usd.append(cost if currency.upper() == "USD" else None)
         else:
             provider_usd.append(None)
@@ -656,8 +673,8 @@ def _request_audit(
                 "stage": _normalize_stage(row.get("stage")),
                 "model_call_index": row.get("model_call_index"),
                 "attempt": row.get("attempt"),
-                "provider": row.get("provider"),
-                "model_id": row.get("model_id"),
+                "provider": safe_reference(row.get("provider")),
+                "model_id": safe_reference(row.get("model_id")),
                 "status": row.get("status"),
                 "outcome": row.get("outcome"),
                 "error_code": row.get("error_code"),
@@ -676,7 +693,7 @@ def _request_audit(
                     "total_tokens": row.get("total_tokens"),
                     "total_tokens_source": row.get("total_tokens_source"),
                     "provider_reported_cost": row.get("provider_reported_cost"),
-                    "provider_cost_currency": row.get("provider_cost_currency"),
+                    "provider_cost_currency": safe_reference(row.get("provider_cost_currency")),
                     "source": row.get("usage_source"),
                     "semantics": row.get("usage_semantics"),
                 },
@@ -1162,14 +1179,14 @@ def _model_metadata(
 ) -> dict[str, Any]:
     ids = sorted(
         {
-            str(row.get("model_id"))
+            safe_reference(row.get("model_id")) or "redacted_reference"
             for row in requests
             if isinstance(row.get("model_id"), str) and row.get("model_id")
         }
     )
     providers = sorted(
         {
-            str(row.get("provider"))
+            safe_reference(row.get("provider")) or "redacted_reference"
             for row in requests
             if isinstance(row.get("provider"), str) and row.get("provider")
         }
@@ -1196,7 +1213,7 @@ def _model_metadata(
                 config = parsed
         alias = config.get("model_alias")
         if isinstance(alias, str) and alias:
-            ids = [alias]
+            ids = [safe_reference(alias) or "redacted_reference"]
             source = "run_config"
     return {"ids": ids, "providers": providers, "attribution_source": safe_reference(source)}
 
@@ -1353,29 +1370,27 @@ def _total_wall_clock(
         for span in spans
     )
     metrics_value = _metrics_wall_clock(metrics_doc)
-    if metrics_value is not None:
-        if unfinished_stage:
-            return _mv(
-                round(metrics_value, 6),
-                "partial",
-                "unfinished_stage_span",
-            )
+    has_stage_spans = any(span.get("operation") == "stage" for span in spans)
+    if metrics_value is not None and not has_stage_spans:
         return _mv(round(metrics_value, 6), "measured", None)
-    stage_values = []
-    for stage in stages:
-        stage_values.append(
-            _stage_wall_clock(stage, spans=spans, metrics_doc=metrics_doc, trace=trace)
-        )
+    stage_values = [
+        _stage_wall_clock(stage, spans=spans, metrics_doc={}, trace=trace) for stage in stages
+    ]
     known = [item for item in stage_values if item.get("value") is not None]
-    if not known:
-        reason = "unfinished_stage_span" if unfinished_stage else "no_wall_clock"
-        return _mv(None, "unavailable", reason)
-    total = sum(float(item["value"]) for item in known)
     incomplete = unfinished_stage or any(
         item.get("status") in {"partial", "unavailable"} for item in stage_values
     )
+    spans_total = float(sum(float(item["value"]) for item in known))
+    if metrics_value is not None:
+        combined = max(metrics_value, spans_total)
+        if incomplete:
+            return _mv(round(combined, 6), "partial", "unfinished_stage_span")
+        return _mv(round(combined, 6), "measured", None)
+    if not known:
+        reason = "unfinished_stage_span" if unfinished_stage else "no_wall_clock"
+        return _mv(None, "unavailable", reason)
     return _mv(
-        round(total, 6),
+        round(spans_total, 6),
         "partial" if incomplete else "measured",
         "some_stage_durations_unavailable" if incomplete else None,
     )
@@ -1453,18 +1468,17 @@ def build_run_economics(
     run = store.get_run(run_id)
     ledger_rows = store.list_model_api_requests(run_id)
     ledger_requests = [_normalize_request(row) for row in ledger_rows]
-    ledger_call_ids = {
-        int(row["logical_call_id"])
-        for row in ledger_requests
-        if isinstance(row.get("logical_call_id"), int)
-    }
     legacy_candidates = _legacy_requests(store, run_id, run, legacy_overrides)
-    legacy_only = [
-        row
-        for row in legacy_candidates
-        if not isinstance(row.get("logical_call_id"), int)
-        or row.get("logical_call_id") not in ledger_call_ids
-    ]
+    if ledger_requests:
+        boundary = store.legacy_model_call_boundary(run_id)
+        cutoff = boundary if boundary is not None else 0
+        legacy_only = [
+            row
+            for row in legacy_candidates
+            if isinstance(row.get("logical_call_id"), int) and row["logical_call_id"] <= cutoff
+        ]
+    else:
+        legacy_only = legacy_candidates
     used_legacy = bool(legacy_only)
     if ledger_requests and legacy_only:
         requests = sorted(
