@@ -1373,6 +1373,7 @@ def build_run_economics(
         "factory_version": run.get("factory_version"),
         "service_name": run.get("service_name"),
         "spec_digest": run.get("spec_digest"),
+        "created_at": run.get("created_at"),
         "status": status,
         "model": model_metadata,
         "outcome": {

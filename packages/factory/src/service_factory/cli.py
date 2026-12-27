@@ -3,9 +3,17 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
+from factory_harness.economics.aggregation import load_acceptance_file
+from factory_harness.economics.cohort import (
+    aggregate_run_dirs,
+    load_model_attribution,
+    render_cohort_markdown,
+)
+from factory_harness.economics.pricing import load_pricing_catalog
 from factory_harness.metrics.export import merge_metrics_files
 from factory_harness.metrics.registry import HarnessMetrics
 from factory_harness.redaction import Redactor
@@ -21,7 +29,11 @@ from service_factory.approvals import (
     verify_recorded_approval,
 )
 from service_factory.config import FactoryConfig, load_config, make_config_redactor
-from service_factory.economics import write_run_economics
+from service_factory.economics import (
+    load_configured_acceptance,
+    load_configured_pricing,
+    write_run_economics,
+)
 from service_factory.pipeline.resume import resume_run
 from service_factory.pipeline.stages import run_pipeline, run_validate
 from service_factory.release.scope import target_scope_digest, target_scope_redaction_values
@@ -74,6 +86,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="verify the latest approval record against current artifacts without mutation",
     )
     verify.add_argument("run_id", help="run identifier under the configured runs dir")
+
+    economics = subparsers.add_parser(
+        "economics",
+        help="aggregate deterministic economic reports for one or more runs",
+    )
+    economics.add_argument("run_ids", nargs="*", help="run identifiers (default: all runs)")
+    economics.add_argument("--pricing", metavar="PATH", help="versioned pricing catalog JSON")
+    economics.add_argument("--acceptance", metavar="PATH", help="independent acceptance JSON")
+    economics.add_argument(
+        "--attribution", metavar="PATH", help="documented model attribution JSON"
+    )
+    economics.add_argument(
+        "--quality-threshold",
+        type=float,
+        default=None,
+        help="explicit independent quality score threshold",
+    )
+    economics.add_argument("--json", dest="json_out", metavar="PATH", help="write cohort JSON")
+    economics.add_argument("--md", dest="md_out", metavar="PATH", help="write cohort Markdown")
     return parser
 
 
@@ -201,6 +232,81 @@ def _run_approval_command(args: argparse.Namespace, *, config: FactoryConfig) ->
             store.close()
 
 
+def _write_text_atomic(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_name(f"{path.name}.tmp")
+    tmp_path.write_text(text, encoding="utf-8")
+    tmp_path.replace(path)
+
+
+def _run_economics_command(args: argparse.Namespace, *, config: FactoryConfig) -> int:
+    redactor = _redactor_for(config)
+    runs_dir = Path(config.runs_dir)
+    run_ids = [str(item) for item in args.run_ids]
+    if run_ids:
+        for run_id in run_ids:
+            if (
+                not run_id
+                or run_id != run_id.strip()
+                or run_id in {".", ".."}
+                or any(character in run_id for character in ("/", "\\", "\x00"))
+            ):
+                print(redactor.redact_text("error: invalid run id"), file=sys.stderr)
+                return 2
+            run_dir = runs_dir / run_id
+            if not run_dir.is_dir() or not (run_dir / "state.sqlite3").is_file():
+                print(redactor.redact_text(f"error: run not found: {run_id}"), file=sys.stderr)
+                return 2
+        run_dirs = [runs_dir / run_id for run_id in run_ids]
+    else:
+        run_dirs = (
+            sorted(
+                path
+                for path in runs_dir.iterdir()
+                if path.is_dir() and (path / "state.sqlite3").is_file()
+            )
+            if runs_dir.is_dir()
+            else []
+        )
+        if not run_dirs:
+            print(redactor.redact_text("error: no runs found"), file=sys.stderr)
+            return 2
+
+    pricing = (
+        load_pricing_catalog(args.pricing)
+        if args.pricing is not None
+        else load_configured_pricing()
+    )
+    acceptance = (
+        load_acceptance_file(args.acceptance)
+        if args.acceptance is not None
+        else load_configured_acceptance()
+    )
+    attribution = load_model_attribution(args.attribution) if args.attribution is not None else None
+    document = aggregate_run_dirs(
+        run_dirs,
+        pricing=pricing,
+        acceptance=acceptance,
+        quality_threshold=args.quality_threshold,
+        model_attribution=attribution,
+    )
+    redacted = redactor.redact_value(document)
+    markdown = redactor.redact_text(render_cohort_markdown(redacted))
+    if args.json_out is not None:
+        _write_text_atomic(
+            Path(args.json_out),
+            json.dumps(redacted, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
+        )
+    if args.md_out is not None:
+        _write_text_atomic(Path(args.md_out), markdown)
+    for run in redacted.get("runs", []):
+        if isinstance(run, dict):
+            print(redactor.redact_text(f"run_id: {run.get('run_id')}"), file=sys.stdout)
+    print(f"runs: {redacted['cohort']['total_attempts']}", file=sys.stdout)
+    print(f"successful_attempts: {redacted['cohort']['successful_attempts']}", file=sys.stdout)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Runs the factory CLI and returns a process exit code."""
     parser = build_parser()
@@ -216,6 +322,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in {"approve", "reject", "verify-approval"}:
         try:
             return _run_approval_command(args, config=config)
+        except Exception as exc:
+            redactor = _redactor_for(config)
+            print(redactor.redact_text(f"error: {exc}"), file=sys.stderr)
+            return 1
+
+    if args.command == "economics":
+        try:
+            return _run_economics_command(args, config=config)
         except Exception as exc:
             redactor = _redactor_for(config)
             print(redactor.redact_text(f"error: {exc}"), file=sys.stderr)

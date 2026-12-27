@@ -30,6 +30,11 @@ def load_configured_pricing() -> PricingCatalog | None:
     return load_pricing_catalog(path) if path is not None else None
 
 
+def load_configured_acceptance() -> dict[str, dict[str, object]] | None:
+    path = _optional_env_path(ENV_ACCEPTANCE_FILE)
+    return load_acceptance_file(path) if path is not None else None
+
+
 def write_run_economics(
     run_dir: str | Path,
     store: RunStore,
@@ -38,8 +43,7 @@ def write_run_economics(
 ) -> tuple[Path, Path]:
     """Writes this run's economics.json/economics.md using optional external inputs."""
     pricing = load_configured_pricing()
-    acceptance_path = _optional_env_path(ENV_ACCEPTANCE_FILE)
-    acceptance = load_acceptance_file(acceptance_path) if acceptance_path is not None else None
+    acceptance = load_configured_acceptance()
     return write_economics_files(
         run_dir,
         store,
@@ -53,6 +57,7 @@ def write_run_economics(
 __all__ = [
     "ENV_ACCEPTANCE_FILE",
     "ENV_PRICING_FILE",
+    "load_configured_acceptance",
     "load_configured_pricing",
     "write_run_economics",
 ]

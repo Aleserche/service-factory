@@ -122,6 +122,9 @@ def _safe_run_config(config: FactoryConfig) -> dict[str, Any]:
         "limits": config.limits.model_dump(mode="json"),
         "factory_version": FACTORY_VERSION,
     }
+    if config.model_mode == "live" and config.model_alias and not config.routing_configured:
+        snapshot["model_provider"] = config.model_provider
+        snapshot["model_alias"] = config.model_alias
     if config.routing_configured:
         snapshot["routing"] = config.routing_snapshot()
     return snapshot
