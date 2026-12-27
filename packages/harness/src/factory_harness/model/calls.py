@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from factory_harness.digests import canonical_sha256
+from factory_harness.economics.scope import call_scope
 from factory_harness.limits import LimitTracker
 from factory_harness.metrics.registry import HarnessMetrics
 from factory_harness.model.protocol import (
@@ -38,6 +39,13 @@ def _error_text(exc: Exception) -> str:
     return text or type(exc).__name__
 
 
+def _metric_tokens(response: ModelResponse) -> tuple[int | None, int | None]:
+    """Returns token counts only when usage is recorded; None stays unavailable."""
+    if response.usage is not None:
+        return response.usage.input_tokens, response.usage.output_tokens
+    return response.tokens_in, response.tokens_out
+
+
 def call_model_structured[T](
     *,
     store: RunStore,
@@ -58,6 +66,7 @@ def call_model_structured[T](
     max_retries = limits.limits.max_schema_retries
     max_attempts = max_retries + 1
     previous_error: str | None = None
+    request_reason = "initial"
 
     for attempt in range(1, max_attempts + 1):
         if start_call_index is not None:
@@ -81,13 +90,14 @@ def call_model_structured[T](
         if cached is not None:
             cached_response = ModelResponse.model_validate(cached)
             if metrics is not None:
+                cached_in, cached_out = _metric_tokens(cached_response)
                 metrics.record_model_call(
                     stage,
                     adapter_name,
                     "cached",
                     0.0,
-                    cached_response.tokens_in,
-                    cached_response.tokens_out,
+                    cached_in,
+                    cached_out,
                 )
             try:
                 structured = validator(cached_response.structured)
@@ -99,6 +109,7 @@ def call_model_structured[T](
                         metrics.record_model_schema_retry(stage)
                     limits.record_schema_retry(stage)
                     previous_error = last_error
+                    request_reason = "schema_retry"
                     continue
                 if metrics is not None:
                     metrics.record_model_error(stage, error_code)
@@ -140,14 +151,20 @@ def call_model_structured[T](
 
         started = time.monotonic()
         try:
-            response = adapter.complete(request)
+            with call_scope(
+                call_id,
+                reason=request_reason,
+                repair_cycle=None,
+                request_digest=request_digest,
+            ):
+                response = adapter.complete(request)
         except ModelUnavailableError as exc:
             duration_s = time.monotonic() - started
             duration_ms = max(0, int(round(duration_s * 1000)))
             message = _error_text(exc)
             store.fail_model_call(call_id, "model_unavailable", duration_ms)
             if metrics is not None:
-                metrics.record_model_call(stage, adapter_name, "error", duration_s, 0, 0)
+                metrics.record_model_call(stage, adapter_name, "error", duration_s, None, None)
                 metrics.record_model_error(stage, "model_unavailable")
             record_trace_event(
                 store,
@@ -166,6 +183,7 @@ def call_model_structured[T](
                 redactor=redact,
             )
             if attempt < max_attempts:
+                request_reason = "unavailable_retry"
                 continue
             raise ModelUnavailableError(message) from exc
         except Exception:
@@ -173,7 +191,7 @@ def call_model_structured[T](
             duration_ms = max(0, int(round(duration_s * 1000)))
             store.fail_model_call(call_id, "adapter_error", duration_ms)
             if metrics is not None:
-                metrics.record_model_call(stage, adapter_name, "error", duration_s, 0, 0)
+                metrics.record_model_call(stage, adapter_name, "error", duration_s, None, None)
                 metrics.record_model_error(stage, "adapter_error")
             record_trace_event(
                 store,
@@ -221,13 +239,14 @@ def call_model_structured[T](
             redactor=redact,
         )
         if metrics is not None:
+            measured_in, measured_out = _metric_tokens(response)
             metrics.record_model_call(
                 stage,
                 adapter_name,
                 "success",
                 duration_s,
-                response.tokens_in,
-                response.tokens_out,
+                measured_in,
+                measured_out,
             )
         limits.record_tokens(response.tokens_in, response.tokens_out, stage)
         limits.check_wall_clock(stage)
@@ -242,6 +261,7 @@ def call_model_structured[T](
                     metrics.record_model_schema_retry(stage)
                 limits.record_schema_retry(stage)
                 previous_error = last_error
+                request_reason = "schema_retry"
                 continue
             if metrics is not None:
                 metrics.record_model_error(stage, error_code)

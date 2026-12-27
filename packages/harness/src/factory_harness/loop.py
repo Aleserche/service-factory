@@ -9,6 +9,7 @@ from typing import Any
 
 from factory_harness.context import apply_context_budget
 from factory_harness.digests import canonical_sha256
+from factory_harness.economics.scope import call_scope
 from factory_harness.limits import LimitTracker
 from factory_harness.metrics.registry import HarnessMetrics
 from factory_harness.model import (
@@ -27,6 +28,13 @@ from factory_harness.tools import ToolExecutor, ToolRegistry
 from factory_harness.trace import record_trace_event
 
 MAX_TOOL_LOOP_OUTPUT_TOKENS = 65536
+
+
+def _metric_tokens(response: ModelResponse) -> tuple[int | None, int | None]:
+    """Returns token counts only when usage is recorded; None stays unavailable."""
+    if response.usage is not None:
+        return response.usage.input_tokens, response.usage.output_tokens
+    return response.tokens_in, response.tokens_out
 
 
 @dataclass(frozen=True)
@@ -106,6 +114,7 @@ def run_tool_loop(
     max_output_tokens: int = MAX_TOOL_LOOP_OUTPUT_TOKENS,
     start_call_index: int | None = None,
     start_tool_sequence: int | None = None,
+    repair_cycle: int | None = None,
 ) -> ToolLoopResult:
     """Runs a bounded model/tool conversation until ``finish_stage`` succeeds."""
 
@@ -129,6 +138,7 @@ def run_tool_loop(
     executed_tool_calls = 0
     invalid_responses = 0
     last_call_index = 0
+    request_reason = "initial"
 
     while True:
         turn += 1
@@ -176,24 +186,27 @@ def run_tool_loop(
             limits.before_model_call(stage)
             limits.record_tokens(response.tokens_in, response.tokens_out, stage)
             limits.check_wall_clock(stage)
+            measured_in, measured_out = _metric_tokens(response)
             metrics.record_model_call(
                 stage,
                 adapter_name,
                 "cached",
                 0.0,
-                response.tokens_in,
-                response.tokens_out,
+                measured_in,
+                measured_out,
             )
             model_calls += 1
         else:
             limits.before_model_call(stage)
             existing_call = store.get_model_call_by_index(run_id, stage, call_index)
+            physical_reason = request_reason
             if existing_call is not None:
                 if existing_call.get("status") == "committed":
                     raise ModelAdapterError(
                         f"model response cache conflict for {stage} call {call_index}"
                     )
                 call_id = int(existing_call["id"])
+                physical_reason = "resume_recovery"
                 store.restart_model_call(
                     call_id,
                     scenario=scenario,
@@ -230,12 +243,18 @@ def run_tool_loop(
 
             started = time.monotonic()
             try:
-                response = adapter.complete(request)
+                with call_scope(
+                    call_id,
+                    reason=physical_reason,
+                    repair_cycle=repair_cycle,
+                    request_digest=request_digest,
+                ):
+                    response = adapter.complete(request)
             except ModelUnavailableError as exc:
                 duration_s = time.monotonic() - started
                 duration_ms = max(0, int(round(duration_s * 1000)))
                 store.fail_model_call(call_id, "model_unavailable", duration_ms)
-                metrics.record_model_call(stage, adapter_name, "error", duration_s, 0, 0)
+                metrics.record_model_call(stage, adapter_name, "error", duration_s, None, None)
                 metrics.record_model_error(stage, "model_unavailable")
                 record_trace_event(
                     store,
@@ -257,7 +276,7 @@ def run_tool_loop(
                 duration_s = time.monotonic() - started
                 duration_ms = max(0, int(round(duration_s * 1000)))
                 store.fail_model_call(call_id, "adapter_error", duration_ms)
-                metrics.record_model_call(stage, adapter_name, "error", duration_s, 0, 0)
+                metrics.record_model_call(stage, adapter_name, "error", duration_s, None, None)
                 metrics.record_model_error(stage, "adapter_error")
                 record_trace_event(
                     store,
@@ -310,13 +329,14 @@ def run_tool_loop(
             model_calls += 1
             raw_tool_calls = list(response.tool_calls)
             model_outcome = "success" if raw_tool_calls else "invalid"
+            measured_in, measured_out = _metric_tokens(response)
             metrics.record_model_call(
                 stage,
                 adapter_name,
                 model_outcome,
                 duration_s,
-                response.tokens_in,
-                response.tokens_out,
+                measured_in,
+                measured_out,
             )
             limits.record_tokens(response.tokens_in, response.tokens_out, stage)
             limits.check_wall_clock(stage)
@@ -338,6 +358,7 @@ def run_tool_loop(
                         ),
                     )
                 )
+                request_reason = "schema_retry"
                 continue
             metrics.record_model_error(stage, "model_output_invalid")
             raise ModelOutputInvalid(
@@ -386,6 +407,7 @@ def run_tool_loop(
                 tool_calls=executed_tool_calls,
                 last_call_index=last_call_index,
             )
+        request_reason = "tool_continuation"
 
 
 __all__ = ["MAX_TOOL_LOOP_OUTPUT_TOKENS", "ToolLoopResult", "run_tool_loop"]

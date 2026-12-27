@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
+from factory_harness.economics.scope import route_attempt
 from factory_harness.model.protocol import (
     ModelAdapter,
     ModelRequest,
@@ -83,11 +84,12 @@ class RoutingAdapter:
     def complete(self, request: ModelRequest) -> ModelResponse:
         stage, chain = self._select_chain(request)
         last_error: ModelUnavailableError | None = None
-        for target in chain:
+        for index, target in enumerate(chain):
             provider, model = target.split("/", 1)
             target_request = request.model_copy(update={"model": model})
             try:
-                return self._adapters[provider].complete(target_request)
+                with route_attempt(index):
+                    return self._adapters[provider].complete(target_request)
             except ModelUnavailableError as exc:
                 last_error = exc
                 continue

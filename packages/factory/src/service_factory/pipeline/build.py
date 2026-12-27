@@ -356,6 +356,7 @@ def run_repair_turn(
     redactor: Redactor,
     start_call_index: int | None = None,
     start_tool_sequence: int | None = None,
+    repair_cycle: int | None = None,
 ) -> ToolLoopResult:
     """Runs one bounded repair tool-loop turn with failing-gate context."""
 
@@ -397,6 +398,7 @@ def run_repair_turn(
         executor=executor,
         start_call_index=start_call_index,
         start_tool_sequence=start_tool_sequence,
+        repair_cycle=repair_cycle,
     )
     verify_protected_files(workspace, policy)
     return result
@@ -701,6 +703,7 @@ def run_verifier_repair_stage(
             redactor=redactor,
             start_call_index=1 if repair_attempts == 1 else None,
             start_tool_sequence=prior_tool_calls + 1 if repair_attempts == 1 else None,
+            repair_cycle=repair_attempts,
         )
         gates = run_verifier_gates(
             workspace=workspace,

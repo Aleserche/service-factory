@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from factory_harness.digests import sha256_bytes
+from factory_harness.economics.recorder import bind_economics
 from factory_harness.faults import bind_fault_controller
 from factory_harness.limits import LimitExceeded, LimitTracker
 from factory_harness.metrics.export import merge_metric_summaries, merge_metrics_files
@@ -401,6 +402,8 @@ def resume_run(
             return 2
 
         metrics = HarnessMetrics()
+        store.interrupt_pending_model_api_requests(run_id)
+        adapter = bind_economics(adapter, store=store, run_id=run_id, redactor=redactor)
         preserved_pause_s = 0.0
         existing_pause_metrics_path = run_dir / "metrics.json"
         if existing_pause_metrics_path.is_file():

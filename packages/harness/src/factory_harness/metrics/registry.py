@@ -271,8 +271,8 @@ class HarnessMetrics:
         adapter: str,
         outcome: str,
         duration_s: float,
-        tokens_in: int = 0,
-        tokens_out: int = 0,
+        tokens_in: int | None = 0,
+        tokens_out: int | None = 0,
     ) -> None:
         stage_label = _normalize(stage, catalog.STAGE_LABEL_VALUES)
         adapter_label = _normalize(adapter, catalog.ADAPTER_LABEL_VALUES)
@@ -283,10 +283,14 @@ class HarnessMetrics:
         self.model_call_duration_seconds.labels(stage=stage_label, adapter=adapter_label).observe(
             max(0.0, duration_s)
         )
-        self.model_tokens_total.labels(stage=stage_label, direction="input").inc(max(0, tokens_in))
-        self.model_tokens_total.labels(stage=stage_label, direction="output").inc(
-            max(0, tokens_out)
-        )
+        if tokens_in is not None:
+            self.model_tokens_total.labels(stage=stage_label, direction="input").inc(
+                max(0, tokens_in)
+            )
+        if tokens_out is not None:
+            self.model_tokens_total.labels(stage=stage_label, direction="output").inc(
+                max(0, tokens_out)
+            )
 
     def record_model_schema_retry(self, stage: str) -> None:
         stage_label = _normalize(stage, catalog.STAGE_LABEL_VALUES)
