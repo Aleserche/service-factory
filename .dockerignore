@@ -4,6 +4,7 @@
 .venv
 **/.venv
 .import_linter_cache
+**/.import_linter_cache
 .pytest_cache
 **/.pytest_cache
 .ruff_cache
@@ -15,11 +16,17 @@
 __pycache__
 **/__pycache__
 *.py[cod]
+**/*.py[cod]
 *.egg-info
+**/*.egg-info
 .coverage
+**/.coverage
 htmlcov
+**/htmlcov
 dist
+**/dist
 build
+**/build
 
 # Local run state, planning artifacts and agent assets
 runs
@@ -49,11 +56,18 @@ screenshots
 **/.env
 .env.*
 **/.env.*
+*.env
+**/*.env
 !.env.example
 secrets
 secrets/
 **/secrets/
 secrets.local.md
+**/secrets.local.md
+**/secrets.env
 *.pem
+**/*.pem
 *.key
+**/*.key
 *.log
+**/*.log
