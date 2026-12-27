@@ -4,8 +4,10 @@ import json
 import os
 import sqlite3
 import sys
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import AbstractContextManager, closing
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Literal
 
 import pytest
@@ -670,6 +672,54 @@ def test_incomplete_symlink_scan_disables_reuse(
         assert not [
             event for event in store.list_trace_events(RUN_ID) if event["event"] == "gate_reused"
         ]
+    finally:
+        store.close()
+
+
+def test_complete_symlink_scan_cannot_reuse_passes_from_incomplete_scan(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, run_dir, store, fake = _setup_case(tmp_path, "scan-recovery", monkeypatch)
+
+    def unreadable_scandir(directory: Path) -> AbstractContextManager[Iterator[os.DirEntry[str]]]:
+        if directory == workspace / "src":
+            raise PermissionError("simulated unreadable source directory")
+        return os.scandir(directory)
+
+    try:
+        with monkeypatch.context() as scan_patch:
+            scan_patch.setattr(
+                source_manifest_module, "os", SimpleNamespace(scandir=unreadable_scandir)
+            )
+            _run_gates(workspace, run_dir, store)
+        assert fake.counts() == {"G3": 1, "G4": 1, "G5": 1}
+        incomplete_rows = store.list_gate_evidence(RUN_ID)
+        assert len(incomplete_rows) == 3
+        assert all(row["status"] == "pass" for row in incomplete_rows)
+
+        complete_gates = _run_gates(workspace, run_dir, store, attempt=1)
+        assert fake.counts() == {"G3": 2, "G4": 2, "G5": 2}
+        rows = store.list_gate_evidence(RUN_ID)
+        assert len(rows) == 6
+        for gate_id in ("G3", "G4", "G5"):
+            incomplete, complete = [row for row in rows if row["gate_id"] == gate_id]
+            assert complete["status"] == "pass"
+            assert (
+                json.loads(incomplete["facts_json"])["input_digest"]
+                != json.loads(complete["facts_json"])["input_digest"]
+            )
+        assert not [
+            event for event in store.list_trace_events(RUN_ID) if event["event"] == "gate_reused"
+        ]
+
+        assert _run_gates(workspace, run_dir, store, attempt=2) == complete_gates
+        assert fake.counts() == {"G3": 2, "G4": 2, "G5": 2}
+        assert store.list_gate_evidence(RUN_ID) == rows
+        reuse_events = [
+            event for event in store.list_trace_events(RUN_ID) if event["event"] == "gate_reused"
+        ]
+        assert len(reuse_events) == 3
     finally:
         store.close()
 

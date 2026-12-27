@@ -586,6 +586,7 @@ def run_verifier_gates(
             gate_definition=definitions[gate_id],
             environment=_environment(workspace),
             source_symlink_paths=symlink_paths,
+            source_scan_complete=symlink_scan_complete,
         )
         allow_reuse = symlink_scan_complete and not symlink_paths
         reusable = (
