@@ -118,10 +118,8 @@ def _start_kafka() -> tuple[str, str]:
     command.append("apache/kafka:4.3.2")
     bootstrap = f"127.0.0.1:{port}"
     container_started = False
-    run_returned = False
     try:
         started = subprocess.run(command, capture_output=True, text=True, check=False)
-        run_returned = True
         if started.returncode != 0:
             detail = (started.stderr or started.stdout).strip().splitlines()
             message = detail[-1] if detail else f"exit {started.returncode}"
@@ -136,10 +134,8 @@ def _start_kafka() -> tuple[str, str]:
                 pass
             time.sleep(0.5)
         raise TimeoutError("Kafka broker did not become ready")
-    except DemoError:
-        raise
     except BaseException:
-        if container_started or not run_returned:
+        if container_started:
             subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False)
         raise
 

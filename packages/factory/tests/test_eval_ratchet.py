@@ -573,6 +573,75 @@ def test_deterministic_vector_preserves_malformed_counter_samples_for_validation
     assert any("factory_harness_limit_hits_total" in finding for finding in findings)
 
 
+@pytest.mark.parametrize(
+    "malformed_samples",
+    [
+        [
+            {"labels": {1: "bad", "limit": "valid"}, "value": 0.0},
+        ],
+        [
+            {"labels": {"limit": []}, "value": 0.0},
+            {"labels": {"limit": None}, "value": 0.0},
+            {"labels": {"limit": {"nested": ["value"]}}, "value": 0.0},
+        ],
+        [
+            {"labels": {"limit": {"bad"}}, "value": 0.0},
+            {"labels": {"limit": b"bytes"}, "value": 0.0},
+        ],
+        [
+            "not-a-sample",
+            42,
+            None,
+            {"not-a-set"},
+            b"bytes",
+            {"labels": "not-a-mapping", "value": 0.0},
+            {"labels": {"limit": 1}, "value": 0.0},
+        ],
+    ],
+    ids=[
+        "mixed-keys",
+        "nested-none-list-labels",
+        "non-json-label-values",
+        "non-dict-samples",
+    ],
+)
+def test_deterministic_vector_is_json_safe_for_malformed_samples(
+    malformed_samples: list[Any],
+) -> None:
+    eval_module = _load_eval_module()
+    report = {
+        "overall": "pass",
+        "manual_edits": {"count": 0, "entries": []},
+        "gates": _gates(),
+    }
+    verification = {"status": "pass", "repair_attempts": 0, "stop_reason": None}
+    metrics = {
+        "harness_metrics": {
+            "factory_harness_limit_hits_total": {
+                "type": "counter",
+                "samples": [
+                    {"labels": {"limit": "max_iterations"}, "value": 0.0},
+                    *malformed_samples,
+                ],
+            },
+            "factory_harness_repair_attempts_total": {
+                "type": "counter",
+                "samples": [{"labels": {"stage": "verifier_repair"}, "value": 0.0}],
+            },
+        }
+    }
+    vector = eval_module.deterministic_vector(report, verification, metrics)
+    serialized = json.dumps(vector, sort_keys=True)
+    round_tripped = json.loads(serialized)
+    samples = round_tripped["counters"]["factory_harness_limit_hits_total"]
+    assert len(samples) == len(malformed_samples) + 1
+    findings = eval_module.validate_vector("pingpong", round_tripped)
+    assert any("factory_harness_limit_hits_total" in finding for finding in findings)
+    assert any(
+        "sample" in finding or "label" in finding or "value" in finding for finding in findings
+    )
+
+
 def test_compare_baseline_checks_deterministic_even_when_durations_are_invalid() -> None:
     eval_module = _load_eval_module()
     baseline = _baseline_document()

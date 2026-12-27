@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import stat
+import subprocess
 import sys
 from collections.abc import Generator
 from pathlib import Path
@@ -478,9 +479,49 @@ def test_demo_script_publish_is_opt_in_and_happy_path_publishes(
     assert require_clean_published_tree(destination) is None
 
 
-@pytest.mark.parametrize("interrupt_at", ["start", "readiness"])
+@pytest.mark.parametrize(
+    "exception",
+    [
+        OSError("docker unavailable"),
+        subprocess.TimeoutExpired(cmd=["docker", "run"], timeout=1),
+        KeyboardInterrupt(),
+    ],
+    ids=["oserror", "timeout", "keyboard-interrupt"],
+)
+def test_start_kafka_does_not_remove_container_when_docker_run_raises(
+    exception: BaseException, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    demo = _load_demo_module()
+    commands: list[list[str]] = []
+
+    class Result:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    def fake_run(command: list[str], **kwargs: Any) -> Result:
+        commands.append(list(command))
+        if command[:2] == ["docker", "run"]:
+            raise exception
+        return Result()
+
+    monkeypatch.setattr(demo.subprocess, "run", fake_run)
+    monkeypatch.setattr(demo, "_free_port", lambda: 45678)
+    monkeypatch.setattr(
+        demo,
+        "_broker_ready",
+        lambda bootstrap: (_ for _ in ()).throw(AssertionError("readiness must not be polled")),
+    )
+    with pytest.raises(type(exception)) as excinfo:
+        demo._start_kafka()
+    assert excinfo.value is exception
+    assert len(commands) == 1
+    assert commands[0][:2] == ["docker", "run"]
+    assert not any(command[:3] == ["docker", "rm", "-f"] for command in commands)
+
+
 def test_start_kafka_cleans_up_container_when_interrupted(
-    interrupt_at: str, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     demo = _load_demo_module()
     commands: list[list[str]] = []
@@ -494,14 +535,10 @@ def test_start_kafka_cleans_up_container_when_interrupted(
     def fake_run(command: list[str], **kwargs: Any) -> Result:
         assert kwargs["capture_output"] is True
         commands.append(list(command))
-        if interrupt_at == "start" and command[:2] == ["docker", "run"]:
-            raise KeyboardInterrupt()
         return Result()
 
     def fake_ready(bootstrap: str) -> bool:
-        if interrupt_at == "readiness":
-            raise KeyboardInterrupt()
-        return False
+        raise KeyboardInterrupt()
 
     monkeypatch.setattr(demo.subprocess, "run", fake_run)
     monkeypatch.setattr(demo, "_free_port", lambda: 45678)

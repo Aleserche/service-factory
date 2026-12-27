@@ -53,6 +53,22 @@ def _as_finite_float(value: Any) -> float | None:
     return converted
 
 
+def _json_safe(value: Any) -> Any:
+    if value is None or isinstance(value, (str, bool, int, float)):
+        return value
+    if isinstance(value, dict):
+        if all(isinstance(key, str) for key in value):
+            return {key: _json_safe(value[key]) for key in sorted(value)}
+        pairs = [[_json_safe(key), _json_safe(item)] for key, item in value.items()]
+        pairs.sort(
+            key=lambda pair: json.dumps(pair, sort_keys=True, separators=(",", ":"), default=str)
+        )
+        return pairs
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return {"__unserializable__": repr(value)}
+
+
 class EvalError(RuntimeError):
     """Raised when the held-out evaluation cannot complete."""
 
@@ -134,17 +150,22 @@ def deterministic_vector(
             if isinstance(raw_samples, list):
                 for sample in raw_samples:
                     if not isinstance(sample, dict):
-                        samples.append(sample)
+                        samples.append(_json_safe(sample))
                         continue
                     raw_labels = sample.get("labels")
-                    if not isinstance(raw_labels, dict) or not all(
+                    if isinstance(raw_labels, dict) and all(
                         isinstance(key, str) and isinstance(value, str)
                         for key, value in raw_labels.items()
                     ):
-                        samples.append(sample)
+                        sorted_labels = {key: raw_labels[key] for key in sorted(raw_labels)}
+                        samples.append(
+                            {
+                                "labels": sorted_labels,
+                                "value": _json_safe(sample.get("value")),
+                            }
+                        )
                         continue
-                    sorted_labels = {key: raw_labels[key] for key in sorted(raw_labels)}
-                    samples.append({"labels": sorted_labels, "value": sample.get("value")})
+                    samples.append(_json_safe(sample))
             samples.sort(
                 key=lambda item: json.dumps(
                     item, sort_keys=True, separators=(",", ":"), default=str
