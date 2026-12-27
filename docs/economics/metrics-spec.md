@@ -109,11 +109,14 @@ A `RunStore` schema migration (user_version 2) adds:
   and parallel-overlap accounting; a gate group's identity is its inserted span id so
   concurrent or repeated verifier executions cannot reuse a group key.
 - `counter_events`: durable `repair_attempt` and `schema_retry` increments with optional
-  idempotency keys (schema retry replay cannot double count).
-- `run_migration_state` and `legacy_model_calls`: durable v1→v2 cutover boundary and a
-  snapshot of pre-upgrade `model_calls` rows taken when the database is migrated. The
-  snapshot survives a resume that overwrites the logical row and a fresh v2 logical replay
-  row is never mistaken for a legacy physical request.
+  idempotency keys (schema retry replay cannot double count); migration backfills keys for
+  older `schema_retry` events and removes any duplicate legacy increments.
+- `run_migration_state` and `legacy_model_calls`: durable cutover boundary and snapshot of
+  pre-upgrade `model_calls` rows. Fresh v2 runs record boundary `0` at run creation, v1→v2
+  migration records the pre-upgrade maximum id, and older already-v2 databases are
+  backfilled from unlinked logical rows that precede the first ledger-linked call. The
+  snapshot survives a resume that overwrites the logical row; replay rows after the
+  boundary and fresh v2 logical rows never become legacy physical proxies.
 
 Rows are written before a provider call (`pending`) and completed afterwards. A process
 crash leaves the row pending; resume or reporting marks it explicitly as
@@ -134,10 +137,10 @@ adapters coerced omitted provider usage to zero) and stay unavailable instead of
 measured zeroes; physical attempt counts are marked unverified, and legacy-derived cost is
 not treated as complete accounted cost. Counter increments (`repair_attempt`,
 `schema_retry`) are appended to `counter_events` as they happen (schema retry events carry
-an idempotency key); resume seeds missing historical increments from the maximum
-checkpoint counters before adding new events, and reporting takes the maximum of event
-count and checkpoint counters. Pre-v2 timing, pricing fallback, and repair attempts remain
-explicitly qualified by completeness flags.
+an idempotency key, including backfilled older rows); resume seeds missing historical
+increments from the maximum checkpoint counters before adding new events, and reporting
+takes the maximum of event count and checkpoint counters. Pre-v2 timing, pricing fallback,
+and repair attempts remain explicitly qualified by completeness flags.
 
 ## 4. Cost and pricing
 
@@ -178,9 +181,12 @@ accounted cost. Native quantities (`marginal`, `allocated`, `effective`, `credit
 sum only USD-converted values and never add USD to credits or tokens to request-quota
 units. Provenance strings (pricing source/version, entry source, attribution source,
 reviewer, provider/model identifiers, currency and quota labels) are bounded to safe
-identifiers in exported reports; unsafe path/URL values are replaced with
-`redacted_reference`. Unconverted token usage is always labelled `tokens`, never relabelled
-as a configured request quota unit.
+identifiers in exported reports; unsafe path/URL values are replaced with a deterministic
+non-sensitive pseudonym `redacted_reference_<digest>`. Distinct unsafe values receive
+distinct pseudonyms, so redaction never merges separate models, providers, currencies or
+quota units in accounting groups; the raw value is not present in the artifact.
+Unconverted token usage is always labelled `tokens`, never relabelled as a configured
+request quota unit.
 
 ## 5. Context accounting and CAF
 

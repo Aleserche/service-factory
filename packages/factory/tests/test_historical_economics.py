@@ -118,15 +118,16 @@ def test_economics_report_script_is_deterministic_sanitized_and_uses_attribution
     document = json.loads(first_json.read_text(encoding="utf-8"))
     assert document["cohort"]["total_attempts"] == 1
     assert document["runs"][0]["model_ids"] == ["documented-model"]
-    assert document["runs"][0]["model_attribution_source"] == "redacted_reference"
-    assert document["cohort"]["pricing_versions"] == ["redacted_reference"]
+    assert document["runs"][0]["model_attribution_source"].startswith("redacted_reference_")
+    assert len(document["cohort"]["pricing_versions"]) == 1
+    assert document["cohort"]["pricing_versions"][0].startswith("redacted_reference_")
     assert document["kpis"]["cost_per_attempt"]["status"] == "estimated"
     text = first_json.read_text(encoding="utf-8") + first_md.read_text(encoding="utf-8")
     assert str(tmp_path) not in text
     assert "https://" not in text
     assert "/home/" not in text
     assert "/tmp/" not in text
-    assert "redacted_reference" in text
+    assert "redacted_reference_" in text
     assert scan_sensitive_text(text) == []
 
 

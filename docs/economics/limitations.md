@@ -55,9 +55,10 @@
   provider-measured physical attempts; its cost coverage remains incomplete.
 - Pricing provenance (source/version), provider/model identifiers, currency/quota labels
   and independent reviewer identifiers are exported only as bounded safe identifiers;
-  path/URL-like values are replaced with `redacted_reference`. Model identifiers outside
-  that safe character set (for example containing `/`) are likewise redacted rather than
-  risking path disclosure.
+  path/URL-like values are replaced with deterministic distinct pseudonyms
+  `redacted_reference_<digest>` so export never merges accounting groups. Model identifiers
+  outside that safe character set (for example containing `/`) are likewise pseudonymized
+  rather than risking path disclosure.
 - HTTP transport/error failures are conservatively marked with unknown billing unless a
   provider response supplied usage. There is no provider idempotency key mechanism.
 - Cache replay and duplicate-response faults do not create paid provider requests. A

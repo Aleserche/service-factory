@@ -3,8 +3,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from factory_harness.economics.usage import parse_openai_chat_usage
 from factory_harness.model import (
+    ModelAdapterError,
     ModelMessage,
     ModelRequest,
     ModelResponse,
@@ -272,6 +274,31 @@ def test_scripted_fixture_without_usage_fields_is_unavailable_not_zero(tmp_path:
     assert second.usage.input_tokens == 5
     assert second.usage.output_tokens == 3
     assert second.usage.total_tokens == 8
+
+
+def test_scripted_fixture_invalid_negative_tokens_are_rejected(tmp_path: Path) -> None:
+    stage_dir = tmp_path / "scenario" / "spec_gate"
+    stage_dir.mkdir(parents=True)
+    (stage_dir / "1.json").write_text(
+        json.dumps(
+            {
+                "structured": {"findings": []},
+                "tokens_in": -50,
+                "usage": {"input_tokens": None, "output_tokens": 5},
+                "finish_reason": "stop",
+                "tool_calls": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    adapter = ScriptedAdapter(tmp_path)
+    with pytest.raises(ModelAdapterError):
+        adapter.complete(
+            ModelRequest(
+                messages=[ModelMessage(role="user", content="x")],
+                metadata={"scenario": "scenario", "stage": "spec_gate", "model_call_index": 1},
+            )
+        )
 
 
 def test_model_response_defaults_are_backwards_compatible() -> None:

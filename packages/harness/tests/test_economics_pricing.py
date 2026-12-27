@@ -374,9 +374,38 @@ def test_unsafe_currency_quota_and_provider_currency_labels_are_sanitized() -> N
         "provider_cost_currency": "/home/alice/cost-currency",
     }
     result = estimate_request_cost(request, entry)
-    assert result["currency"] == "redacted_reference"
-    assert result["quota_unit"] == "redacted_reference"
-    assert result["provider_reported_currency"] == "redacted_reference"
+    assert result["currency"].startswith("redacted_reference_")
+    assert result["quota_unit"].startswith("redacted_reference_")
+    assert result["provider_reported_currency"].startswith("redacted_reference_")
+
+
+def test_distinct_unsafe_currency_and_quota_labels_remain_distinct() -> None:
+    first = estimate_request_cost(
+        {"total_tokens": 10},
+        _entry(
+            billing_mode="subscription",
+            per_request=1.0,
+            currency="https://example.com/currency-a",
+            quota_per_request=1.0,
+            quota_unit="/home/alice/quota-a",
+        ),
+    )
+    second = estimate_request_cost(
+        {"total_tokens": 10},
+        _entry(
+            billing_mode="subscription",
+            per_request=1.0,
+            currency="https://example.com/currency-b",
+            quota_per_request=1.0,
+            quota_unit="/home/alice/quota-b",
+        ),
+    )
+    assert first["currency"].startswith("redacted_reference_")
+    assert second["currency"].startswith("redacted_reference_")
+    assert first["currency"] != second["currency"]
+    assert first["quota_unit"] != second["quota_unit"]
+    assert first["quota_unit"].startswith("redacted_reference_")
+    assert second["quota_unit"].startswith("redacted_reference_")
 
 
 def test_unsafe_pricing_provenance_is_replaced_with_safe_reference() -> None:
@@ -400,9 +429,9 @@ def test_unsafe_pricing_provenance_is_replaced_with_safe_reference() -> None:
     assert "/tmp/" not in rendered
     assert "/home/" not in rendered
     assert "https://" not in rendered
-    assert result["pricing_version"] == "redacted_reference"
-    assert result["pricing_source"] == "redacted_reference"
-    assert result["entry_source"] == "redacted_reference"
+    assert result["pricing_version"].startswith("redacted_reference_")
+    assert result["pricing_source"].startswith("redacted_reference_")
+    assert result["entry_source"].startswith("redacted_reference_")
     assert result["status"] == "estimated"
 
 

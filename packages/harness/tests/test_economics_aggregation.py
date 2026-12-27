@@ -38,6 +38,35 @@ def _store(tmp_path: Path, *, status: str = "completed", error_code: str | None 
     return store
 
 
+def _set_legacy_boundary(store: RunStore, boundary: int) -> None:
+    with sqlite3.connect(store.path) as conn:
+        conn.execute(
+            """
+            INSERT INTO run_migration_state (run_id, legacy_model_call_max_id, created_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(run_id) DO UPDATE SET
+                legacy_model_call_max_id = excluded.legacy_model_call_max_id
+            """,
+            (RUN_ID, boundary, "2026-12-27T12:00:00Z"),
+        )
+        conn.execute("DELETE FROM legacy_model_calls WHERE run_id = ?", (RUN_ID,))
+        conn.execute(
+            """
+            INSERT INTO legacy_model_calls (
+                id, run_id, stage, attempt, model_call_index, scenario,
+                request_digest, adapter, status, tokens_in, tokens_out,
+                finish_reason, error_code, duration_ms, created_at
+            )
+            SELECT id, run_id, stage, attempt, model_call_index, scenario,
+                   request_digest, adapter, status, tokens_in, tokens_out,
+                   finish_reason, error_code, duration_ms, created_at
+            FROM model_calls
+            WHERE run_id = ? AND id <= ?
+            """,
+            (RUN_ID, boundary),
+        )
+
+
 def _gates(store: RunStore, statuses: dict[str, str]) -> None:
     for gate_id in ("G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9"):
         status = statuses.get(gate_id, "pass")
@@ -542,6 +571,7 @@ def test_legacy_database_without_ledger_is_reconstructed(tmp_path: Path) -> None
             RUN_ID, "spec_gate", "default", "sha256:" + "b" * 64, "opencode", attempt=1
         )
         store.complete_model_call(call_id, {"structured": {"findings": []}}, 12, 3, "stop", 500)
+        _set_legacy_boundary(store, call_id)
         doc = build_run_economics(
             store, RUN_ID, legacy_overrides={"model_id": "model-a", "provider": "opencode"}
         )
@@ -635,26 +665,8 @@ def test_migration_plus_resume_keeps_pre_upgrade_consumption(tmp_path: Path) -> 
             store.complete_model_call(
                 call_id, {"structured": {"ok": True}}, tokens_in, tokens_out, "stop", 100
             )
+        _set_legacy_boundary(store, 2)
         builder_call = _logical_call(store, "builder", 1)
-        with sqlite3.connect(store.path) as conn:
-            conn.execute(
-                "INSERT INTO run_migration_state (run_id, legacy_model_call_max_id, created_at) "
-                "VALUES (?, ?, ?)",
-                (RUN_ID, 2, "2026-12-27T12:00:00Z"),
-            )
-            conn.execute(
-                """
-                INSERT INTO legacy_model_calls (
-                    id, run_id, stage, attempt, model_call_index, scenario,
-                    request_digest, adapter, status, tokens_in, tokens_out,
-                    finish_reason, error_code, duration_ms, created_at
-                )
-                SELECT id, run_id, stage, attempt, model_call_index, scenario,
-                       request_digest, adapter, status, tokens_in, tokens_out,
-                       finish_reason, error_code, duration_ms, created_at
-                FROM model_calls WHERE id <= 2
-                """
-            )
         _request(
             store,
             builder_call,
@@ -697,26 +709,7 @@ def test_resumed_pre_upgrade_pending_call_keeps_interrupted_uncertainty(
         pending_call, _ = store.start_model_call(
             RUN_ID, "builder", "default", "sha256:" + "c" * 64, "opencode", attempt=1
         )
-        with sqlite3.connect(store.path) as conn:
-            conn.execute(
-                "INSERT INTO run_migration_state (run_id, legacy_model_call_max_id, created_at) "
-                "VALUES (?, ?, ?)",
-                (RUN_ID, pending_call, "2026-12-27T12:00:00Z"),
-            )
-            conn.execute(
-                """
-                INSERT INTO legacy_model_calls (
-                    id, run_id, stage, attempt, model_call_index, scenario,
-                    request_digest, adapter, status, tokens_in, tokens_out,
-                    finish_reason, error_code, duration_ms, created_at
-                )
-                SELECT id, run_id, stage, attempt, model_call_index, scenario,
-                       request_digest, adapter, status, tokens_in, tokens_out,
-                       finish_reason, error_code, duration_ms, created_at
-                FROM model_calls WHERE id = ?
-                """,
-                (pending_call,),
-            )
+        _set_legacy_boundary(store, pending_call)
         # Simulate v2 resume overwriting the same logical model_calls row, then
         # recording a new physical request linked to that logical call.
         store.restart_model_call(
@@ -768,6 +761,7 @@ def test_legacy_zero_tokens_stay_unavailable_and_provenance_is_redacted(
             RUN_ID, "spec_gate", "default", "sha256:" + "e" * 64, "opencode", attempt=1
         )
         store.complete_model_call(call_id, {"structured": {"ok": True}}, 12, 0, "stop", 100)
+        _set_legacy_boundary(store, call_id)
         doc = build_run_economics(
             store,
             RUN_ID,
@@ -777,12 +771,14 @@ def test_legacy_zero_tokens_stay_unavailable_and_provenance_is_redacted(
                 "source": "/home/alice/attribution.json",
             },
         )
-        assert doc["model"]["ids"] == ["redacted_reference"]
-        assert doc["model"]["providers"] == ["redacted_reference"]
-        assert doc["model"]["attribution_source"] == "redacted_reference"
+        assert len(doc["model"]["ids"]) == 1
+        assert doc["model"]["ids"][0].startswith("redacted_reference_")
+        assert len(doc["model"]["providers"]) == 1
+        assert doc["model"]["providers"][0].startswith("redacted_reference_")
+        assert doc["model"]["attribution_source"].startswith("redacted_reference_")
         audit = doc["requests"][0]
-        assert audit["model_id"] == "redacted_reference"
-        assert audit["provider"] == "redacted_reference"
+        assert audit["model_id"].startswith("redacted_reference_")
+        assert audit["provider"].startswith("redacted_reference_")
         assert audit["usage"]["input_tokens"] == 12
         assert audit["usage"]["output_tokens"] is None
         assert audit["usage"]["total_tokens"] is None
@@ -829,6 +825,98 @@ def test_v2_logical_replay_row_without_ledger_link_is_not_counted_as_request(
         store.close()
 
 
+def test_existing_v2_upgrade_preserves_pre_boundary_legacy_rows(tmp_path: Path) -> None:
+    store = _store(tmp_path / "mixed")
+    try:
+        _gates(store, {})
+        legacy_call, _ = store.start_model_call(
+            RUN_ID, "spec_gate", "default", "sha256:" + "a" * 64, "opencode", attempt=1
+        )
+        store.complete_model_call(legacy_call, {"structured": {"ok": True}}, 100, 15, "stop", 100)
+        v2_call = _logical_call(store, "builder", 1)
+        _request(
+            store,
+            v2_call,
+            stage="builder",
+            index=1,
+            input_tokens=4,
+            output_tokens=1,
+            cached_input_tokens=0,
+            total_tokens=5,
+        )
+    finally:
+        store.close()
+    with sqlite3.connect(tmp_path / "mixed" / RUN_ID / "state.sqlite3") as conn:
+        conn.execute("DELETE FROM run_migration_state")
+        conn.execute("DELETE FROM legacy_model_calls")
+    reopened = RunStore(tmp_path / "mixed" / RUN_ID / "state.sqlite3")
+    try:
+        doc = build_run_economics(
+            reopened,
+            RUN_ID,
+            legacy_overrides={"model_id": "model-a", "provider": "opencode"},
+        )
+        assert doc["measurement"]["request_source"] == "mixed_ledger_and_legacy"
+        assert doc["measurement"]["legacy_proxy_requests"] == 1
+        assert doc["totals"]["usage"]["input_tokens"]["value"] == pytest.approx(104.0)
+        assert doc["totals"]["usage"]["output_tokens"]["value"] == pytest.approx(16.0)
+        assert doc["totals"]["usage"]["total_tokens"]["value"] == pytest.approx(120.0)
+        origins = [item["record_origin"] for item in doc["requests"]]
+        assert origins.count("legacy_reconstruction") == 1
+        assert origins.count("ledger") == 1
+    finally:
+        reopened.close()
+
+
+def test_existing_v2_pending_legacy_call_is_snapshotted_on_upgrade(tmp_path: Path) -> None:
+    store = _store(tmp_path / "pending", status="running")
+    try:
+        pending_call, _ = store.start_model_call(
+            RUN_ID, "builder", "default", "sha256:" + "b" * 64, "opencode", attempt=1
+        )
+    finally:
+        store.close()
+    with sqlite3.connect(tmp_path / "pending" / RUN_ID / "state.sqlite3") as conn:
+        conn.execute("DELETE FROM run_migration_state")
+        conn.execute("DELETE FROM legacy_model_calls")
+    reopened = RunStore(tmp_path / "pending" / RUN_ID / "state.sqlite3")
+    try:
+        assert reopened.legacy_model_call_boundary(RUN_ID) == pending_call
+        snapshot = reopened.list_legacy_model_calls(RUN_ID)
+        assert len(snapshot) == 1
+        assert snapshot[0]["status"] == "pending"
+        doc = build_run_economics(reopened, RUN_ID)
+        assert doc["measurement"]["request_source"] == "legacy_reconstruction"
+        assert doc["requests"][0]["status"] == "interrupted"
+        assert doc["requests"][0]["billing_status"] == "unknown"
+    finally:
+        reopened.close()
+
+
+def test_fresh_v2_logical_row_without_ledger_is_not_a_legacy_proxy(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    try:
+        _gates(store, {})
+        _logical_call(store, "spec_gate", 1)
+        assert store.legacy_model_call_boundary(RUN_ID) == 0
+        doc = build_run_economics(store, RUN_ID)
+        assert doc["measurement"]["request_source"] == "ledger"
+        assert doc["measurement"]["legacy_proxy_requests"] == 0
+        assert doc["requests"] == []
+        assert doc["totals"]["api_requests"] == 0
+        assert doc["totals"]["logical_calls"] == 1
+    finally:
+        store.close()
+    reopened = RunStore(tmp_path / RUN_ID / "state.sqlite3")
+    try:
+        assert reopened.legacy_model_call_boundary(RUN_ID) == 0
+        doc = build_run_economics(reopened, RUN_ID)
+        assert doc["measurement"]["request_source"] == "ledger"
+        assert doc["measurement"]["legacy_proxy_requests"] == 0
+    finally:
+        reopened.close()
+
+
 def test_request_audit_trail_and_unsafe_provenance_are_redacted(tmp_path: Path) -> None:
     store = _store(tmp_path)
     try:
@@ -869,12 +957,12 @@ def test_request_audit_trail_and_unsafe_provenance_are_redacted(tmp_path: Path) 
         assert audit["request_id"] == request_id
         assert audit["provider"] == "opencode"
         assert audit["pricing"]["status"] == "estimated"
-        assert audit["pricing"]["pricing_version"] == "redacted_reference"
-        assert audit["pricing"]["pricing_source"] == "redacted_reference"
-        assert audit["pricing"]["entry_source"] == "redacted_reference"
-        assert doc["measurement"]["pricing_source"] == "redacted_reference"
-        assert doc["measurement"]["pricing_version"] == "redacted_reference"
-        assert doc["acceptance"]["reviewer"] == "redacted_reference"
+        assert audit["pricing"]["pricing_version"].startswith("redacted_reference_")
+        assert audit["pricing"]["pricing_source"].startswith("redacted_reference_")
+        assert audit["pricing"]["entry_source"].startswith("redacted_reference_")
+        assert doc["measurement"]["pricing_source"].startswith("redacted_reference_")
+        assert doc["measurement"]["pricing_version"].startswith("redacted_reference_")
+        assert doc["acceptance"]["reviewer"].startswith("redacted_reference_")
 
         json_path, md_path = write_economics_files(
             tmp_path / RUN_ID, store, RUN_ID, pricing=catalog, acceptance=acceptance
@@ -1095,6 +1183,75 @@ def test_mixed_pricing_units_are_grouped_and_not_summed_blindly(tmp_path: Path) 
         assert cost["quota_consumption"]["reason"] == "mixed_quota_units"
         assert cost["accounted"]["status"] == "estimated"
         assert cost["accounted"]["value"] == pytest.approx(0.03003)
+    finally:
+        store.close()
+
+
+def test_unsafe_currency_and_quota_labels_do_not_merge_cost_groups(
+    tmp_path: Path,
+) -> None:
+    store = _store(tmp_path)
+    try:
+        _gates(store, {})
+        call = _logical_call(store, "spec_gate", 1)
+        _request(
+            store,
+            call,
+            stage="spec_gate",
+            index=1,
+            provider="p1",
+            model_id="m1",
+            input_tokens=10,
+            output_tokens=5,
+            cached_input_tokens=0,
+            total_tokens=15,
+        )
+        _request(
+            store,
+            call,
+            stage="spec_gate",
+            index=2,
+            provider="p2",
+            model_id="m2",
+            input_tokens=10,
+            output_tokens=5,
+            cached_input_tokens=0,
+            total_tokens=15,
+        )
+        catalog = PricingCatalog(
+            pricing_version="unsafe-labels-v1",
+            source="test",
+            entries=[
+                PricingEntry(
+                    provider="p1",
+                    model_id="m1",
+                    billing_mode="subscription",
+                    currency="/home/alice/currency-a",
+                    per_request=0.01,
+                    quota_per_request=2.0,
+                    quota_unit="/home/alice/quota-a",
+                ),
+                PricingEntry(
+                    provider="p2",
+                    model_id="m2",
+                    billing_mode="subscription",
+                    currency="/home/alice/currency-b",
+                    per_request=0.02,
+                    quota_per_request=5.0,
+                    quota_unit="/home/alice/quota-b",
+                ),
+            ],
+        )
+        doc = build_run_economics(store, RUN_ID, pricing=catalog)
+        cost = doc["totals"]["cost"]
+        assert len(cost["marginal_by_currency"]) == 2
+        assert all(key.startswith("redacted_reference_") for key in cost["marginal_by_currency"])
+        assert len(cost["quota_by_unit"]) == 2
+        assert all(key.startswith("redacted_reference_") for key in cost["quota_by_unit"])
+        assert cost["quota_consumption"]["status"] == "unavailable"
+        assert cost["quota_consumption"]["reason"] == "mixed_quota_units"
+        serialized = json.dumps(doc)
+        assert "/home/alice" not in serialized
     finally:
         store.close()
 

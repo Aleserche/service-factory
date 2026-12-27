@@ -393,34 +393,97 @@ class RunStore:
                 # Keep additive v2 tables present for databases created during the v2
                 # development revision before all ledger tables were finalized.
                 conn.executescript(_ECONOMICS_SCHEMA_SQL)
-                # A v2 database produced during the development revision may contain
-                # ledger-less legacy runs; snapshot those once before they can be
-                # overwritten by a resume.
-                conn.execute(
-                    """
-                    INSERT OR IGNORE INTO run_migration_state (
-                        run_id, legacy_model_call_max_id, created_at
-                    )
-                    SELECT r.run_id, MAX(mc.id), ?
-                    FROM runs r
-                    JOIN model_calls mc ON mc.run_id = r.run_id
-                    WHERE NOT EXISTS (
-                        SELECT 1 FROM model_api_requests mar WHERE mar.run_id = r.run_id
-                    )
-                    AND NOT EXISTS (
-                        SELECT 1 FROM model_calls pending
-                        WHERE pending.run_id = r.run_id AND pending.status = 'pending'
-                    )
-                    GROUP BY r.run_id
-                    """,
-                    (utc_now(),),
-                )
                 conn.commit()
+            # Backfill durable legacy boundaries for runs created before migration
+            # state existed. Pre-upgrade logical rows predate linked v2 ledger rows;
+            # unlinked rows after the first linked v2 call are replay artifacts and
+            # must not become legacy proxies.
+            now = utc_now()
+            missing_runs = conn.execute(
+                """
+                SELECT r.run_id
+                FROM runs r
+                LEFT JOIN run_migration_state rms ON rms.run_id = r.run_id
+                WHERE rms.run_id IS NULL
+                ORDER BY r.run_id
+                """
+            ).fetchall()
+            for missing in missing_runs:
+                target_run = str(missing["run_id"])
+                call_ids = [
+                    int(item["id"])
+                    for item in conn.execute(
+                        "SELECT id FROM model_calls WHERE run_id = ? ORDER BY id", (target_run,)
+                    ).fetchall()
+                ]
+                ledger_rows = conn.execute(
+                    "SELECT logical_call_id FROM model_api_requests WHERE run_id = ?",
+                    (target_run,),
+                ).fetchall()
+                linked = {
+                    int(item["logical_call_id"])
+                    for item in ledger_rows
+                    if item["logical_call_id"] is not None
+                }
+                if not call_ids:
+                    boundary = 0
+                elif not ledger_rows:
+                    boundary = max(call_ids)
+                elif linked:
+                    first_linked = min(linked)
+                    boundary = max(
+                        (
+                            call_id
+                            for call_id in call_ids
+                            if call_id not in linked and call_id < first_linked
+                        ),
+                        default=0,
+                    )
+                else:
+                    boundary = 0
+                conn.execute(
+                    "INSERT OR IGNORE INTO run_migration_state ("
+                    "run_id, legacy_model_call_max_id, created_at"
+                    ") VALUES (?, ?, ?)",
+                    (target_run, boundary, now),
+                )
             columns = {
                 row[1] for row in conn.execute("PRAGMA table_info(counter_events)").fetchall()
             }
             if "event_key" not in columns:
                 conn.execute("ALTER TABLE counter_events ADD COLUMN event_key TEXT")
+            legacy_events = conn.execute(
+                """
+                SELECT id, run_id, stage, model_call_index
+                FROM counter_events
+                WHERE kind = 'schema_retry' AND event_key IS NULL
+                  AND stage IS NOT NULL AND model_call_index IS NOT NULL
+                ORDER BY id
+                """
+            ).fetchall()
+            seen_event_keys: set[tuple[str, str]] = set()
+            for event in legacy_events:
+                event_key = f"{event['stage']}:{event['model_call_index']}:schema_retry"
+                identity = (str(event["run_id"]), event_key)
+                exists = (
+                    identity in seen_event_keys
+                    or conn.execute(
+                        """
+                        SELECT 1 FROM counter_events
+                        WHERE run_id = ? AND kind = 'schema_retry' AND event_key = ?
+                        """,
+                        (event["run_id"], event_key),
+                    ).fetchone()
+                    is not None
+                )
+                if exists:
+                    conn.execute("DELETE FROM counter_events WHERE id = ?", (event["id"],))
+                else:
+                    conn.execute(
+                        "UPDATE counter_events SET event_key = ? WHERE id = ?",
+                        (event_key, event["id"]),
+                    )
+                    seen_event_keys.add(identity)
             conn.execute(
                 "CREATE UNIQUE INDEX IF NOT EXISTS idx_counter_events_dedupe "
                 "ON counter_events (run_id, kind, event_key)"
@@ -485,6 +548,13 @@ class RunStore:
                     now,
                     config_json,
                 ),
+            )
+            conn.execute(
+                """
+                INSERT INTO run_migration_state (run_id, legacy_model_call_max_id, created_at)
+                VALUES (?, 0, ?)
+                """,
+                (run_id, now),
             )
 
     def get_run(self, run_id: str) -> dict[str, Any]:

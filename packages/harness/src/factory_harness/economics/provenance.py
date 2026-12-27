@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from typing import Any
 
@@ -10,12 +11,17 @@ REDACTED_REFERENCE = "redacted_reference"
 
 
 def safe_reference(value: Any) -> str | None:
-    """Returns a bounded identifier or a non-sensitive replacement token."""
+    """Returns a bounded identifier or a deterministic non-sensitive pseudonym.
+
+    Distinct unsafe values receive distinct pseudonyms so exporting sanitized reports
+    never merges separate accounting groups (models, providers, currencies, quota units).
+    """
     if value is None:
         return None
     if isinstance(value, str) and SAFE_REFERENCE_PATTERN.fullmatch(value):
         return value
-    return REDACTED_REFERENCE
+    digest = hashlib.sha256(str(value).encode("utf-8", errors="replace")).hexdigest()[:12]
+    return f"{REDACTED_REFERENCE}_{digest}"
 
 
 __all__ = ["REDACTED_REFERENCE", "SAFE_REFERENCE_PATTERN", "safe_reference"]

@@ -388,6 +388,57 @@ def test_context_units_compaction_and_spans_are_idempotent(tmp_path: Path) -> No
         store.close()
 
 
+def test_existing_schema_retry_events_get_idempotency_keys_on_migration(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "runs" / RUN_ID / "state.sqlite3"
+    store = _new_store(tmp_path)
+    try:
+        store.record_counter_event(RUN_ID, "schema_retry", stage="builder", model_call_index=3)
+    finally:
+        store.close()
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute("DROP INDEX idx_counter_events_dedupe")
+        conn.execute(
+            "UPDATE counter_events SET event_key = NULL WHERE run_id = ?",
+            (RUN_ID,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    reopened = RunStore(db_path)
+    try:
+        first_id = reopened.record_counter_event(
+            RUN_ID,
+            "schema_retry",
+            stage="builder",
+            model_call_index=3,
+            event_key="builder:3:schema_retry",
+        )
+        second_id = reopened.record_counter_event(
+            RUN_ID,
+            "schema_retry",
+            stage="builder",
+            model_call_index=3,
+            event_key="builder:3:schema_retry",
+        )
+        assert first_id == second_id
+        assert reopened.counter_event_counts(RUN_ID)["schema_retry"] == 1
+    finally:
+        reopened.close()
+    conn = sqlite3.connect(db_path)
+    try:
+        row = conn.execute(
+            "SELECT event_key FROM counter_events WHERE run_id = ? AND kind = 'schema_retry'",
+            (RUN_ID,),
+        ).fetchone()
+        assert row is not None
+        assert row[0] == "builder:3:schema_retry"
+    finally:
+        conn.close()
+
+
 def test_counter_events_record_count_and_seed_without_double_counting(tmp_path: Path) -> None:
     store = _new_store(tmp_path)
     try:

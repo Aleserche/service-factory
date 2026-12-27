@@ -353,8 +353,8 @@ def test_duplicate_run_ids_are_rejected_and_partial_by_model_metrics_are_unavail
     assert model["context_caf"]["value"] is None
 
 
-def test_unsafe_model_attribution_is_redacted_in_cohort_and_markdown() -> None:
-    doc = _doc(
+def test_unsafe_model_attribution_is_redacted_without_merging_distinct_groups() -> None:
+    first = _doc(
         "run-1",
         created_at="2026-12-27T10:00:00Z",
         success=True,
@@ -363,23 +363,40 @@ def test_unsafe_model_attribution_is_redacted_in_cohort_and_markdown() -> None:
         tokens=100,
         wall=10.0,
     )
+    second = _doc(
+        "run-2",
+        created_at="2026-12-27T10:05:00Z",
+        success=True,
+        model_id="model-b",
+        cost=0.1,
+        tokens=100,
+        wall=10.0,
+    )
     cohort = aggregate_cohort(
-        [doc],
+        [first, second],
         model_attribution={
             "run-1": {
-                "model_id": "/home/alice/model",
-                "provider": "https://example.com/provider",
+                "model_id": "/home/alice/model-a",
+                "provider": "https://example.com/provider-a",
                 "source": "https://example.com/attribution",
-            }
+            },
+            "run-2": {
+                "model_id": "/home/alice/model-b",
+                "provider": "https://example.com/provider-b",
+                "source": "https://example.com/attribution",
+            },
         },
     )
-    assert cohort["runs"][0]["model_ids"] == ["redacted_reference"]
-    assert list(cohort["by_model"]) == ["redacted_reference"]
+    model_ids = [cohort["runs"][0]["model_ids"][0], cohort["runs"][1]["model_ids"][0]]
+    assert all(item.startswith("redacted_reference_") for item in model_ids)
+    assert len(set(model_ids)) == 2
+    assert len(cohort["by_model"]) == 2
+    assert cohort["kpis"]["first_pass_success_rate"]["denominator"] == 2
     markdown = render_cohort_markdown(cohort)
     for text in (json.dumps(cohort), markdown):
         assert "/home/alice" not in text
         assert "https://example.com" not in text
-        assert "redacted_reference" in text
+        assert "redacted_reference_" in text
 
 
 def test_unverified_legacy_physical_coverage_blocks_tokens_per_successful_service() -> None:
