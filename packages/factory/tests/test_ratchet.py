@@ -6,6 +6,7 @@ import math
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from decimal import Inexact, localcontext
 from pathlib import Path
 from typing import Any
 
@@ -431,6 +432,50 @@ def test_class_body_pytest_skip_is_rejected(tmp_path: Path) -> None:
     assert any("calls pytest.skip" in finding for finding in findings), findings
 
 
+@pytest.mark.parametrize(
+    ("initial_binding", "later_binding"),
+    [
+        ("import pytest as p\n", "    from pytest import mark as p\n"),
+        ("import pytest as p\n", "from pytest import mark as p\n"),
+        ("import pytest as p\n", "    p = p.mark\n"),
+        ("import pytest\np = pytest\n", "    from pytest import mark as p\n"),
+    ],
+)
+def test_class_body_skip_uses_binding_at_call_site(
+    tmp_path: Path, initial_binding: str, later_binding: str
+) -> None:
+    source = (
+        f"{initial_binding}"
+        "class TestGroup:\n"
+        "    p.skip('class body skip')\n"
+        f"{later_binding}"
+        "\ndef test_after_class_skip():\n"
+        "    assert True\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_after_class_skip")
+
+    line = initial_binding.count("\n") + 2
+    assert any(f"calls pytest.skip at line {line}" in finding for finding in findings), findings
+
+
+def test_class_body_mark_shadowing_applies_to_later_calls(tmp_path: Path) -> None:
+    source = (
+        "import pytest as p\n"
+        "class TestGroup:\n"
+        "    p.skip('class body skip')\n"
+        "    p = p.mark\n"
+        "    p.skip(reason='build a marker without skipping')\n\n"
+        "def test_after_class():\n"
+        "    assert True\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_after_class")
+
+    assert len([finding for finding in findings if "calls pytest.skip" in finding]) == 1
+    assert any("calls pytest.skip at line 3" in finding for finding in findings), findings
+
+
 def test_function_default_pytest_xfail_is_rejected(tmp_path: Path) -> None:
     source = (
         "import pytest\n\n\n"
@@ -480,6 +525,66 @@ def test_aliased_pytest_param_unpacked_literal_marks_docker_is_rejected(
     )
 
     assert any("docker" in finding and "mark" in finding for finding in findings), findings
+
+
+@pytest.mark.parametrize(
+    ("imports", "parametrizer", "param", "mark"),
+    [
+        ("import pytest\n", "pytest.mark", "pytest.param", "pytest.mark"),
+        (
+            "import pytest as pt\nfrom pytest import mark as m\nfrom pytest import param as p\n",
+            "pt.mark",
+            "p",
+            "m",
+        ),
+    ],
+)
+def test_pytest_param_nested_literal_marks_docker_is_rejected(
+    tmp_path: Path, imports: str, parametrizer: str, param: str, mark: str
+) -> None:
+    options = "{**{**{'marks': " + mark + ".docker}}}"
+    source = (
+        f"{imports}"
+        f"@{parametrizer}.parametrize('value', [{param}(1, **{options})])\n"
+        "def test_nested_marks(value):\n"
+        "    assert value\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_nested_marks")
+
+    assert any("forbidden docker mark" in finding for finding in findings), findings
+
+
+@pytest.mark.parametrize(
+    ("options", "docker_marked"),
+    [
+        ("{'marks': pytest.mark.docker, 'marks': ()}", False),
+        ("{'marks': (), 'marks': pytest.mark.docker}", True),
+        ("{**{'marks': pytest.mark.docker}, 'marks': ()}", False),
+        ("{'marks': pytest.mark.docker, **{'marks': ()}}", False),
+        ("{'marks': (), **{'marks': pytest.mark.docker}}", True),
+        ("{**{'marks': pytest.mark.docker, 'marks': ()}}", False),
+        ("{**EXTRA, 'marks': pytest.mark.docker}", True),
+        ("{**EXTRA, 'marks': ()}", False),
+    ],
+)
+def test_pytest_param_literal_marks_use_last_value(
+    tmp_path: Path, options: str, docker_marked: bool
+) -> None:
+    source = (
+        "import pytest\n"
+        "EXTRA = {}\n"
+        f"@pytest.mark.parametrize('value', [pytest.param(1, **{options})])\n"
+        "def test_effective_marks(value):\n"
+        "    assert value\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_effective_marks")
+
+    if docker_marked:
+        assert any("forbidden docker mark" in finding for finding in findings), findings
+    else:
+        assert findings == []
 
 
 def test_pytest_param_non_literal_unpacking_is_safe(tmp_path: Path) -> None:
@@ -752,8 +857,61 @@ def test_compare_metric_samples_tiny_variance_does_not_underflow() -> None:
     result = compare_metric_samples([0.0, 2e-200], [2e-200, 2e-200])
 
     assert result.verdict == "within_noise"
-    assert result.pooled_sigma == pytest.approx(1e-200)
-    assert result.noise_floor == pytest.approx(2e-200)
+    assert result.pooled_sigma == pytest.approx(1e-200, rel=1e-12, abs=0)
+    assert result.noise_floor == pytest.approx(2e-200, rel=1e-12, abs=0)
+
+
+def test_compare_metric_samples_scales_subnormal_sigma_before_rounding() -> None:
+    smallest = math.ulp(0.0)
+    result = compare_metric_samples([0.0, 0.0, smallest], [smallest] * 3)
+
+    assert result.verdict == "within_noise"
+    assert result.delta == smallest
+    assert result.noise_floor == smallest
+
+
+def test_compare_metric_samples_rounds_around_a_subnormal_midpoint() -> None:
+    smallest = math.ulp(0.0)
+    tie = compare_metric_samples([0.0, 1.0], [0.0, 0.0], sigma=smallest)
+    above_tie = compare_metric_samples([0.0, 1.0], [0.0, smallest], sigma=smallest)
+
+    assert tie.pooled_sigma == above_tie.pooled_sigma == 0.5
+    assert tie.noise_floor == 0.0
+    assert above_tie.noise_floor == smallest
+
+
+def test_compare_metric_samples_compares_delta_before_rounding_means() -> None:
+    next_float = math.nextafter(1.0, math.inf)
+    result = compare_metric_samples([1.0, 1.0], [1.0, 1.0, next_float], sigma=0.5)
+
+    assert result.baseline_mean == result.candidate_mean == 1.0
+    assert result.delta > result.noise_floor > 0.0
+    assert result.verdict == "above_noise"
+
+
+def test_compare_metric_samples_scales_overflowing_pooled_sigma_before_rounding() -> None:
+    largest = sys.float_info.max
+    result = compare_metric_samples([-largest, largest], [-largest, largest], sigma=0.5)
+
+    assert result.pooled_sigma == math.inf
+    assert result.noise_floor == pytest.approx(largest / math.sqrt(2.0))
+    assert result.verdict == "within_noise"
+
+
+def test_compare_metric_samples_uses_its_own_decimal_context() -> None:
+    with localcontext() as outer:
+        outer.Emax = 0
+        outer.Emin = 0
+        outer.prec = 2
+        outer.traps[Inexact] = True
+        result = compare_metric_samples([0, 100], [100, 100])
+        inexact = compare_metric_samples([0, 100, 100], [100, 100, 100])
+
+    assert result.verdict == "within_noise"
+    assert result.pooled_sigma == 50.0
+    assert result.noise_floor == 100.0
+    assert inexact.verdict == "within_noise"
+    assert inexact.noise_floor == pytest.approx(81.64965809277261)
 
 
 @pytest.mark.parametrize(

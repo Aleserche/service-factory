@@ -6,9 +6,10 @@ import ast
 import importlib
 import math
 import re
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from decimal import Decimal, localcontext
+from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
 from fractions import Fraction
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
@@ -319,7 +320,8 @@ def compare_metric_samples(
     candidate_exact_mean = _exact_mean(candidate_values)
     baseline_mean = float(baseline_exact_mean)
     candidate_mean = float(candidate_exact_mean)
-    delta = candidate_mean - baseline_mean
+    exact_delta = candidate_exact_mean - baseline_exact_mean
+    delta = _report_float(exact_delta)
     if len(baseline_values) < 2 or len(candidate_values) < 2:
         return NoiseComparison(
             verdict="insufficient_samples",
@@ -333,11 +335,10 @@ def compare_metric_samples(
     baseline_variance = _exact_variance(baseline_values, baseline_exact_mean)
     candidate_variance = _exact_variance(candidate_values, candidate_exact_mean)
     pooled_variance = (baseline_variance + candidate_variance) / 2
-    pooled_sigma = _sqrt_fraction(pooled_variance)
-    noise_floor = sigma_value * pooled_sigma
-    if abs(delta) <= noise_floor:
+    squared_noise_floor = Fraction(sigma_value) ** 2 * pooled_variance
+    if exact_delta**2 <= squared_noise_floor:
         verdict = "within_noise"
-    elif delta > 0:
+    elif exact_delta > 0:
         verdict = "above_noise"
     else:
         verdict = "below_noise"
@@ -346,8 +347,8 @@ def compare_metric_samples(
         baseline_mean=baseline_mean,
         candidate_mean=candidate_mean,
         delta=delta,
-        pooled_sigma=pooled_sigma,
-        noise_floor=noise_floor,
+        pooled_sigma=_sqrt_fraction(pooled_variance),
+        noise_floor=_sqrt_fraction(squared_noise_floor),
     )
 
 
@@ -361,67 +362,106 @@ def _exact_variance(samples: Sequence[float], mean: Fraction) -> Fraction:
     )
 
 
+def _report_float(value: Fraction) -> float:
+    try:
+        return float(value)
+    except OverflowError:
+        return math.inf if value > 0 else -math.inf
+
+
 def _sqrt_fraction(value: Fraction) -> float:
-    if value <= 0:
+    if not value:
         return 0.0
-    with localcontext() as context:
-        context.prec = 60
+    with localcontext(
+        Context(prec=60, rounding=ROUND_HALF_EVEN, Emax=9999, Emin=-9999, clamp=0, traps=[])
+    ):
         decimal_value = Decimal(value.numerator) / Decimal(value.denominator)
-        return float(decimal_value.sqrt())
+        estimate = min(float(decimal_value.sqrt()), sys.float_info.max)
+
+    # The Decimal estimate is at most one float away. Compare against the exact
+    # midpoint to avoid double rounding, including at subnormal and overflow edges.
+    exact_estimate = Fraction(estimate)
+    root_is_higher = value > exact_estimate**2
+    direction = math.inf if root_is_higher else -math.inf
+    neighbor = math.nextafter(estimate, direction)
+    exact_neighbor = Fraction(neighbor) if math.isfinite(neighbor) else Fraction(2**1024)
+    midpoint = (exact_estimate + exact_neighbor) / 2
+    squared_midpoint = midpoint**2
+    if value == squared_midpoint:
+        return _report_float(midpoint)
+    if (value > squared_midpoint) == root_is_higher:
+        return neighbor
+    return estimate
 
 
 _FORBIDDEN_MARKS = frozenset({"docker", "skip", "skipif", "xfail"})
 _PYTEST_SKIP_CALLS = frozenset({"pytest.skip", "pytest.xfail"})
 
 
-def _dotted_name(node: ast.AST) -> str | None:
-    if isinstance(node, ast.Name):
-        return node.id
-    if isinstance(node, ast.Attribute):
-        base = _dotted_name(node.value)
-        if base is not None:
-            return f"{base}.{node.attr}"
-    return None
-
-
-def _apply_import_aliases(node: ast.Import | ast.ImportFrom, aliases: dict[str, str]) -> None:
+def _import_aliases(node: ast.Import | ast.ImportFrom) -> dict[str, str | None]:
+    aliases: dict[str, str | None] = {}
     if isinstance(node, ast.Import):
         for alias in node.names:
-            if alias.name == "pytest":
-                aliases[alias.asname or "pytest"] = "pytest"
-        return
-    if node.level != 0:
-        return
-    module = node.module or ""
-    if module == "pytest":
-        for alias in node.names:
-            if alias.name != "*":
-                local = alias.asname or alias.name
-                aliases[local] = f"pytest.{alias.name}"
-    elif module in {"_pytest.outcomes", "_pytest.mark"}:
-        for alias in node.names:
-            if alias.name != "*":
-                local = alias.asname or alias.name
-                aliases[local] = f"pytest.{alias.name}"
+            local = alias.asname or alias.name.split(".")[0]
+            aliases[local] = "pytest" if alias.name == "pytest" else None
+        return aliases
+    from_pytest = node.level == 0 and node.module in {"pytest", "_pytest.outcomes", "_pytest.mark"}
+    for alias in node.names:
+        if alias.name != "*":
+            aliases[alias.asname or alias.name] = f"pytest.{alias.name}" if from_pytest else None
+    return aliases
 
 
-def _collect_scope_import_aliases(node: ast.AST, aliases: dict[str, str]) -> None:
+class _AliasScope:
+    def __init__(self, parent: _AliasScope | None = None) -> None:
+        self.parent = parent
+        self.bindings: dict[str, list[tuple[tuple[int, int], str | None]]] = {}
+
+    def bind(self, node: ast.stmt, name: str, target: str | None) -> None:
+        # An assignment's own RHS and annotations are evaluated before it binds the name.
+        position = (node.end_lineno or node.lineno, node.end_col_offset or node.col_offset)
+        self.bindings.setdefault(name, []).append((position, target))
+
+    def resolve(self, name: str, position: tuple[int, int]) -> str | None:
+        for bound_at, target in reversed(self.bindings.get(name, [])):
+            if bound_at <= position:
+                return target
+        if self.parent is not None:
+            return self.parent.resolve(name, position)
+        return name
+
+
+def _collect_scope_aliases(node: ast.AST, aliases: _AliasScope) -> None:
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
         return
     if isinstance(node, (ast.Import, ast.ImportFrom)):
-        _apply_import_aliases(node, aliases)
+        for name, target in _import_aliases(node).items():
+            aliases.bind(node, name, target)
+        return
+    if isinstance(node, ast.Assign):
+        value = _resolve_dotted(node.value, aliases)
+        for target in node.targets:
+            if isinstance(target, ast.Name):
+                aliases.bind(node, target.id, value)
+        return
+    if (
+        isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
+        and node.value is not None
+    ):
+        aliases.bind(node, node.target.id, _resolve_dotted(node.value, aliases))
         return
     for child in ast.iter_child_nodes(node):
-        _collect_scope_import_aliases(child, aliases)
+        _collect_scope_aliases(child, aliases)
 
 
-def _scope_import_aliases(
+def _scope_aliases(
     statements: Sequence[ast.stmt],
-    parent_aliases: dict[str, str],
-) -> dict[str, str]:
-    aliases = dict(parent_aliases)
+    parent_aliases: _AliasScope | None = None,
+) -> _AliasScope:
+    aliases = _AliasScope(parent_aliases)
     for statement in statements:
-        _collect_scope_import_aliases(statement, aliases)
+        _collect_scope_aliases(statement, aliases)
     return aliases
 
 
@@ -444,8 +484,8 @@ def _function_header_expressions(
 
 def _collect_call_issues(
     statements: Sequence[ast.stmt],
-    scope_aliases: dict[str, str],
-    body_base_aliases: dict[str, str],
+    scope_aliases: _AliasScope,
+    body_base_aliases: _AliasScope,
     issues: list[str],
 ) -> None:
     for statement in statements:
@@ -454,14 +494,14 @@ def _collect_call_issues(
 
 def _collect_node_call_issues(
     node: ast.AST,
-    scope_aliases: dict[str, str],
-    body_base_aliases: dict[str, str],
+    scope_aliases: _AliasScope,
+    body_base_aliases: _AliasScope,
     issues: list[str],
 ) -> None:
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
         for expression in _function_header_expressions(node):
             _collect_node_call_issues(expression, scope_aliases, body_base_aliases, issues)
-        local_aliases = _scope_import_aliases(node.body, body_base_aliases)
+        local_aliases = _scope_aliases(node.body, body_base_aliases)
         _collect_call_issues(node.body, local_aliases, local_aliases, issues)
         return
     if isinstance(node, ast.ClassDef):
@@ -476,9 +516,9 @@ def _collect_node_call_issues(
                 body_base_aliases,
                 issues,
             )
-        class_body_base_aliases = body_base_aliases
-        class_aliases = _scope_import_aliases(node.body, class_body_base_aliases)
-        _collect_call_issues(node.body, class_aliases, class_body_base_aliases, issues)
+        # A class namespace is visible to its statement headers, not to nested bodies.
+        class_aliases = _scope_aliases(node.body, body_base_aliases)
+        _collect_call_issues(node.body, class_aliases, body_base_aliases, issues)
         return
     if isinstance(node, ast.Call):
         resolved = _resolve_dotted(node.func, scope_aliases)
@@ -528,7 +568,7 @@ def _assignments_before(
 
 def _mark_kinds_in_spec(
     node: ast.AST,
-    aliases: dict[str, str],
+    aliases: _AliasScope,
     assignments: dict[str, list[_ModuleAssignment]],
     seen: set[str],
 ) -> set[str]:
@@ -564,9 +604,18 @@ def _mark_kinds_in_spec(
     return kinds
 
 
+def _literal_dict_marks(node: ast.Dict, marks: ast.expr | None = None) -> ast.expr | None:
+    for key, value in zip(node.keys, node.values, strict=True):
+        if isinstance(key, ast.Constant) and key.value == "marks":
+            marks = value
+        elif key is None and isinstance(value, ast.Dict):
+            marks = _literal_dict_marks(value, marks)
+    return marks
+
+
 def _param_mark_kinds(
     node: ast.AST,
-    aliases: dict[str, str],
+    aliases: _AliasScope,
     assignments: dict[str, list[_ModuleAssignment]],
     seen: set[str] | None = None,
 ) -> set[str]:
@@ -590,21 +639,13 @@ def _param_mark_kinds(
     if isinstance(node, ast.Call):
         if _resolve_dotted(node.func, aliases) == "pytest.param":
             for keyword in node.keywords:
+                marks = None
                 if keyword.arg == "marks":
-                    kinds |= _mark_kinds_in_spec(keyword.value, aliases, assignments, seen)
+                    marks = keyword.value
                 elif keyword.arg is None and isinstance(keyword.value, ast.Dict):
-                    for key, value in zip(
-                        keyword.value.keys,
-                        keyword.value.values,
-                        strict=True,
-                    ):
-                        if isinstance(key, ast.Constant) and key.value == "marks":
-                            kinds |= _mark_kinds_in_spec(
-                                value,
-                                aliases,
-                                assignments,
-                                seen,
-                            )
+                    marks = _literal_dict_marks(keyword.value)
+                if marks is not None:
+                    kinds |= _mark_kinds_in_spec(marks, aliases, assignments, seen)
             return kinds
         for child in ast.iter_child_nodes(node):
             kinds |= _param_mark_kinds(child, aliases, assignments, seen)
@@ -614,18 +655,17 @@ def _param_mark_kinds(
     return kinds
 
 
-def _resolve_dotted(node: ast.AST, aliases: dict[str, str]) -> str | None:
-    dotted = _dotted_name(node)
-    if dotted is None:
-        return None
-    parts = dotted.split(".")
-    replacement = aliases.get(parts[0])
-    if replacement is not None:
-        parts[0] = replacement
-    return ".".join(parts)
+def _resolve_dotted(node: ast.AST, aliases: _AliasScope) -> str | None:
+    if isinstance(node, ast.Name):
+        return aliases.resolve(node.id, (node.lineno, node.col_offset))
+    if isinstance(node, ast.Attribute):
+        base = _resolve_dotted(node.value, aliases)
+        if base is not None:
+            return f"{base}.{node.attr}"
+    return None
 
 
-def _mark_kind(node: ast.AST, aliases: dict[str, str]) -> str | None:
+def _mark_kind(node: ast.AST, aliases: _AliasScope) -> str | None:
     if isinstance(node, ast.Call):
         node = node.func
     dotted = _resolve_dotted(node, aliases)
@@ -642,7 +682,7 @@ class _TestFileInspection:
     error: str | None
     functions: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]]
     module_issues: tuple[str, ...]
-    aliases: dict[str, str]
+    aliases: _AliasScope
     assignments: dict[str, list[_ModuleAssignment]]
 
 
@@ -801,7 +841,7 @@ class _Checker:
             error=None,
             functions={},
             module_issues=(),
-            aliases={},
+            aliases=_AliasScope(),
             assignments={},
         )
         resolved_path, resolve_error = self._resolve_test_path(path_part)
@@ -829,7 +869,7 @@ class _Checker:
             self._test_files[path_part] = inspection
             return inspection
 
-        aliases = _scope_import_aliases(tree.body, {})
+        aliases = _scope_aliases(tree.body)
         assignments: dict[str, list[_ModuleAssignment]] = {}
         _collect_module_assignments(tree, assignments)
         functions: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]] = {}
