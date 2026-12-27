@@ -307,7 +307,10 @@ The rendered integration contract test validates HTTP response/problem schemas w
 formats and Kafka topic/key/envelope schema/DoD matches from spec-derived expectations;
 G5 requires the exact factory-owned node
 `tests.integration.test_contract::test_http_kafka_event_contract_schema` to pass and
-records it in the `contract_test_nodes` gate facts.
+records it in the `contract_test_nodes` gate facts. The test starts at Kafka offsets
+captured before the smoke request and requires a correlated key or a run marker carried
+from the request into a DoD check. Resume rejects an existing workspace whose
+contract test does not match the current factory render.
 
 ## Publishing and profile link
 

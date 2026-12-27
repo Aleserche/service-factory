@@ -108,3 +108,20 @@ def test_g5_gate_definition_declares_required_contract_nodes(tmp_path: Path) -> 
         environment=environment,
     )
     assert modified != original
+
+
+def test_g5_does_not_count_skipped_exact_node_with_passing_bystander(tmp_path: Path) -> None:
+    workspace = _make_workspace(
+        tmp_path,
+        "import pytest\n\n"
+        "@pytest.mark.skip(reason='not exercised')\n"
+        "def test_http_kafka_event_contract_schema():\n"
+        "    pass\n\n"
+        "def test_contract_http_kafka_bystander():\n"
+        "    pass\n",
+    )
+    gate = _run_g5(workspace, tmp_path)
+
+    assert gate.status == "fail"
+    assert gate.facts["skipped"] == 1
+    assert gate.facts["contract_test_nodes"] == []

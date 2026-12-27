@@ -619,8 +619,20 @@ def _parse_operation(
                             findings,
                             allow_problem_json=True,
                         )
-                        if parsed is not None:
-                            candidates[parsed[0]] = parsed[1]
+                        if parsed is None:
+                            continue
+                        if status_code >= 400 and parsed[0] == "application/json":
+                            findings.append(
+                                _finding(
+                                    "unsupported_feature",
+                                    "contracts_api",
+                                    _location(rel, (*status_parts, "content", media_type)),
+                                    "Error responses must use application/problem+json",
+                                    feature="content_type",
+                                )
+                            )
+                            continue
+                        candidates[parsed[0]] = parsed[1]
                     if "application/json" in candidates:
                         content_type = "application/json"
                         body_schema = candidates["application/json"]

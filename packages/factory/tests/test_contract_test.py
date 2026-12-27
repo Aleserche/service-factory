@@ -37,14 +37,14 @@ VALID_UUID = "11111111-1111-4111-8111-111111111111"
 VALID_TIMESTAMP = "2026-12-27T10:00:00Z"
 
 
-def _render_workspace(spec_key: str, tmp_path: Path) -> Any:
+def _render_workspace(spec_key: str, tmp_path: Path, *, variant: Path | None = None) -> Any:
     spec_dir, planner_fixture = SPEC_FIXTURES[spec_key]
     manifest = load_template_manifest()
-    validated = run_deterministic_validation(spec_dir, manifest)
+    validated = run_deterministic_validation(variant or spec_dir, manifest)
     assert validated.spec is not None, validated.errors
     spec = NormalizedSpec.model_validate(validated.spec.model_dump(mode="json"))
     plan_payload = json.loads(planner_fixture.read_text(encoding="utf-8"))["structured"]["plan"]
-    plan = Plan.model_validate(plan_payload)
+    plan = Plan.model_validate(plan_payload).model_copy(update={"spec_digest": spec.spec_digest})
     return render_workspace(
         spec=spec,
         plan=plan,
@@ -52,6 +52,14 @@ def _render_workspace(spec_key: str, tmp_path: Path) -> Any:
         run_dir=tmp_path / f"{spec_key}-run",
         redactor=Redactor(),
     )
+
+
+def _copy_spec(spec_key: str, tmp_path: Path) -> Path:
+    return Path(shutil.copytree(SPEC_FIXTURES[spec_key][0], tmp_path / "variant-spec"))
+
+
+def _write_yaml(path: Path, document: dict[str, Any]) -> None:
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
 
 
 def _apply_scripted_builder(workspace: Path, scenario: str) -> None:
@@ -115,7 +123,7 @@ def echo_chain_workspace(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return workspace
 
 
-def _pingpong_envelope() -> dict[str, Any]:
+def _pingpong_envelope(marker: str) -> dict[str, Any]:
     return {
         "event_id": VALID_UUID,
         "event_type": "pong",
@@ -124,7 +132,7 @@ def _pingpong_envelope() -> dict[str, Any]:
         "occurred_at": VALID_TIMESTAMP,
         "data": {
             "ping_id": VALID_UUID,
-            "message": "ping sf-integration-marker",
+            "message": f"ping {marker}",
             "ponged_at": VALID_TIMESTAMP,
         },
     }
@@ -192,7 +200,6 @@ def test_rendered_contract_helpers_accept_valid_and_reject_each_violation(
     pingpong_workspace: Path,
 ) -> None:
     with _load_contract_module(pingpong_workspace, "pingpong") as module:
-        assert module.EVENT_KEY_CAPTURE == "ping_id"
         assert module.PUBLISH_FAILURE_CONTENT_TYPE == "application/problem+json"
         assert module._check_date_time("2026-12-27T10:00:00+01:00") is True
         assert module._check_date_time("2026-12-27T10:00:00.250Z") is True
@@ -214,20 +221,20 @@ def test_rendered_contract_helpers_accept_valid_and_reject_each_violation(
             "status": 503,
             "detail": "The event could not be published.",
         }
-        valid_envelope = _pingpong_envelope()
+        valid_envelope = _pingpong_envelope(module.SMOKE_MARKER)
         valid_record = _pingpong_record(valid_envelope)
         captures = {"ping_id": VALID_UUID}
 
         module._assert_http_response_contract(202, "application/json", valid_response)
         module._assert_http_response_contract(
-            202, "application/json; charset=utf-8", valid_response
+            202, "Application/JSON; charset=utf-8", valid_response
         )
         module._assert_problem_response_contract(
             422,
-            "application/problem+json",
+            "Application/Problem+JSON; charset=utf-8",
             valid_problem_422,
             expected_status=module.ERROR_EXPECT_STATUS,
-            content_type_prefix=module.ERROR_CONTENT_TYPE,
+            expected_content_type=module.ERROR_CONTENT_TYPE,
             schema=module.ERROR_RESPONSE_SCHEMA,
             label="invalid request",
         )
@@ -236,7 +243,7 @@ def test_rendered_contract_helpers_accept_valid_and_reject_each_violation(
             "application/problem+json",
             valid_problem_503,
             expected_status=module.PUBLISH_FAILURE_EXPECT_STATUS,
-            content_type_prefix=module.ERROR_CONTENT_TYPE,
+            expected_content_type=module.ERROR_CONTENT_TYPE,
             schema=module.PUBLISH_FAILURE_RESPONSE_SCHEMA,
             label="publish failure",
         )
@@ -245,7 +252,7 @@ def test_rendered_contract_helpers_accept_valid_and_reject_each_violation(
             "application/problem+json",
             valid_problem_422,
             expected_status=422,
-            content_type_prefix="application/problem+json",
+            expected_content_type="application/problem+json",
             schema=None,
             label="fallback problem",
         )
@@ -293,7 +300,7 @@ def test_rendered_contract_helpers_accept_valid_and_reject_each_violation(
                     content_type,
                     data,
                     expected_status=expected_status,
-                    content_type_prefix=module.ERROR_CONTENT_TYPE,
+                    expected_content_type=module.ERROR_CONTENT_TYPE,
                     schema=schema,
                     label="problem",
                 )
@@ -376,14 +383,18 @@ def test_rendered_contract_helpers_accept_valid_and_reject_each_violation(
             )
         _expect_event_failure(_pingpong_record({**valid_envelope, "extra": "field"}))
         _expect_event_failure(_pingpong_record({**valid_envelope, "schema_version": 2}))
-        _expect_event_failure(
-            _pingpong_record(
-                {
-                    **valid_envelope,
-                    "data": {**valid_envelope["data"], "ping_id": "not-a-uuid"},
-                }
+        invalid_id = "not-a-uuid"
+        invalid_id_envelope = {
+            **valid_envelope,
+            "data": {**valid_envelope["data"], "ping_id": invalid_id},
+        }
+        with pytest.raises(AssertionError, match=r"data/ping_id: .*uuid"):
+            module._assert_event_record_contract(
+                _pingpong_record(invalid_id_envelope, key=invalid_id),
+                "pong",
+                {"ping_id": invalid_id},
+                require_dod_match=True,
             )
-        )
         _expect_event_failure(
             _pingpong_record(
                 {
@@ -417,12 +428,39 @@ def test_rendered_contract_helpers_accept_valid_and_reject_each_violation(
             )
 
 
+@pytest.mark.parametrize("problem", [False, True])
+def test_rendered_http_oracle_rejects_media_type_lookalikes(
+    pingpong_workspace: Path, problem: bool
+) -> None:
+    with _load_contract_module(pingpong_workspace, "pingpong") as module:
+        with pytest.raises(AssertionError, match="expected content type"):
+            if problem:
+                module._assert_problem_response_contract(
+                    422,
+                    "application/problem+json-extra",
+                    {
+                        "type": "about:blank",
+                        "title": "Validation",
+                        "status": 422,
+                        "detail": "Invalid",
+                    },
+                    expected_status=422,
+                    expected_content_type=module.ERROR_CONTENT_TYPE,
+                    schema=None,
+                    label="invalid request",
+                )
+            else:
+                module._assert_http_response_contract(
+                    202, "application/jsonp", {"ping_id": VALID_UUID, "status": "accepted"}
+                )
+
+
 def test_public_http_contract_test_fails_on_violating_record_and_passes_on_valid(
     pingpong_workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with _load_contract_module(pingpong_workspace, "pingpong") as module:
         valid_response = {"ping_id": VALID_UUID, "status": "accepted"}
-        valid_envelope = _pingpong_envelope()
+        valid_envelope = _pingpong_envelope(module.SMOKE_MARKER)
         holder = {"record": _pingpong_record(valid_envelope)}
         calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
         call_order: list[str] = []
@@ -526,37 +564,239 @@ def test_rendered_publish_failure_test_rejects_swallowed_publish_error(tmp_path:
             module.test_http_publish_failure_returns_problem()
 
 
-def test_rendered_publish_failure_content_type_uses_declared_media_type(tmp_path: Path) -> None:
-    spec_dir = tmp_path / "variant-spec"
-    shutil.copytree(REPO_ROOT / "specs" / "pingpong", spec_dir)
+def test_json_publish_failure_declaration_is_rejected_before_rendering(tmp_path: Path) -> None:
+    spec_dir = _copy_spec("pingpong", tmp_path)
     openapi_path = spec_dir / "contracts" / "openapi.yaml"
     document = yaml.safe_load(openapi_path.read_text(encoding="utf-8"))
     response_503 = document["paths"]["/ping"]["post"]["responses"]["503"]
     schema = response_503["content"].pop("application/problem+json")["schema"]
     response_503["content"]["application/json"] = {"schema": schema}
-    openapi_path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
-    manifest = load_template_manifest()
-    validated = run_deterministic_validation(spec_dir, manifest)
-    assert validated.errors == []
-    assert validated.spec is not None
-    spec = NormalizedSpec.model_validate(validated.spec.model_dump(mode="json"))
-    planner_fixture = REPO_ROOT / "fixtures" / "scripted" / "default" / "planner" / "1.json"
-    plan_payload = json.loads(planner_fixture.read_text(encoding="utf-8"))["structured"]["plan"]
-    plan = Plan.model_validate(plan_payload).model_copy(update={"spec_digest": spec.spec_digest})
-    rendered = render_workspace(
-        spec=spec,
-        plan=plan,
-        manifest=manifest,
-        run_dir=tmp_path / "variant-run",
-        redactor=Redactor(),
+    _write_yaml(openapi_path, document)
+    validated = run_deterministic_validation(spec_dir)
+    assert validated.spec is None
+    assert any(
+        finding.code == "unsupported_feature"
+        and finding.rule_id == "contracts_api"
+        and finding.feature == "content_type"
+        and "503" in finding.location
+        for finding in validated.errors
     )
-    workspace = rendered.workspace_root
+
+
+def test_request_dod_check_is_not_selected_as_consumer_result(tmp_path: Path) -> None:
+    spec_dir = _copy_spec("echo-chain", tmp_path)
+    path = spec_dir / "spec.yaml"
+    document = yaml.safe_load(path.read_bytes())
+    document["dod"].insert(
+        1,
+        {
+            "id": "echo-requested",
+            "type": "kafka_event",
+            "after": "echo-accepted",
+            "event": "echo.requested",
+            "key": "${echo_id}",
+            "match": {"data.echo_id": "${echo_id}"},
+        },
+    )
+    _write_yaml(path, document)
+    workspace = _render_workspace("echo-chain", tmp_path, variant=spec_dir).workspace_root
+    _apply_scripted_builder(workspace, "echo-chain")
+    with _load_contract_module(workspace, "echo_chain") as module:
+        assert module.CONSUMER_RESULT_EVENT_TYPE == "echo.completed"
+
+
+@pytest.mark.parametrize(
+    "declared_key", [None, VALID_UUID, "${correlation}", "${b_trace}-${correlation}"]
+)
+def test_kafka_correlation_uses_dod_key_or_contract_key_capture(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, declared_key: str | None
+) -> None:
+    spec_dir = _copy_spec("pingpong", tmp_path)
+    path = spec_dir / "spec.yaml"
+    document = yaml.safe_load(path.read_bytes())
+    smoke, kafka = document["dod"]
+    smoke["capture"] = {"a_status": "$.status", "b_trace": "$.status", "ping_id": "$.ping_id"}
+    kafka.pop("key")
+    if declared_key is not None:
+        smoke["capture"]["correlation"] = "$.ping_id"
+        # With a declared key, a same-named capture must not override it.
+        smoke["capture"]["ping_id"] = "$.status"
+        kafka["key"] = declared_key
+    kafka["match"].pop("data.ping_id")
+    _write_yaml(path, document)
+    workspace = _render_workspace("pingpong", tmp_path, variant=spec_dir).workspace_root
     _apply_scripted_builder(workspace, "default")
-    source = (workspace / "tests" / "integration" / "test_contract.py").read_text(encoding="utf-8")
-    assert 'PUBLISH_FAILURE_CONTENT_TYPE = "application/json"' in source
     with _load_contract_module(workspace, "pingpong") as module:
-        assert module.PUBLISH_FAILURE_CONTENT_TYPE == "application/json"
-        assert module.ERROR_CONTENT_TYPE == "application/problem+json"
+        response = {"status": "accepted", "ping_id": VALID_UUID}
+        captures = module._capture_response(response, module.SMOKE_CAPTURES)
+        assert next(iter(captures)) == "a_status"
+        expected = (
+            f"accepted-{VALID_UUID}" if declared_key == "${b_trace}-${correlation}" else VALID_UUID
+        )
+        monkeypatch.setattr(module, "_capture_end_offsets", lambda *_: {})
+        monkeypatch.setattr(module, "_post_smoke", lambda _: (response, captures))
+        seen = []
+
+        def consume(bootstrap: str, topics: list[str], key: str | None, **_: Any) -> Any:
+            seen.append(key)
+            return _pingpong_record(_pingpong_envelope(module.SMOKE_MARKER))
+
+        monkeypatch.setattr(module, "_consume_matching", consume)
+        if expected == VALID_UUID:
+            module.test_http_kafka_event_contract_schema("unused")
+        else:
+            # A broker double returning a mismatched record must still fail the key assertion.
+            with pytest.raises(AssertionError, match="DoD key"):
+                module.test_http_kafka_event_contract_schema("unused")
+        assert seen == [expected]
+        if declared_key and "${correlation}" in declared_key:
+            del captures["correlation"]
+            with pytest.raises(AssertionError, match="unresolved.*correlation"):
+                module.test_http_kafka_event_contract_schema("unused")
+            assert seen == [expected]
+
+
+@pytest.mark.parametrize("correlated", [True, False])
+def test_captureless_public_oracle_needs_propagated_marker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, correlated: bool
+) -> None:
+    spec_dir = _copy_spec("pingpong", tmp_path)
+    path = spec_dir / "spec.yaml"
+    document = yaml.safe_load(path.read_bytes())
+    smoke, kafka = document["dod"]
+    smoke.pop("capture")
+    kafka.pop("key")
+    kafka["match"] = {"data.message": "ping ${run_marker}"}
+    if not correlated:
+        # DoD mentions the marker but the HTTP smoke does not propagate it.
+        smoke["request_body"]["message"] = "ping unrelated"
+    _write_yaml(path, document)
+    workspace = _render_workspace("pingpong", tmp_path, variant=spec_dir).workspace_root
+    _apply_scripted_builder(workspace, "default")
+    with _load_contract_module(workspace, "pingpong") as first:
+        previous_marker = first.SMOKE_MARKER
+    with _load_contract_module(workspace, "pingpong") as module:
+        if correlated:
+            assert module.SMOKE_MARKER.startswith("sf-integration-marker-")
+            assert previous_marker != module.SMOKE_MARKER
+            assert module.SMOKE_REQUEST_BODY == {"message": f"ping {module.SMOKE_MARKER}"}
+        else:
+            assert module.SMOKE_REQUEST_BODY == {"message": "ping unrelated"}
+        boundary = {"pingpong.pongs.v1": {0: 5}}
+        monkeypatch.setattr(module, "_capture_end_offsets", lambda *_: boundary)
+        monkeypatch.setattr(module, "_post_smoke", lambda _: ({}, {}))
+        own = _fake_kafka_message(_pingpong_envelope(module.SMOKE_MARKER), offset=6)
+        other = _fake_kafka_message(_pingpong_envelope(previous_marker), offset=5)
+        polled = []
+
+        class FakeConsumer:
+            def __init__(self, **_: Any) -> None:
+                self.queue = iter([other, own])
+
+            def start(self, *_: Any, **__: Any) -> None:
+                pass
+
+            def poll(self, timeout: float) -> Any:
+                record = next(self.queue)
+                polled.append(record)
+                return record
+
+            def close(self) -> None:
+                pass
+
+        monkeypatch.setattr(module, "KafkaEventConsumer", FakeConsumer)
+        if correlated:
+            module.test_http_kafka_event_contract_schema("unused")
+            assert polled == [other, own]
+        else:
+            with pytest.raises(AssertionError, match="isolated broker/topic state"):
+                module.test_http_kafka_event_contract_schema("unused")
+            assert polled == []
+
+
+def test_oracle_decodes_wire_event_type_independently_of_declaration_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec_dir = _copy_spec("pingpong", tmp_path)
+    path = spec_dir / "contracts" / "events.yaml"
+    document = yaml.safe_load(path.read_bytes())
+    document["events"][0]["name"] = "pong-event"
+    _write_yaml(path, document)
+    path = spec_dir / "spec.yaml"
+    document = yaml.safe_load(path.read_bytes())
+    document["dod"][1]["event"] = "pong-event"
+    _write_yaml(path, document)
+    workspace = _render_workspace("pingpong", tmp_path, variant=spec_dir).workspace_root
+    _apply_scripted_builder(workspace, "default")
+    handler = workspace / "src/pingpong/application/use_cases/publish_pong/handler.py"
+    source = handler.read_text(encoding="utf-8")
+    handler.write_text(
+        source.replace("PongData", "PongEventData").replace(
+            ".publish_pong(", ".publish_pong_event("
+        ),
+        encoding="utf-8",
+    )
+    with _load_contract_module(workspace, "pingpong") as module:
+        assert module.EVENT_TYPE_BY_NAME == {"pong-event": "pong"}
+        assert module.HTTP_EVENT_TYPE == "pong"
+        envelope = _pingpong_envelope(module.SMOKE_MARKER)
+
+        class FakeConsumer:
+            def __init__(self, **_: Any) -> None:
+                pass
+
+            def start(self, *_: Any, **__: Any) -> None:
+                pass
+
+            def poll(self, timeout: float) -> Any:
+                return _fake_kafka_message(envelope, offset=1)
+
+            def close(self) -> None:
+                pass
+
+        monkeypatch.setattr(module, "KafkaEventConsumer", FakeConsumer)
+        record = module._consume_matching("unused", ["pingpong.pongs.v1"], event_type="pong")
+        module._assert_event_record_contract(
+            record, "pong", {"ping_id": VALID_UUID}, require_dod_match=True
+        )
+
+
+@pytest.mark.parametrize("existing_topic", [True, False])
+def test_contract_consumer_starts_at_captured_offsets(
+    pingpong_workspace: Path, monkeypatch: pytest.MonkeyPatch, existing_topic: bool
+) -> None:
+    with _load_contract_module(pingpong_workspace, "pingpong") as module:
+        adapter = importlib.import_module("pingpong.adapters.outbound.kafka")
+        topic = "pingpong.pongs.v1"
+        calls = []
+
+        class BrokerConsumer:
+            def __init__(self, config: dict[str, Any]) -> None:
+                pass
+
+            def assign(self, partitions: list[Any]) -> None:
+                calls.append(("assign", [(p.topic, p.partition, p.offset) for p in partitions]))
+
+            def subscribe(self, topics: list[str]) -> None:
+                calls.append(("subscribe", topics))
+
+            def poll(self, timeout: float) -> Any:
+                calls.append(("poll", timeout))
+                return None
+
+            def close(self) -> None:
+                pass
+
+        monkeypatch.setattr(adapter, "Consumer", BrokerConsumer)
+        consumer = module.KafkaEventConsumer(
+            bootstrap_servers="unused", group_id="test", topics=[topic]
+        )
+        consumer.start(start_offsets={topic: {0: 100_000, 1: 200_000} if existing_topic else None})
+        consumer.poll(0.5)
+        if existing_topic:
+            assert calls == [("assign", [(topic, 0, 100_000), (topic, 1, 200_000)]), ("poll", 0.5)]
+        else:
+            assert calls == [("subscribe", [topic]), ("poll", 0.5)]
 
 
 def test_rendered_capture_end_offsets_handles_missing_topic_and_partitions(
@@ -647,7 +887,7 @@ def test_consume_matching_ignores_retained_records_before_offset_boundary(
     pingpong_workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with _load_contract_module(pingpong_workspace, "pingpong") as module:
-        envelope = _pingpong_envelope()
+        envelope = _pingpong_envelope(module.SMOKE_MARKER)
         old_message = _fake_kafka_message(envelope, offset=3)
         new_message = _fake_kafka_message(envelope, offset=5)
         other_partition_message = _fake_kafka_message(envelope, offset=10, partition=1)
@@ -660,7 +900,7 @@ def test_consume_matching_ignores_retained_records_before_offset_boundary(
                 self._topics = list(topics)
                 self.closed = False
 
-            def start(self) -> None:
+            def start(self, start_offsets: Any = None) -> None:
                 return None
 
             def poll(self, timeout: float | None = None) -> Any:

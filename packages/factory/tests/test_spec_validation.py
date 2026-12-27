@@ -4,6 +4,8 @@ import re
 import shutil
 from pathlib import Path
 
+import pytest
+import yaml
 from service_factory.spec.deterministic import RULE_IDS, run_deterministic_validation
 from service_factory.spec.models import (
     CheckResult,
@@ -57,6 +59,24 @@ def _find(
         f"no finding code={code} rule={rule_id} prefix={location_prefix} feature={feature}; "
         f"got {[(f.code, f.rule_id, f.location, f.feature) for f in result.errors]}"
     )
+
+
+@pytest.mark.parametrize("status", ["422", "503"])
+def test_error_response_requires_problem_json(tmp_path: Path, status: str) -> None:
+    spec_dir = _copy_pingpong(tmp_path)
+    path = spec_dir / "contracts" / "openapi.yaml"
+    document = yaml.safe_load(path.read_bytes())
+    content = document["paths"]["/ping"]["post"]["responses"][status]["content"]
+    content["Application/JSON; charset=utf-8"] = content.pop("application/problem+json")
+    path.write_text(yaml.safe_dump(document), encoding="utf-8")
+
+    result = run_deterministic_validation(spec_dir)
+
+    finding = _find(
+        result, code="unsupported_feature", rule_id="contracts_api", feature="content_type"
+    )
+    assert status in finding.location
+    assert "Error responses must use application/problem+json" in finding.message
 
 
 def test_pingpong_fixture_passes_and_normalizes() -> None:

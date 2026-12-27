@@ -394,7 +394,6 @@ def _dashboard_document(
 
 def _first_smoke_context(spec: NormalizedSpec) -> dict[str, Any]:
     smoke = next((check for check in spec.dod if check.type == "http_smoke"), None)
-    marker = "sf-integration-marker"
     request_body: dict[str, Any] | None = None
     method = "POST"
     path = spec.api[0].path if spec.api else "/"
@@ -407,8 +406,7 @@ def _first_smoke_context(spec: NormalizedSpec) -> dict[str, Any]:
         expect_status = smoke.expect_status
         captures = dict(smoke.capture)
         expect_json_fields = dict(smoke.expect_json_fields)
-        if smoke.request_body is not None:
-            request_body = _substitute_run_marker(smoke.request_body, marker)
+        request_body = smoke.request_body
     else:
         if spec.api:
             op = spec.api[0]
@@ -416,27 +414,15 @@ def _first_smoke_context(spec: NormalizedSpec) -> dict[str, Any]:
             path = op.path
             expect_status, _ = success_response(op)
             request_body = _sample_from_schema(op.request_schema)
-    key_capture = next(iter(captures), None)
     return {
+        "smoke_id": smoke.id if smoke is not None else None,
         "smoke_method": method,
         "smoke_path": path,
         "smoke_expect_status": expect_status,
         "smoke_request_body": request_body,
         "smoke_captures": captures,
         "smoke_expect_json_fields": expect_json_fields,
-        "smoke_marker": marker,
-        "smoke_key_capture": key_capture,
     }
-
-
-def _substitute_run_marker(value: Any, marker: str) -> Any:
-    if isinstance(value, str):
-        return value.replace("${run_marker}", marker)
-    if isinstance(value, dict):
-        return {key: _substitute_run_marker(item, marker) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_substitute_run_marker(item, marker) for item in value]
-    return value
 
 
 def _sample_from_schema(schema: dict[str, Any] | None) -> dict[str, Any] | None:

@@ -25,6 +25,7 @@ from service_factory.render.spec_surfaces import build_render_context
 from service_factory.spec.models import NormalizedSpec
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates" / "golden_path"
+CONTRACT_TEST_REL = "tests/integration/test_contract.py"
 
 
 class RenderError(RuntimeError):
@@ -54,7 +55,9 @@ def _target_relative_path(relative_template: str, package: str, service_name: st
 
 def _format_python_files(workspace: Path) -> None:
     python_files = sorted(
-        path.relative_to(workspace).as_posix() for path in workspace.rglob("*.py") if path.is_file()
+        path.relative_to(workspace).as_posix()
+        for path in workspace.rglob("*.py")
+        if path.is_file() and path != workspace / CONTRACT_TEST_REL
     )
     if not python_files:
         return
@@ -71,6 +74,51 @@ def _format_python_files(workspace: Path) -> None:
     cache_dir = workspace / ".ruff_cache"
     if cache_dir.exists():
         shutil.rmtree(cache_dir)
+
+
+def _format_python_source(source: str) -> str:
+    # Use the golden-path formatter settings without loading workspace configuration.
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "ruff",
+            "format",
+            "--isolated",
+            "--no-cache",
+            "--line-length",
+            "100",
+            "--target-version",
+            "py314",
+            "-",
+        ],
+        input=source,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise RenderError(f"ruff format failed for factory contract test: {result.stderr.strip()}")
+    return result.stdout
+
+
+def _template_environment() -> Environment:
+    return Environment(
+        loader=FileSystemLoader(str(TEMPLATES_DIR)),
+        undefined=StrictUndefined,
+        autoescape=False,
+        keep_trailing_newline=True,
+    )
+
+
+def render_contract_test_source(
+    spec: NormalizedSpec, plan: Plan, manifest: GoldenPathManifest, redactor: Redactor
+) -> str:
+    """Render the current factory contract test without touching a run workspace."""
+
+    context = build_render_context(spec, plan, manifest, redactor)
+    template = _template_environment().get_template(f"{CONTRACT_TEST_REL}.j2")
+    return _format_python_source(template.render(**context))
 
 
 def _protected_hashes(workspace: Path) -> dict[str, str]:
@@ -113,12 +161,7 @@ def render_workspace(
     workspace.mkdir(parents=True, exist_ok=False)
 
     context = build_render_context(spec, plan, manifest, redact)
-    env = Environment(
-        loader=FileSystemLoader(str(TEMPLATES_DIR)),
-        undefined=StrictUndefined,
-        autoescape=False,
-        keep_trailing_newline=True,
-    )
+    env = _template_environment()
 
     template_paths = sorted(
         path for path in TEMPLATES_DIR.rglob("*") if path.is_file() and not path.is_symlink()
@@ -132,6 +175,8 @@ def render_workspace(
         target_relative = _target_relative_path(relative_template, package, service_name)
         template = env.get_template(relative_template)
         content = template.render(**context)
+        if target_relative == CONTRACT_TEST_REL:
+            content = _format_python_source(content)
         target = workspace / target_relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
@@ -190,4 +235,11 @@ def render_workspace(
     )
 
 
-__all__ = ["TEMPLATES_DIR", "RenderError", "RenderResult", "render_workspace"]
+__all__ = [
+    "CONTRACT_TEST_REL",
+    "TEMPLATES_DIR",
+    "RenderError",
+    "RenderResult",
+    "render_contract_test_source",
+    "render_workspace",
+]

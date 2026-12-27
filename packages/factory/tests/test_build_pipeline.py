@@ -399,6 +399,60 @@ def test_resume_verifier_entry_skips_builder_and_continues(
     assert after == before
 
 
+@pytest.mark.parametrize("damage", ["legacy", "missing", "symlink", "read_error"])
+def test_resume_rejects_workspace_without_current_factory_contract_test(
+    damage: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_dir, run_id = _approved_run(monkeypatch, tmp_path, capsys)
+    _interrupt_at_verifier(monkeypatch, run_id, capsys)
+    workspace = run_dir / "workspace" / "pingpong"
+    relative_path = "tests/integration/test_contract.py"
+    contract_path = workspace / relative_path
+    if damage == "legacy":
+        # The old oracle used the same public node name. Its manifests agree with its bytes.
+        legacy = b"def test_http_kafka_event_contract_schema():\n    assert True\n"
+        contract_path.write_bytes(legacy)
+        for manifest_path, files_key in (
+            (workspace / PROTECTED_MANIFEST_REL, "protected_files"),
+            (workspace / ".factory/render_attribution.json", "files"),
+        ):
+            document = json.loads(manifest_path.read_bytes())
+            for entry in document[files_key]:
+                if entry["path"] == relative_path:
+                    entry["sha256"] = sha256_bytes(legacy)
+            manifest_path.write_text(json.dumps(document), encoding="utf-8")
+        assert not check_protected_files(workspace, load_workspace_policy(workspace))
+    elif damage == "missing":
+        contract_path.unlink()
+    elif damage == "symlink":
+        target = contract_path.with_name("current_contract.py")
+        contract_path.rename(target)
+        contract_path.symlink_to(target.name)
+    else:
+        read_bytes = Path.read_bytes
+
+        def unreadable(path: Path) -> bytes:
+            if path == contract_path:
+                raise PermissionError("unreadable contract test")
+            return read_bytes(path)
+
+        monkeypatch.setattr(Path, "read_bytes", unreadable)
+
+    def forbidden_stage(**_: Any) -> Any:
+        pytest.fail("resume ran a stage without the current factory contract test")
+
+    monkeypatch.setattr(resume_module, "run_builder_stage", forbidden_stage)
+    monkeypatch.setattr(resume_module, "run_verifier_repair_stage", forbidden_stage)
+    snapshot = state_snapshot(run_dir)
+    code, _, err = resume(run_id, capsys)
+    assert code == 1
+    assert "resume_state_invalid" in err and relative_path in err
+    assert state_snapshot(run_dir) == snapshot
+
+
 def test_resume_verifier_charges_builder_against_run_iteration_limit(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

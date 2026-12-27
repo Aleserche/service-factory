@@ -441,8 +441,19 @@ def kafka_source(context: dict[str, Any]) -> str:
             "        self._topics = list(topics)",
             "        self._poll_timeout_seconds = poll_timeout_seconds",
             "",
-            "    def start(self) -> None:",
-            "        self._consumer.subscribe(self._topics)",
+            "    def start(",
+            "        self, start_offsets: dict[str, dict[int, int] | None] | None = None",
+            "    ) -> None:",
+            "        if start_offsets is None or not all(",
+            "            start_offsets.get(topic) for topic in self._topics",
+            "        ):",
+            "            self._consumer.subscribe(self._topics)",
+            "            return",
+            "        self._consumer.assign([",
+            "            TopicPartition(topic, partition, offset)",
+            "            for topic in self._topics",
+            "            for partition, offset in (start_offsets[topic] or {}).items()",
+            "        ])",
             "",
             "    def poll(self, timeout: float | None = None) -> KafkaMessage | None:",
             "        poll_timeout = (",
@@ -788,12 +799,6 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
     callbacks: list[EventView] = list(context["consumed_events"])
     events: list[EventView] = list(context["events"])
     produced: list[EventView] = list(context["produced_events"])
-    handler_imports = sorted(
-        (event.handler_module, event.handler_class)
-        for event in callbacks
-        if event.handler_module and event.handler_class
-    )
-    key_capture: str | None = context.get("smoke_key_capture")
     smoke_method: str = context["smoke_method"]
     smoke_path: str = context["smoke_path"]
     smoke_operation = next(
@@ -831,7 +836,6 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             error_schema = declared_error.body_schema
     publish_failure_declared = False
     publish_failure_schema: dict[str, Any] | None = None
-    publish_failure_content_type = "application/problem+json"
     if smoke_method.upper() == "POST" and smoke_operation is not None:
         declared_failure = next(
             (response for response in smoke_operation.responses if response.status_code == 503),
@@ -841,8 +845,6 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             publish_failure_declared = True
             if isinstance(declared_failure.body_schema, dict):
                 publish_failure_schema = declared_failure.body_schema
-            if declared_failure.content_type:
-                publish_failure_content_type = declared_failure.content_type
 
     events_by_name = {event.name: event for event in events}
     event_contracts = {
@@ -856,41 +858,30 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
         for event in events
     }
     event_type_by_name = {event.name: event.envelope_event_type for event in events}
-    dod_kafka_checks = [check for check in spec.dod if check.type == "kafka_event"]
-    dod_envelope_types: list[str] = []
-    for check in dod_kafka_checks:
-        event = events_by_name.get(check.event)
-        if event is not None:
-            dod_envelope_types.append(event.envelope_event_type)
-    if callbacks:
-        http_event_type: str | None = callbacks[0].envelope_event_type
-    elif dod_envelope_types:
-        http_event_type = dod_envelope_types[0]
-    elif produced:
-        http_event_type = produced[0].envelope_event_type
-    else:
-        http_event_type = None
-    if callbacks:
-        consumer_request_event_type: str | None = callbacks[0].envelope_event_type
-        if dod_envelope_types:
-            consumer_result_event_type: str | None = dod_envelope_types[0]
-        elif produced:
-            consumer_result_event_type = produced[0].envelope_event_type
-        else:
-            consumer_result_event_type = None
-    else:
-        consumer_request_event_type = None
-        consumer_result_event_type = None
-
-    dod_checks = {
-        "schema_version": "1",
-        "service_name": context["service_name"],
-        "checks": [check.model_dump(mode="json") for check in spec.dod],
-    }
+    dod_kafka_checks = [
+        check
+        for check in spec.dod
+        if check.type == "kafka_event" and check.after == context["smoke_id"]
+    ]
+    checked_events = [events_by_name[check.event] for check in dod_kafka_checks]
+    produced_event = next(
+        (event for event in checked_events if event.role == "produced"),
+        produced[0] if produced else None,
+    )
+    request_event = next(
+        (event for event in checked_events if event.role == "consumed"),
+        callbacks[0] if callbacks else None,
+    )
+    http_event = request_event or produced_event
+    http_event_type = http_event.envelope_event_type if http_event else None
+    consumer_request_event_type = request_event.envelope_event_type if request_event else None
+    consumer_result_event_type = (
+        produced_event.envelope_event_type if request_event and produced_event else None
+    )
 
     contracts_imports: set[str] = set()
-    if callbacks:
-        contracts_imports.update(event.data_class for event in callbacks)
+    if request_event:
+        contracts_imports.add(request_event.data_class)
     if publish_failure_declared:
         contracts_imports.add("EventPublishError")
 
@@ -913,30 +904,28 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
         "",
         f"from {package}.adapters.outbound.kafka import (",
         "    KafkaEventConsumer,",
-        *(["    KafkaPublisherAdapter,"] if callbacks else []),
-        "    decode_event,",
+        *(["    KafkaPublisherAdapter,"] if request_event else []),
         ")",
     ]
     if contracts_imports:
         lines.append(
             f"from {package}.application.contracts import " + ", ".join(sorted(contracts_imports))
         )
-    for module, handler_class in handler_imports:
+    if request_event:
         lines.append(
-            f"from {package}.application.use_cases.{module}.handler import {handler_class}"
+            f"from {package}.application.use_cases.{request_event.handler_module}.handler "
+            f"import {request_event.handler_class}"
         )
     lines.extend(
         [
             f"from {package}.bootstrap.app import create_app",
             f"from {package}.infrastructure.settings import Settings",
             "",
-            "EVENT_KEY_CAPTURE: str | None = "
-            + (json.dumps(key_capture) if key_capture else "None"),
             f"SMOKE_METHOD = {json.dumps(smoke_method)}",
             f"SMOKE_PATH = {json.dumps(smoke_path)}",
             f"SMOKE_EXPECT_STATUS = {success_status}",
-            f"SMOKE_MARKER = {json.dumps(context['smoke_marker'])}",
-            "SMOKE_REQUEST_BODY: Any = "
+            'SMOKE_MARKER = f"sf-integration-marker-{uuid4().hex}"',
+            "SMOKE_REQUEST_TEMPLATE: Any = "
             + (
                 _json_literal(context["smoke_request_body"])
                 if context["smoke_request_body"] is not None
@@ -964,7 +953,7 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
                     if publish_failure_schema is not None
                     else "None"
                 ),
-                "PUBLISH_FAILURE_CONTENT_TYPE = " + json.dumps(publish_failure_content_type),
+                'PUBLISH_FAILURE_CONTENT_TYPE = "application/problem+json"',
             ]
         )
     lines.extend(
@@ -985,7 +974,8 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
                 if consumer_result_event_type is not None
                 else "None"
             ),
-            "DOD_CHECKS: dict[str, Any] = " + _json_literal(dod_checks),
+            "DOD_KAFKA_CHECKS: list[dict[str, Any]] = "
+            + _json_literal([check.model_dump(mode="json") for check in dod_kafka_checks]),
             "",
             "",
             "_FORMAT_CHECKER = FormatChecker()",
@@ -1063,19 +1053,17 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "    return {name: _json_path(data, path) for name, path in captures.items()}",
             "",
             "",
-            "def _event_key(captures: dict[str, Any]) -> str | None:",
-            "    if EVENT_KEY_CAPTURE is None:",
-            "        return None",
-            "    value = captures.get(EVENT_KEY_CAPTURE)",
-            "    return str(value) if value is not None else None",
-            "",
-            "",
             "def _resolve_template(value: Any, captures: dict[str, Any]) -> Any:",
             "    if isinstance(value, str):",
-            '        text = value.replace("${run_marker}", SMOKE_MARKER)',
-            "        for name, captured in captures.items():",
-            '            text = text.replace("${" + name + "}", str(captured))',
-            "        return text",
+            "        def replace(match: re.Match[str]) -> str:",
+            "            name = match[1]",
+            '            if name == "run_marker":',
+            "                return SMOKE_MARKER",
+            "            assert captures.get(name) is not None, (",
+            '                f"unresolved template reference: {name}"',
+            "            )",
+            "            return str(captures[name])",
+            '        return re.sub(r"\\$\\{([^}]+)\\}", replace, value)',
             "    if isinstance(value, dict):",
             "        return {",
             "            key: _resolve_template(item, captures)",
@@ -1086,15 +1074,30 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "    return value",
             "",
             "",
+            "SMOKE_REQUEST_BODY = _resolve_template(SMOKE_REQUEST_TEMPLATE, {})",
+            "",
+            "",
+            "def _uses_run_marker(value: Any) -> bool:",
+            "    if isinstance(value, str):",
+            '        return "${run_marker}" in value',
+            "    if isinstance(value, dict):",
+            "        return any(_uses_run_marker(item) for item in value.values())",
+            "    if isinstance(value, list):",
+            "        return any(_uses_run_marker(item) for item in value)",
+            "    return False",
+            "",
+            "",
+            "def _media_type(content_type: str | None) -> str:",
+            '    return (content_type or "").partition(";")[0].strip().lower()',
+            "",
+            "",
             "def _assert_http_response_contract(",
             "    status_code: int, content_type: str | None, data: Any",
             ") -> None:",
             "    assert status_code == SMOKE_EXPECT_STATUS, (",
             '        f"http contract: expected status {SMOKE_EXPECT_STATUS}, got {status_code}"',
             "    )",
-            "    assert content_type is not None and content_type.startswith(",
-            "        RESPONSE_CONTENT_TYPE",
-            "    ), (",
+            "    assert _media_type(content_type) == RESPONSE_CONTENT_TYPE, (",
             '        f"http contract: expected content type {RESPONSE_CONTENT_TYPE}, "',
             '        f"got {content_type!r}"',
             "    )",
@@ -1116,17 +1119,15 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "    data: Any,",
             "    *,",
             "    expected_status: int,",
-            "    content_type_prefix: str,",
+            "    expected_content_type: str,",
             "    schema: dict[str, Any] | None,",
             "    label: str,",
             ") -> None:",
             "    assert status_code == expected_status, (",
             '        f"{label}: expected status {expected_status}, got {status_code}"',
             "    )",
-            "    assert content_type is not None and content_type.startswith(",
-            "        content_type_prefix",
-            "    ), (",
-            '        f"{label}: expected content type {content_type_prefix}, "',
+            "    assert _media_type(content_type) == expected_content_type, (",
+            '        f"{label}: expected content type {expected_content_type}, "',
             '        f"got {content_type!r}"',
             "    )",
             "    assert isinstance(data, dict), (",
@@ -1142,30 +1143,57 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "    )",
             "",
             "",
+            "def _event_dod_checks(event_type: str) -> list[dict[str, Any]]:",
+            "    return [",
+            "        check for check in DOD_KAFKA_CHECKS",
+            "        if EVENT_TYPE_BY_NAME[check['event']] == event_type",
+            "    ]",
+            "",
+            "",
+            "def _declared_event_key(",
+            "    event_type: str, captures: dict[str, Any]",
+            ") -> str | None:",
+            "    keys = {",
+            "        _resolve_template(check['key'], captures)",
+            "        for check in _event_dod_checks(event_type) if check['key'] is not None",
+            "    }",
+            '    assert len(keys) <= 1, f"conflicting DoD keys for {event_type}"',
+            "    return next(iter(keys), None)",
+            "",
+            "",
+            "def _event_correlation(",
+            "    event_type: str, captures: dict[str, Any]",
+            ") -> tuple[str | None, list[tuple[str, Any]]]:",
+            "    key = _declared_event_key(event_type, captures)",
+            "    if key is None:",
+            "        captured_key = captures.get(EVENT_CONTRACTS[event_type]['key'])",
+            "        if captured_key is not None:",
+            "            key = str(captured_key)",
+            "    marker_matches = []",
+            "    if _uses_run_marker(SMOKE_REQUEST_TEMPLATE):",
+            "        marker_matches = [",
+            "            (path, _resolve_template(expected, captures))",
+            "            for check in _event_dod_checks(event_type)",
+            "            for path, expected in check['match'].items()",
+            "            if _uses_run_marker(expected)",
+            "        ]",
+            "    assert key is not None or marker_matches, (",
+            '        f"no smoke correlation for {event_type}; isolated broker/topic state "',
+            '        "is required without a propagated run marker or a correlated key"',
+            "    )",
+            "    return key, marker_matches",
+            "",
+            "",
             "def _assert_kafka_dod_match(",
             "    envelope: dict[str, Any], captures: dict[str, Any]",
             ") -> bool:",
-            "    event_type = str(envelope.get('event_type', ''))",
-            "    matched = False",
-            "    for check in DOD_CHECKS['checks']:",
-            "        if check.get('type') != 'kafka_event':",
-            "            continue",
-            "        if EVENT_TYPE_BY_NAME.get(str(check.get('event'))) != event_type:",
-            "            continue",
-            "        matched = True",
-            "        for path, expected in check.get('match', {}).items():",
+            "    checks = _event_dod_checks(str(envelope.get('event_type', '')))",
+            "    for check in checks:",
+            "        for path, expected in check['match'].items():",
             "            resolved = _resolve_template(expected, captures)",
             "            actual = _json_path(envelope, path)",
             "            assert actual == resolved, f'{path}: {actual!r} != {resolved!r}'",
-            "    return matched",
-            "",
-            "",
-            "def _has_kafka_dod_check(event_type: str) -> bool:",
-            "    return any(",
-            "        check.get('type') == 'kafka_event'",
-            "        and EVENT_TYPE_BY_NAME.get(str(check.get('event'))) == event_type",
-            "        for check in DOD_CHECKS['checks']",
-            "    )",
+            "    return bool(checks)",
             "",
             "",
             "def _assert_event_record_contract(",
@@ -1198,6 +1226,11 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "        f\"event key violation: {record.get('key')!r} != {expected_key!r}\"",
             "    )",
             "    if require_dod_match:",
+            "        declared_key = _declared_event_key(expected_event_type, captures)",
+            "        if declared_key is not None:",
+            "            assert record['key'] == declared_key, (",
+            "                f\"DoD key violation: {record['key']!r} != {declared_key!r}\"",
+            "            )",
             "        matched = _assert_kafka_dod_match(envelope, captures)",
             '        assert matched, f"no DoD kafka_event check matched {expected_event_type}"',
             "    return envelope",
@@ -1261,6 +1294,7 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "    event_type: str | None = None,",
             "    exclude_event_type: str | None = None,",
             "    min_offsets: dict[str, dict[int, int] | None] | None = None,",
+            "    marker_matches: list[tuple[str, Any]] | None = None,",
             "    timeout_s: float = 20.0,",
             ") -> dict[str, Any]:",
             '    group_id = f"factory-it-{uuid4().hex}"',
@@ -1275,9 +1309,9 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "        group_id=group_id,",
             "        topics=topics,",
             "    )",
-            "    consumer.start()",
-            "    deadline = time.monotonic() + timeout_s",
             "    try:",
+            "        consumer.start(start_offsets=min_offsets)",
+            "        deadline = time.monotonic() + timeout_s",
             "        while time.monotonic() < deadline:",
             "            message = consumer.poll(0.5)",
             "            if message is None:",
@@ -1296,12 +1330,23 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "                        continue",
             "            if key is not None and message.key != key:",
             "                continue",
-            "            envelope = decode_event(message.value)",
-            "            observed = str(envelope['event_type'])",
+            "            envelope = json.loads(message.value)",
+            '            assert isinstance(envelope, dict), "event envelope must be a JSON object"',
+            "            observed = envelope.get('event_type')",
+            '            assert isinstance(observed, str), "event_type must be a string"',
             "            if event_type is not None and observed != event_type:",
             "                continue",
             "            if exclude_event_type is not None and observed == exclude_event_type:",
             "                continue",
+            "            if marker_matches:",
+            "                try:",
+            "                    if not all(",
+            "                        _json_path(envelope, path) == expected",
+            "                        for path, expected in marker_matches",
+            "                    ):",
+            "                        continue",
+            "                except AssertionError:",
+            "                    continue",
             "            return {",
             "                'topic': message.topic,",
             "                'key': message.key,",
@@ -1339,7 +1384,7 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
                 "            invalid.headers.get('content-type'),",
                 "            invalid.json(),",
                 "            expected_status=ERROR_EXPECT_STATUS,",
-                "            content_type_prefix=ERROR_CONTENT_TYPE,",
+                "            expected_content_type=ERROR_CONTENT_TYPE,",
                 "            schema=ERROR_RESPONSE_SCHEMA,",
                 '            label="invalid request",',
                 "        )",
@@ -1356,24 +1401,24 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "    contract = EVENT_CONTRACTS[HTTP_EVENT_TYPE]",
             "    min_offsets = _capture_end_offsets(kafka_bootstrap, [contract['topic']])",
             "    _, captures = _post_smoke(kafka_bootstrap)",
-            "    key = _event_key(captures)",
+            "    key, marker_matches = _event_correlation(HTTP_EVENT_TYPE, captures)",
             "    record = _consume_matching(",
             "        kafka_bootstrap,",
             "        [contract['topic']],",
             "        key,",
             "        event_type=HTTP_EVENT_TYPE,",
             "        min_offsets=min_offsets,",
+            "        marker_matches=marker_matches,",
             "    )",
             "    _assert_event_record_contract(",
             "        record,",
             "        HTTP_EVENT_TYPE,",
             "        captures,",
-            "        require_dod_match=_has_kafka_dod_check(HTTP_EVENT_TYPE),",
+            "        require_dod_match=bool(_event_dod_checks(HTTP_EVENT_TYPE)),",
             "    )",
         ]
     )
-    if callbacks:
-        first = callbacks[0]
+    if request_event:
         lines.extend(
             [
                 "",
@@ -1391,21 +1436,25 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
                 "        kafka_bootstrap, [request_contract['topic']]",
                 "    )",
                 "    _, captures = _post_smoke(kafka_bootstrap)",
-                "    key = _event_key(captures)",
+                "    request_key, request_markers = _event_correlation(",
+                "        CONSUMER_REQUEST_EVENT_TYPE, captures",
+                "    )",
+                "    result_key, result_markers = _event_correlation(",
+                "        CONSUMER_RESULT_EVENT_TYPE, captures",
+                "    )",
                 "    request_record = _consume_matching(",
                 "        kafka_bootstrap,",
                 "        [request_contract['topic']],",
-                "        key,",
+                "        request_key,",
                 "        event_type=CONSUMER_REQUEST_EVENT_TYPE,",
                 "        min_offsets=request_min_offsets,",
+                "        marker_matches=request_markers,",
                 "    )",
                 "    request_envelope = _assert_event_record_contract(",
                 "        request_record,",
                 "        CONSUMER_REQUEST_EVENT_TYPE,",
                 "        captures,",
-                "        require_dod_match=_has_kafka_dod_check(",
-                "            CONSUMER_REQUEST_EVENT_TYPE",
-                "        ),",
+                "        require_dod_match=bool(_event_dod_checks(CONSUMER_REQUEST_EVENT_TYPE)),",
                 "    )",
                 "    request_data = request_envelope['data']",
                 "    if not isinstance(request_data, dict):",
@@ -1415,25 +1464,24 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
                 "    )",
                 "    publisher = KafkaPublisherAdapter(bootstrap_servers=kafka_bootstrap)",
                 "    try:",
-                f"        {first.handler_class}(publisher).handle(",
-                f"            {first.data_class}(**request_data)",
+                f"        {request_event.handler_class}(publisher).handle(",
+                f"            {request_event.data_class}(**request_data)",
                 "        )",
                 "    finally:",
                 "        publisher.close()",
                 "    result_record = _consume_matching(",
                 "        kafka_bootstrap,",
                 "        [result_contract['topic']],",
-                "        key,",
+                "        result_key,",
                 "        event_type=CONSUMER_RESULT_EVENT_TYPE,",
                 "        min_offsets=result_min_offsets,",
+                "        marker_matches=result_markers,",
                 "    )",
                 "    _assert_event_record_contract(",
                 "        result_record,",
                 "        CONSUMER_RESULT_EVENT_TYPE,",
                 "        captures,",
-                "        require_dod_match=_has_kafka_dod_check(",
-                "            CONSUMER_RESULT_EVENT_TYPE",
-                "        ),",
+                "        require_dod_match=bool(_event_dod_checks(CONSUMER_RESULT_EVENT_TYPE)),",
                 "    )",
             ]
         )
@@ -1481,7 +1529,7 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
                 "            response.headers.get('content-type'),",
                 "            response.json(),",
                 "            expected_status=PUBLISH_FAILURE_EXPECT_STATUS,",
-                "            content_type_prefix=PUBLISH_FAILURE_CONTENT_TYPE,",
+                "            expected_content_type=PUBLISH_FAILURE_CONTENT_TYPE,",
                 "            schema=PUBLISH_FAILURE_RESPONSE_SCHEMA,",
                 '            label="publish failure",',
                 "        )",

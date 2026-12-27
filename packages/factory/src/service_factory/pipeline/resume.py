@@ -77,7 +77,7 @@ from service_factory.pipeline.transitions import (
 )
 from service_factory.planner.models import Plan
 from service_factory.release.scope import resolve_target_scope_config, resolved_target_scope_digest
-from service_factory.render import render_workspace
+from service_factory.render import CONTRACT_TEST_REL, render_contract_test_source, render_workspace
 from service_factory.spec.models import NormalizedSpec
 
 
@@ -338,6 +338,21 @@ def resume_run(
                 target_scope_digest=resume_scope_digest,
             )
             workspace = run_dir / "workspace" / spec.service_name
+            if workspace.is_dir():
+                contract_path = workspace / CONTRACT_TEST_REL
+                try:
+                    if not contract_path.is_file() or any(
+                        path.is_symlink()
+                        for path in (contract_path, *contract_path.parents)
+                        if path == workspace or path.is_relative_to(workspace)
+                    ):
+                        raise ResumeStateError(f"{CONTRACT_TEST_REL} must be a regular file")
+                    actual_source = contract_path.read_bytes()
+                except OSError as exc:
+                    raise ResumeStateError(f"could not read {CONTRACT_TEST_REL}: {exc}") from exc
+                expected_source = render_contract_test_source(spec, plan, manifest, redactor)
+                if actual_source != expected_source.encode("utf-8"):
+                    raise ResumeStateError(f"{CONTRACT_TEST_REL} does not match the current render")
             policy = None
             if resume_stage == "verifier_repair":
                 try:

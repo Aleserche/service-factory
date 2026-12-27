@@ -338,9 +338,8 @@ def test_render_accepts_valid_spec_without_smoke_capture(tmp_path: Path) -> None
     test_source = (
         rendered.workspace_root / "tests" / "integration" / "test_contract.py"
     ).read_text(encoding="utf-8")
-    assert "EVENT_KEY_CAPTURE: str | None = None" in test_source
-    assert "key: str | None = None" in test_source
-    assert "key = _event_key(captures)" in test_source
+    assert 'SMOKE_CAPTURES: dict[str, str] = json.loads("""{}""")' in test_source
+    assert "key, marker_matches = _event_correlation(HTTP_EVENT_TYPE, captures)" in test_source
     compile(test_source, "test_contract.py", "exec")
 
 
