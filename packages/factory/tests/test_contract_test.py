@@ -606,7 +606,8 @@ def test_request_dod_check_is_not_selected_as_consumer_result(tmp_path: Path) ->
 
 
 @pytest.mark.parametrize(
-    "declared_key", [None, VALID_UUID, "${correlation}", "${b_trace}-${correlation}"]
+    "declared_key",
+    [None, VALID_UUID, "${correlation}", "${b_trace}-${correlation}", "${run_marker}"],
 )
 def test_kafka_correlation_uses_dod_key_or_contract_key_capture(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, declared_key: str | None
@@ -623,6 +624,9 @@ def test_kafka_correlation_uses_dod_key_or_contract_key_capture(
         smoke["capture"]["ping_id"] = "$.status"
         kafka["key"] = declared_key
     kafka["match"].pop("data.ping_id")
+    if declared_key != VALID_UUID:
+        # The key alone must correlate when there is no run-marker match.
+        kafka["match"].pop("data.message")
     _write_yaml(path, document)
     workspace = _render_workspace("pingpong", tmp_path, variant=spec_dir).workspace_root
     _apply_scripted_builder(workspace, "default")
@@ -630,9 +634,10 @@ def test_kafka_correlation_uses_dod_key_or_contract_key_capture(
         response = {"status": "accepted", "ping_id": VALID_UUID}
         captures = module._capture_response(response, module.SMOKE_CAPTURES)
         assert next(iter(captures)) == "a_status"
-        expected = (
-            f"accepted-{VALID_UUID}" if declared_key == "${b_trace}-${correlation}" else VALID_UUID
-        )
+        expected = {
+            "${b_trace}-${correlation}": f"accepted-{VALID_UUID}",
+            "${run_marker}": module.SMOKE_MARKER,
+        }.get(declared_key, VALID_UUID)
         monkeypatch.setattr(module, "_capture_end_offsets", lambda *_: {})
         monkeypatch.setattr(module, "_post_smoke", lambda _: (response, captures))
         seen = []
@@ -712,6 +717,103 @@ def test_captureless_public_oracle_needs_propagated_marker(
             with pytest.raises(AssertionError, match="isolated broker/topic state"):
                 module.test_http_kafka_event_contract_schema("unused")
             assert polled == []
+
+
+def test_captureless_fixed_dod_key_without_marker_fails_before_consuming(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec_dir = _copy_spec("pingpong", tmp_path)
+    path = spec_dir / "spec.yaml"
+    document = yaml.safe_load(path.read_bytes())
+    smoke, kafka = document["dod"]
+    smoke.pop("capture")
+    smoke["request_body"]["message"] = "ping fixed"
+    kafka["key"] = VALID_UUID
+    kafka["match"] = {"data.message": "ping fixed"}
+    _write_yaml(path, document)
+    workspace = _render_workspace("pingpong", tmp_path, variant=spec_dir).workspace_root
+    _apply_scripted_builder(workspace, "default")
+    with _load_contract_module(workspace, "pingpong") as module:
+        monkeypatch.setattr(module, "_capture_end_offsets", lambda *_: {})
+        monkeypatch.setattr(module, "_post_smoke", lambda _: ({}, {}))
+        monkeypatch.setattr(
+            module, "_consume_matching", lambda *_, **__: pytest.fail("unexpected consumption")
+        )
+        with pytest.raises(AssertionError, match="isolated broker/topic state"):
+            module.test_http_kafka_event_contract_schema("unused")
+
+
+def test_kafka_dod_checks_group_by_resolved_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec_dir = _copy_spec("pingpong", tmp_path)
+    path = spec_dir / "spec.yaml"
+    document = yaml.safe_load(path.read_bytes())
+    smoke, first_check = document["dod"]
+    second_key = "22222222-2222-4222-8222-222222222222"
+    first_check["match"].pop("data.message")
+    smoke["capture"]["same_key"] = "$.ping_id"
+    document["dod"].extend(
+        [
+            {
+                **first_check,
+                "id": "same-pong",
+                "key": "${same_key}",
+                "match": {"data.message": "ping first"},
+            },
+            {
+                **first_check,
+                "id": "second-pong",
+                "key": second_key,
+                "match": {"data.message": "ping ${run_marker}", "data.ping_id": second_key},
+            },
+        ]
+    )
+    _write_yaml(path, document)
+    workspace = _render_workspace("pingpong", tmp_path, variant=spec_dir).workspace_root
+    _apply_scripted_builder(workspace, "default")
+    with _load_contract_module(workspace, "pingpong") as module:
+        first_envelope = _pingpong_envelope("first")
+        second_envelope = _pingpong_envelope(module.SMOKE_MARKER)
+        second_envelope["data"]["ping_id"] = second_key
+        first = _fake_kafka_message(first_envelope, offset=6)
+        second = _fake_kafka_message(second_envelope, offset=5, key=second_key)
+        records = [second, first]
+        boundary = {"pingpong.pongs.v1": {0: 5}}
+        starts = []
+
+        class FakeConsumer:
+            def __init__(self, **_: Any) -> None:
+                self.queue = iter(records)
+
+            def start(self, *, start_offsets: dict[str, dict[int, int]]) -> None:
+                starts.append(start_offsets)
+
+            def poll(self, timeout: float) -> Any:
+                return next(self.queue, None)
+
+            def close(self) -> None:
+                pass
+
+        # Advance the clock without sleeping after exhausting the available records.
+        ticks = iter(range(100))
+        monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: next(ticks) * 5))
+        monkeypatch.setattr(module, "KafkaEventConsumer", FakeConsumer)
+        monkeypatch.setattr(module, "_capture_end_offsets", lambda *_: boundary)
+        monkeypatch.setattr(
+            module, "_post_smoke", lambda _: ({}, {"ping_id": VALID_UUID, "same_key": VALID_UUID})
+        )
+        module.test_http_kafka_event_contract_schema("unused")
+        assert starts == [boundary, boundary]
+
+        records[:] = [first]
+        with pytest.raises(AssertionError, match=f"event not observed for key {second_key}"):
+            module.test_http_kafka_event_contract_schema("unused")
+
+        first_envelope["data"]["message"] = "ping wrong"
+        records[:] = [second, _fake_kafka_message(first_envelope, offset=6)]
+        with pytest.raises(AssertionError, match="data.message.*ping first"):
+            module.test_http_kafka_event_contract_schema("unused")
 
 
 def test_oracle_decodes_wire_event_type_independently_of_declaration_name(
