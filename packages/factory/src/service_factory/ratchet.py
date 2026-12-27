@@ -413,21 +413,39 @@ def _import_aliases(node: ast.Import | ast.ImportFrom) -> dict[str, str | None]:
 
 
 class _AliasScope:
-    def __init__(self, parent: _AliasScope | None = None) -> None:
+    def __init__(
+        self, parent: _AliasScope | None = None, *, parameters: Sequence[ast.arg] | None = None
+    ) -> None:
         self.parent = parent
+        self.parameters = None if parameters is None else {arg.arg for arg in parameters}
         self.bindings: dict[str, list[tuple[tuple[int, int], str | None]]] = {}
+
+    @property
+    def is_function(self) -> bool:
+        return self.parameters is not None
 
     def bind(self, node: ast.stmt, name: str, target: str | None) -> None:
         # An assignment's own RHS and annotations are evaluated before it binds the name.
         position = (node.end_lineno or node.lineno, node.end_col_offset or node.col_offset)
         self.bindings.setdefault(name, []).append((position, target))
 
-    def resolve(self, name: str, position: tuple[int, int]) -> str | None:
-        for bound_at, target in reversed(self.bindings.get(name, [])):
+    def resolve(
+        self, name: str, position: tuple[int, int], *, final_module: bool = False
+    ) -> str | None:
+        bindings = self.bindings.get(name, ())
+        if self.parent is None and final_module and bindings:
+            return bindings[-1][1]
+        for bound_at, target in reversed(bindings):
             if bound_at <= position:
                 return target
+        if self.parameters is not None and (name in self.parameters or bindings):
+            return None
         if self.parent is not None:
-            return self.parent.resolve(name, position)
+            # Function bodies run after module initialization; their own bindings
+            # and any enclosing function bindings still use source order.
+            return self.parent.resolve(
+                name, position, final_module=final_module or self.is_function
+            )
         return name
 
 
@@ -451,31 +469,39 @@ def _collect_scope_aliases(node: ast.AST, aliases: _AliasScope) -> None:
     ):
         aliases.bind(node, node.target.id, _resolve_dotted(node.value, aliases))
         return
-    for child in ast.iter_child_nodes(node):
-        _collect_scope_aliases(child, aliases)
+    # Control-flow statements do not introduce unconditional module/class bindings.
+    if aliases.is_function:
+        for child in ast.iter_child_nodes(node):
+            _collect_scope_aliases(child, aliases)
 
 
 def _scope_aliases(
     statements: Sequence[ast.stmt],
     parent_aliases: _AliasScope | None = None,
+    *,
+    parameters: Sequence[ast.arg] | None = None,
 ) -> _AliasScope:
-    aliases = _AliasScope(parent_aliases)
+    aliases = _AliasScope(parent_aliases, parameters=parameters)
     for statement in statements:
         _collect_scope_aliases(statement, aliases)
     return aliases
 
 
+def _function_parameters(args: ast.arguments) -> list[ast.arg]:
+    parameters = [*args.posonlyargs, *args.args, *args.kwonlyargs]
+    parameters.extend(arg for arg in (args.vararg, args.kwarg) if arg is not None)
+    return parameters
+
+
 def _function_header_expressions(
     node: ast.FunctionDef | ast.AsyncFunctionDef,
+    parameters: Sequence[ast.arg],
 ) -> list[ast.AST]:
     expressions: list[ast.AST] = list(node.decorator_list)
     expressions.extend(node.args.defaults)
     expressions.extend(default for default in node.args.kw_defaults if default is not None)
-    for arg in [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]:
+    for arg in parameters:
         if arg.annotation is not None:
-            expressions.append(arg.annotation)
-    for arg in (node.args.vararg, node.args.kwarg):
-        if arg is not None and arg.annotation is not None:
             expressions.append(arg.annotation)
     if node.returns is not None:
         expressions.append(node.returns)
@@ -499,9 +525,10 @@ def _collect_node_call_issues(
     issues: list[str],
 ) -> None:
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-        for expression in _function_header_expressions(node):
+        parameters = _function_parameters(node.args)
+        for expression in _function_header_expressions(node, parameters):
             _collect_node_call_issues(expression, scope_aliases, body_base_aliases, issues)
-        local_aliases = _scope_aliases(node.body, body_base_aliases)
+        local_aliases = _scope_aliases(node.body, body_base_aliases, parameters=parameters)
         _collect_call_issues(node.body, local_aliases, local_aliases, issues)
         return
     if isinstance(node, ast.ClassDef):

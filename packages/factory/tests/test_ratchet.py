@@ -476,6 +476,107 @@ def test_class_body_mark_shadowing_applies_to_later_calls(tmp_path: Path) -> Non
     assert any("calls pytest.skip at line 3" in finding for finding in findings), findings
 
 
+@pytest.mark.parametrize(
+    "conditional_binding",
+    [
+        "    if False:\n        p = None\n",
+        "    if False:\n        from pytest import mark as p\n",
+        "if False:\n    p = None\n",
+        "if False:\n    from pytest import mark as p\n",
+    ],
+)
+def test_conditional_binding_does_not_hide_class_body_skip(
+    tmp_path: Path, conditional_binding: str
+) -> None:
+    if conditional_binding.startswith(" "):
+        class_body = f"class TestGroup:\n{conditional_binding}"
+    else:
+        class_body = f"{conditional_binding}class TestGroup:\n"
+    source = (
+        "import pytest as p\n"
+        f"{class_body}"
+        "    p.skip('class body skip')\n\n"
+        "def test_node():\n"
+        "    assert True\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_node")
+
+    assert any("calls pytest.skip at line 5" in finding for finding in findings), findings
+
+
+@pytest.mark.parametrize(
+    ("initial_binding", "final_binding"),
+    [
+        ("", "import pytest as p\n"),
+        ("import pytest\n", "p = pytest\n"),
+        ("from pytest import mark as p\n", "import pytest as p\n"),
+        ("", "import pytest as p\nif False:\n    p = None\n"),
+    ],
+)
+def test_function_body_uses_final_module_alias(
+    tmp_path: Path, initial_binding: str, final_binding: str
+) -> None:
+    source = f"{initial_binding}def test_node():\n    p.skip('runtime skip')\n\n{final_binding}"
+
+    findings = _node_findings_for_source(tmp_path, source, "test_node")
+
+    assert any("calls pytest.skip" in finding for finding in findings), findings
+
+
+@pytest.mark.parametrize(
+    "local_binding",
+    [
+        "    from pytest import mark as p\n",
+        "    p = pt.mark\n",
+    ],
+)
+def test_local_function_binding_shadows_final_module_alias(
+    tmp_path: Path, local_binding: str
+) -> None:
+    source = (
+        "import pytest as pt\n"
+        "def test_node():\n"
+        f"{local_binding}"
+        "    p.skip(reason='build a marker without skipping')\n\n"
+        "import pytest as p\n"
+    )
+
+    assert _node_findings_for_source(tmp_path, source, "test_node") == []
+
+
+def test_function_parameter_shadows_final_module_alias(tmp_path: Path) -> None:
+    source = "def test_node(p):\n    p.skip()\n\nimport pytest as p\n"
+
+    assert _node_findings_for_source(tmp_path, source, "test_node") == []
+
+
+def test_decorator_and_function_body_use_different_module_bindings(tmp_path: Path) -> None:
+    source = (
+        "from pytest import mark as p\n"
+        "@p.docker\n"
+        "def test_node():\n"
+        "    p.skip('runtime skip')\n\n"
+        "import pytest as p\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_node")
+
+    assert any("marked docker" in finding for finding in findings), findings
+    assert any("calls pytest.skip at line 4" in finding for finding in findings), findings
+
+
+def test_function_body_does_not_use_replaced_module_alias(tmp_path: Path) -> None:
+    source = (
+        "import pytest as p\n"
+        "def test_node():\n"
+        "    p.skip(reason='build a marker without skipping')\n\n"
+        "from pytest import mark as p\n"
+    )
+
+    assert _node_findings_for_source(tmp_path, source, "test_node") == []
+
+
 def test_function_default_pytest_xfail_is_rejected(tmp_path: Path) -> None:
     source = (
         "import pytest\n\n\n"
