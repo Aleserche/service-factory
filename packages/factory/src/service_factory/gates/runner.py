@@ -28,6 +28,9 @@ from service_factory.gates.source_manifest import scan_gate_source
 _CITED_FILE_RE = re.compile(r"(?:src|tests)/[A-Za-z0-9_./-]+\.py")
 _OUTPUT_EXCERPT_CHARS = 4000
 _VERIFIER_DIAGNOSTICS_CHARS = 4000
+_FACTORY_CONTRACT_TEST_NODES: tuple[str, ...] = (
+    "tests.integration.test_contract::test_http_kafka_event_contract_schema",
+)
 
 _PYTEST_INFRA_MARKERS: tuple[str, ...] = (
     "command timed out",
@@ -159,6 +162,7 @@ def _gate_definitions() -> dict[str, dict[str, Any]]:
             "name": "integration_tests",
             "target": "tests/integration",
             "require_contract": True,
+            "required_contract_test_nodes": list(_FACTORY_CONTRACT_TEST_NODES),
         },
     }
 
@@ -374,6 +378,7 @@ def _parse_junit(junit_path: Path) -> dict[str, Any]:
             "errors": 0,
             "skipped": 0,
             "test_names": [],
+            "passed_names": [],
             "messages": "",
             "failure_details": [],
         }
@@ -382,6 +387,7 @@ def _parse_junit(junit_path: Path) -> dict[str, Any]:
         suites = list(root.findall("testsuite"))
     total_tests = total_failures = total_errors = total_skipped = 0
     names: list[str] = []
+    passed_names: list[str] = []
     messages: list[str] = []
     failure_details: list[dict[str, Any]] = []
     for suite in suites:
@@ -394,6 +400,8 @@ def _parse_junit(junit_path: Path) -> dict[str, Any]:
             name = case.attrib.get("name", "")
             test_id = f"{classname}::{name}" if classname else name
             names.append(test_id)
+            if all(case.find(tag) is None for tag in ("failure", "error", "skipped")):
+                passed_names.append(test_id)
             for tag in ("failure", "error"):
                 for node in case.findall(tag):
                     raw_message = node.attrib.get("message") or ""
@@ -417,6 +425,7 @@ def _parse_junit(junit_path: Path) -> dict[str, Any]:
         "errors": total_errors,
         "skipped": total_skipped,
         "test_names": names,
+        "passed_names": passed_names,
         "messages": "\n".join(messages),
         "failure_details": failure_details,
     }
@@ -428,6 +437,7 @@ def _gate_pytest(
     name: str,
     target: str,
     require_contract: bool,
+    required_contract_test_nodes: tuple[str, ...] = (),
     workspace: Path,
     run_dir: Path,
     limits: LimitTracker,
@@ -490,10 +500,14 @@ def _gate_pytest(
             "errors": 0,
             "skipped": 0,
             "test_names": [],
+            "passed_names": [],
             "messages": "",
             "failure_details": [],
         }
     names = [str(item).lower() for item in junit_facts["test_names"]]
+    passed_names = {str(item).lower() for item in junit_facts["passed_names"]}
+    required_nodes = sorted({str(item).lower() for item in required_contract_test_nodes})
+    present_contract_nodes = [node for node in required_nodes if node in passed_names]
     contract_tests = sum(1 for item in names if "schema" in item or "contract" in item)
     http_tests = sum(1 for item in names if "http" in item)
     kafka_tests = sum(
@@ -515,7 +529,13 @@ def _gate_pytest(
         and skipped == 0
     )
     if require_contract:
-        criteria = criteria and contract_tests >= 1 and http_tests >= 1 and kafka_tests >= 1
+        criteria = (
+            criteria
+            and contract_tests >= 1
+            and http_tests >= 1
+            and kafka_tests >= 1
+            and all(node in passed_names for node in required_nodes)
+        )
     diagnostics = (
         _pytest_failure_diagnostics(junit_facts, redactor)
         if not pytest_has_infrastructure_failure(result.output)
@@ -538,6 +558,8 @@ def _gate_pytest(
         "cited_files": _cited_files(combined_text, workspace),
         "input_digest": input_digest,
     }
+    if required_contract_test_nodes:
+        facts["contract_test_nodes"] = present_contract_nodes
     return GateEvidence(
         gate_id=gate_id,
         name=name,
@@ -616,6 +638,9 @@ def run_verifier_gates(
                 name=definitions[gate_id]["name"],
                 target=definitions[gate_id]["target"],
                 require_contract=definitions[gate_id]["require_contract"],
+                required_contract_test_nodes=tuple(
+                    definitions[gate_id].get("required_contract_test_nodes", ())
+                ),
                 workspace=workspace,
                 run_dir=run_dir,
                 limits=limits,

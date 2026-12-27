@@ -303,6 +303,12 @@ aggregates (`aggregate.json`, `aggregate.prom`, `trace_summary.json`) keep bound
 and omit run identifiers from Prometheus labels. Per-run identifiers remain only in
 per-run artifacts.
 
+The rendered integration contract test validates HTTP response/problem schemas with
+formats and Kafka topic/key/envelope schema/DoD matches from spec-derived expectations;
+G5 requires the exact factory-owned node
+`tests.integration.test_contract::test_http_kafka_event_contract_schema` to pass and
+records it in the `contract_test_nodes` gate facts.
+
 ## Publishing and profile link
 
 The repository is self-contained and publish-ready. To publish it:
