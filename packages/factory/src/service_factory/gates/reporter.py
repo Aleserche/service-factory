@@ -14,7 +14,11 @@ from factory_harness.state.envelope import utc_now
 from factory_harness.state.store import RunStore
 from factory_harness.tools.policy import FileDigest
 
-from service_factory.approvals import compute_run_digests
+from service_factory.approvals import (
+    ApprovalDigestMismatchError,
+    compute_run_digests,
+    load_committed_approval_payload,
+)
 from service_factory.gates.evidence import GateEvidence, write_gate_evidence_file
 from service_factory.gates.report_models import (
     GATE_NAMES,
@@ -198,14 +202,11 @@ def build_g2_evidence(
     dod_payload, dod_row, dod_error = _load_committed_payload(
         store, run_dir, run_id, "planner", "dod_preview"
     )
-    approval_payload, approval_row, approval_error = _load_committed_payload(
-        store, run_dir, run_id, "human_gate", "approval_record"
-    )
     _spec_payload, spec_row, spec_error = _load_committed_payload(
         store, run_dir, run_id, "spec_gate", "normalized_spec"
     )
     errors: list[str] = []
-    for item in (plan_error, dod_error, approval_error, spec_error):
+    for item in (plan_error, dod_error, spec_error):
         if item:
             errors.append(item)
 
@@ -245,8 +246,14 @@ def build_g2_evidence(
 
     latest = store.latest_approval(run_id)
     approval_decision = str(latest.get("decision")) if latest is not None else None
-    if approval_decision != "yes":
+    approval_row = None
+    if latest is None or approval_decision != "yes":
         errors.append("no recorded yes approval")
+    else:
+        try:
+            _, approval_row = load_committed_approval_payload(store, run_dir, run_id, latest)
+        except ApprovalDigestMismatchError as exc:
+            errors.append(str(exc))
     digests_match = False
     factory_version_match = False
     spec_digest = ""
@@ -276,33 +283,7 @@ def build_g2_evidence(
             errors.append("approval digests do not match committed artifacts")
         if not factory_version_match:
             errors.append("approval factory_version does not match")
-    if approval_payload is not None and latest is not None:
-        artifact_fields = {
-            "decision": latest.get("decision"),
-            "approver": latest.get("approver"),
-            "decided_at": latest.get("decided_at"),
-            "spec_digest": latest.get("spec_digest"),
-            "plan_digest": latest.get("plan_digest"),
-            "dod_digest": latest.get("dod_digest"),
-            "template_manifest_digest": latest.get("template_manifest_digest"),
-            "factory_version": latest.get("factory_version"),
-        }
-        if approval_payload.get("run_id") != run_id or any(
-            approval_payload.get(field) != value for field, value in artifact_fields.items()
-        ):
-            errors.append("approval artifact does not match recorded approval row")
-            digests_match = False
-    elif approval_payload is None and latest is None:
-        errors.append("no approval artifact or recorded approval")
-        digests_match = False
-    if approval_payload is not None:
-        if approval_payload.get("schema_version") != "2":
-            errors.append("approval artifact schema_version must be '2'")
-            digests_match = False
-        scope_digest = approval_payload.get("target_scope_digest")
-        if not isinstance(scope_digest, str) or not _SHA256_RE.fullmatch(scope_digest):
-            errors.append("approval artifact target_scope_digest is missing or invalid")
-            digests_match = False
+    digests_match = digests_match and approval_row is not None
 
     passed = bool(
         not errors

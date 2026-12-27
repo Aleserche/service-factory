@@ -18,7 +18,7 @@ from build_helpers import (
     start_paused_run,
     state_snapshot,
 )
-from factory_harness.digests import canonical_json, sha256_bytes
+from factory_harness.digests import canonical_json, canonical_sha256, sha256_bytes
 from factory_harness.redaction import Redactor
 from factory_harness.state.artifacts import ArtifactStore
 from factory_harness.state.store import RunStore
@@ -63,7 +63,8 @@ LOCAL_ACTIONS = [
 KUBERNETES_ACTIONS = [
     "build_and_push_image",
     "commit_gitops",
-    "sync_argocd",
+    "push_gitops_branch",
+    "read_argocd_status",
     "wait_ready",
     "smoke",
     "observability_check",
@@ -186,7 +187,16 @@ def test_target_scope_digest_binds_target_kind_and_release_parameters_only() -> 
         "argocd_url": "https://argo.lab.example",
         "argocd_app": "pingpong-test",
         "kubeconfig": str(Path("/var/lib/factory/kubeconfig").resolve()),
+        "kafka_endpoint_digest": None,
     }
+    bootstrap = "private-kafka.lab.example:9092"
+    kube_with_broker = _kube_config(kafka_bootstrap_servers=bootstrap)
+    broker_doc = target_scope_document(kube_with_broker)
+    assert broker_doc["parameters"]["kafka_endpoint_digest"] == canonical_sha256(bootstrap)
+    assert bootstrap not in canonical_json(broker_doc)
+    assert target_scope_digest(kube_with_broker) != target_scope_digest(
+        _kube_config(kafka_bootstrap_servers="other-kafka.lab.example:9092")
+    )
     assert target_scope_digest(_kube_config(registry="registry.example:5000/team")) == kube_digest
 
     parameter_changes: dict[str, Any] = {
@@ -198,6 +208,7 @@ def test_target_scope_digest_binds_target_kind_and_release_parameters_only() -> 
         "argocd_url": "https://argo2.lab.example",
         "argocd_app": "other-app",
         "kubeconfig": Path("/var/lib/factory/other-kubeconfig"),
+        "kafka_bootstrap_servers": bootstrap,
     }
     for name, value in parameter_changes.items():
         changed = target_scope_digest(_kube_config(**{name: value}))
@@ -229,6 +240,7 @@ def test_target_scope_digest_binds_target_kind_and_release_parameters_only() -> 
                 registry="ignored-registry",
                 gitops_repo=Path("/ignored/gitops"),
                 argocd_token="ignored-token",
+                kafka_bootstrap_servers=bootstrap,
             )
         )
         == local_digest
@@ -312,6 +324,32 @@ def test_verify_approval_rejects_scope_change_and_accepts_match(tmp_path: Path) 
                 RUN_ID,
                 target_scope_digest=local_digest,
             )
+
+        tampered_doc = copy.deepcopy(original_doc)
+        tampered_doc["payload"]["target_scope_digest"] = kube_digest
+        tampered_bytes = canonical_json(tampered_doc).encode("utf-8")
+        artifact_path.write_bytes(tampered_bytes)
+        store.record_artifact(
+            RUN_ID,
+            "human_gate",
+            ARTIFACT_APPROVAL_RECORD,
+            original_row["path"],
+            sha256_bytes(tampered_bytes),
+        )
+        with pytest.raises(ApprovalDigestMismatchError, match="checkpoint"):
+            verify_recorded_approval(store, run_dir, RUN_ID, target_scope_digest=kube_digest)
+        spec = run_deterministic_validation(PINGPONG_DIR).spec
+        assert spec is not None
+        gate = build_g2_evidence(
+            store=store,
+            run_dir=run_dir,
+            run_id=RUN_ID,
+            spec=spec,
+            manifest=load_template_manifest(),
+            redactor=Redactor(),
+        )
+        assert gate.status == "fail"
+        assert gate.facts["digests_match"] is False
 
         artifact_path.write_bytes(original_bytes)
         store.record_artifact(
@@ -428,6 +466,35 @@ def test_resume_rejects_release_target_change_before_mutation(
             for raw_value in env_values.values():
                 if raw_value != "kubernetes":
                     assert raw_value not in err, label
+
+
+def test_resume_rejects_changed_kafka_broker_before_mutation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    original = "kafka-private.example:9092"
+    changed = "different-kafka-private.example:9092"
+    _set_kube_env(monkeypatch, tmp_path)
+    monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", original)
+    run_dir, run_id = start_paused_run(monkeypatch, tmp_path, capsys, PINGPONG_DIR)
+    approve(run_id, capsys, note=f"approved broker {original}")
+    snapshot = state_snapshot(run_dir)
+
+    with monkeypatch.context() as scoped:
+        adapter_calls: list[str] = []
+        _forbid_adapter(scoped, adapter_calls)
+        code, out, err = resume(run_id, capsys, kafka_bootstrap=changed, monkeypatch=scoped)
+        assert "approval_digest_mismatch" in err, (code, out, err)
+        assert code == 1
+        assert adapter_calls == []
+        assert not (run_dir / "workspace").exists()
+        assert state_snapshot(run_dir) == snapshot
+        assert original not in out + err
+        assert changed not in out + err
+
+    for relative in ("artifacts/human_gate/approval_record.json", "trace.jsonl"):
+        text = (run_dir / relative).read_text(encoding="utf-8")
+        assert original not in text, relative
+        assert changed not in text, relative
 
 
 def test_approval_scope_values_do_not_leak(
@@ -551,13 +618,8 @@ def test_g2_rejects_approval_artifact_without_v2_scope_binding(tmp_path: Path) -
         assert gate_evidence_is_valid(gate) is True
 
         artifact_path = run_dir / "artifacts" / "human_gate" / "approval_record.json"
-        original_bytes = artifact_path.read_bytes()
-        original_doc = json.loads(original_bytes)
-        original_row = next(
-            row
-            for row in store.list_artifacts(RUN_ID)
-            if row["artifact_type"] == ARTIFACT_APPROVAL_RECORD
-        )
+        original_payload = json.loads(artifact_path.read_bytes())["payload"]
+        artifacts = ArtifactStore(run_dir, RUN_ID)
 
         def legacy_schema(payload: dict[str, Any]) -> None:
             payload["schema_version"] = "1"
@@ -573,18 +635,10 @@ def test_g2_rejects_approval_artifact_without_v2_scope_binding(tmp_path: Path) -
             ("missing-scope", missing_scope),
             ("malformed-scope", malformed_scope),
         ):
-            artifact_path.write_bytes(original_bytes)
-            document = copy.deepcopy(original_doc)
-            mutate(document["payload"])
-            data = canonical_json(document).encode("utf-8")
-            artifact_path.write_bytes(data)
-            store.record_artifact(
-                RUN_ID,
-                "human_gate",
-                ARTIFACT_APPROVAL_RECORD,
-                original_row["path"],
-                sha256_bytes(data),
-            )
+            payload = copy.deepcopy(original_payload)
+            mutate(payload)
+            meta = artifacts.write("human_gate", ARTIFACT_APPROVAL_RECORD, payload)
+            store.commit_step(RUN_ID, "human_gate", "approval_yes", {}, 0, [meta])
             bad_gate = build_g2_evidence(
                 store=store,
                 run_dir=run_dir,

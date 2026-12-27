@@ -265,12 +265,16 @@ The pipeline stops at the human gate with status `paused_for_approval` after spe
 validation and planning. The approval binds the normalized spec, plan, DoD preview,
 template manifest digest, factory version and release-action scope digest. The scope
 digest covers the target kind, the actions that target will take and the
-action-relevant target parameters (local target has none; Kubernetes covers registry,
-BuildKit, GitOps, Argo CD and kubeconfig settings). Only the canonical scope digest is
-stored, never raw target parameters or secrets. Changing the target kind or any scoped
-Kubernetes parameter after approval requires a fresh human approval; replay, verification
-and resume reject the stale approval with `approval_digest_mismatch` before mutating the
-workspace or releasing anything.
+action-relevant target parameters. The local target has no scoped parameters. The
+Kubernetes target builds and pushes an image, commits and pushes the GitOps branch,
+reads Argo CD status, waits for readiness, and runs smoke and observability checks.
+Its scope covers registry, BuildKit, GitOps, Argo CD and kubeconfig settings, plus a
+digest of `KAFKA_BOOTSTRAP_SERVERS` for Kafka smoke checks. Only the canonical scope
+digest is stored in the approval. Verification checks the approval artifact against
+the committed checkpoint. Changing the target kind or any scoped Kubernetes parameter
+after approval requires fresh human approval; replay, verification and resume reject
+the stale approval with `approval_digest_mismatch` before mutating the workspace or
+releasing anything.
 
 ```bash
 uv run factory run specs/pingpong
@@ -289,8 +293,9 @@ The harness supports durable resume, pending tool-call reconciliation, duplicate
 call suppression, bounded repair loops, context-budget selection and compaction, and
 offline fault injection. Green G3–G5 verifier evidence is reused only when the latest
 stored result matches the current gate input identity (gate definition, workspace source
-manifest, gate environment and runtime tool versions) and its evidence artifacts still
-match; changed inputs, failed gates or missing/tampered evidence force a rerun. Every
+manifest including file permissions, gate environment and runtime tool versions) and
+its evidence artifacts still match. Workspaces with source symlinks, changed inputs,
+failed gates or missing/tampered referenced evidence force a rerun. Every
 allowed run writes `metrics.json` and `metrics.prom` with
 bounded-label families covering stages, model calls, tools, checkpoints/resumes, context,
 limits, repairs, human-gate pause/decisions, fault injections and run outcomes. Cross-run

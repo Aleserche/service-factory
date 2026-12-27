@@ -11,12 +11,9 @@ from typing import Any
 from factory_harness.digests import canonical_sha256
 from factory_harness.version import FACTORY_VERSION
 
-from service_factory.gates.source_manifest import (
-    canonical_source_digest,
-    scan_non_volatile_source_symlinks,
-)
+from service_factory.gates.source_manifest import GateSourceSnapshot, scan_gate_source
 
-_INPUT_IDENTITY_SCHEMA_VERSION = "1"
+_INPUT_IDENTITY_SCHEMA_VERSION = "2"
 _RUNTIME_PACKAGES: tuple[str, ...] = ("ruff", "ty", "pytest")
 
 
@@ -42,28 +39,23 @@ def gate_input_digest(
     gate_id: str,
     gate_definition: dict[str, Any],
     environment: dict[str, str],
-    source_symlink_paths: list[str] | None = None,
-    source_scan_complete: bool = True,
+    source_snapshot: GateSourceSnapshot | None = None,
 ) -> str:
     """Returns the prefixed canonical digest of one gate's complete input identity."""
 
-    if source_symlink_paths is None:
-        symlink_paths, scan_complete = scan_non_volatile_source_symlinks(workspace)
-        source_scan_complete = source_scan_complete and scan_complete
-    else:
-        symlink_paths = source_symlink_paths
+    snapshot = source_snapshot if source_snapshot is not None else scan_gate_source(workspace)
 
     document: dict[str, Any] = {
         "schema_version": _INPUT_IDENTITY_SCHEMA_VERSION,
         "gate_id": gate_id,
-        "source_digest": canonical_source_digest(workspace),
-        "source_symlink_scan_complete": source_scan_complete,
+        "source_digest": canonical_sha256(snapshot.manifest),
+        "source_scan_complete": snapshot.complete,
         "gate_definition": gate_definition,
         "environment_digest": canonical_sha256(environment),
         "runtime": _runtime_identity(),
     }
-    if symlink_paths:
-        document["source_symlink_paths"] = sorted(symlink_paths)
+    if snapshot.symlink_paths:
+        document["source_symlink_paths"] = snapshot.symlink_paths
     return canonical_sha256(document)
 
 

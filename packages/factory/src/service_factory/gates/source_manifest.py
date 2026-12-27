@@ -1,11 +1,13 @@
-"""Canonical workspace source manifest and volatile-path filtering shared by gates."""
+"""Workspace snapshots for verifier inputs and manual-edit reporting."""
 
 from __future__ import annotations
 
 import os
+import stat
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from factory_harness.digests import canonical_sha256, sha256_bytes
+from factory_harness.digests import sha256_bytes
 
 _VOLATILE_DIRS = frozenset(
     {
@@ -52,10 +54,10 @@ def is_volatile_source_path(relative_path: str) -> bool:
 
 
 def canonical_source_manifest(workspace: Path) -> dict[str, str]:
-    """Returns sorted relative source paths mapped to content SHA-256 digests."""
+    """Returns the content-only manifest used for manual-edit reporting."""
 
     manifest: dict[str, str] = {}
-    if not workspace.is_dir():
+    if not workspace.is_dir(follow_symlinks=False):
         return manifest
     for path in sorted(workspace.rglob("*")):
         if path.is_symlink() or not path.is_file():
@@ -67,69 +69,77 @@ def canonical_source_manifest(workspace: Path) -> dict[str, str]:
     return manifest
 
 
-def scan_non_volatile_source_symlinks(workspace: Path) -> tuple[list[str], bool]:
-    """Returns (sorted symlink paths, complete) without following/reading targets.
+_WORKSPACE_OUTPUTS = frozenset({".factory", ".venv", ".coverage", "build", "dist", "htmlcov"})
+_CACHE_DIRS = frozenset({"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"})
 
-    Any OSError from the root check, directory enumeration or entry inspection
-    marks the scan incomplete while preserving paths found before the error.
-    """
 
-    found: list[str] = []
-    complete = True
+@dataclass
+class GateSourceSnapshot:
+    manifest: dict[str, int | tuple[int, str]] = field(default_factory=dict)
+    symlink_paths: list[str] = field(default_factory=list)
+    complete: bool = True
+
+    @property
+    def cacheable(self) -> bool:
+        return self.complete and not self.symlink_paths
+
+
+def scan_gate_source(workspace: Path) -> GateSourceSnapshot:
+    """Snapshots gate inputs without traversing source symlinks or generated locations."""
+
+    snapshot = GateSourceSnapshot()
     try:
-        if not workspace.is_dir():
-            return found, False
+        root_mode = workspace.lstat().st_mode
     except OSError:
-        return found, False
+        snapshot.complete = False
+        return snapshot
+    if stat.S_ISLNK(root_mode):
+        snapshot.symlink_paths.append(".")
+        return snapshot
+    if not stat.S_ISDIR(root_mode):
+        snapshot.complete = False
+        return snapshot
+    snapshot.manifest["."] = stat.S_IMODE(root_mode)
+
     stack: list[tuple[Path, str]] = [(workspace, "")]
     while stack:
         directory, prefix = stack.pop()
         try:
             with os.scandir(directory) as iterator:
-                entries = sorted(iterator, key=lambda entry: entry.name)
+                entries = list(iterator)
         except OSError:
-            complete = False
+            snapshot.complete = False
             continue
         for entry in entries:
             relative = f"{prefix}/{entry.name}" if prefix else entry.name
+            if relative in _WORKSPACE_OUTPUTS:
+                continue
+            path = Path(entry.path)
             try:
-                is_symlink = entry.is_symlink()
+                mode = entry.stat(follow_symlinks=False).st_mode
+                if stat.S_ISLNK(mode):
+                    snapshot.symlink_paths.append(relative)
+                elif stat.S_ISDIR(mode):
+                    if entry.name in _CACHE_DIRS:
+                        continue
+                    snapshot.manifest[relative] = stat.S_IMODE(mode)
+                    stack.append((path, relative))
+                elif stat.S_ISREG(mode):
+                    snapshot.manifest[relative] = (
+                        stat.S_IMODE(mode),
+                        sha256_bytes(path.read_bytes()),
+                    )
+                else:
+                    snapshot.complete = False
             except OSError:
-                complete = False
-                continue
-            if is_symlink:
-                if not is_volatile_source_path(relative):
-                    found.append(relative)
-                continue
-            if is_volatile_source_path(f"{relative}/placeholder"):
-                continue
-            try:
-                is_directory = entry.is_dir(follow_symlinks=False)
-            except OSError:
-                complete = False
-                is_directory = False
-            if is_directory:
-                stack.append((Path(entry.path), relative))
-    return sorted(found), complete
-
-
-def non_volatile_source_symlink_paths(workspace: Path) -> list[str]:
-    """Lists non-volatile workspace symlink paths without following or reading targets."""
-
-    paths, _complete = scan_non_volatile_source_symlinks(workspace)
-    return paths
-
-
-def canonical_source_digest(workspace: Path) -> str:
-    """Returns the prefixed SHA-256 digest of the reporter-compatible source manifest."""
-
-    return canonical_sha256(canonical_source_manifest(workspace))
+                snapshot.complete = False
+    snapshot.symlink_paths.sort()
+    return snapshot
 
 
 __all__ = [
-    "canonical_source_digest",
+    "GateSourceSnapshot",
     "canonical_source_manifest",
     "is_volatile_source_path",
-    "non_volatile_source_symlink_paths",
-    "scan_non_volatile_source_symlinks",
+    "scan_gate_source",
 ]

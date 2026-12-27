@@ -20,10 +20,10 @@ from factory_harness.state.store import RunStore
 from factory_harness.tools.policy import FileDigest
 from factory_harness.trace import record_trace_event
 
-from service_factory.gates.evidence import GateEvidence
+from service_factory.gates.evidence import GateEvidence, write_gate_evidence_file
 from service_factory.gates.identity import gate_input_digest
 from service_factory.gates.reuse import find_reusable_gate
-from service_factory.gates.source_manifest import scan_non_volatile_source_symlinks
+from service_factory.gates.source_manifest import scan_gate_source
 
 _CITED_FILE_RE = re.compile(r"(?:src|tests)/[A-Za-z0-9_./-]+\.py")
 _OUTPUT_EXCERPT_CHARS = 4000
@@ -225,18 +225,6 @@ def _attempt_evidence_dir(run_dir: Path, attempt: int) -> Path:
     directory = run_dir / "evidence" / f"attempt-{attempt}"
     directory.mkdir(parents=True, exist_ok=True)
     return directory
-
-
-def _write_evidence_file(
-    run_dir: Path,
-    gate: GateEvidence,
-    redactor: Redactor,
-    attempt: int,
-) -> None:
-    evidence_dir = _attempt_evidence_dir(run_dir, attempt)
-    payload = redactor.redact_value(gate.model_dump(mode="json"))
-    path = evidence_dir / f"{gate.gate_id}.json"
-    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def _artifact(run_dir: Path, path: Path) -> FileDigest:
@@ -579,16 +567,14 @@ def run_verifier_gates(
     definitions = _gate_definitions()
     gates: list[GateEvidence] = []
     for gate_id in ("G3", "G4", "G5"):
-        symlink_paths, symlink_scan_complete = scan_non_volatile_source_symlinks(workspace)
+        source = scan_gate_source(workspace)
         input_digest = gate_input_digest(
             workspace=workspace,
             gate_id=gate_id,
             gate_definition=definitions[gate_id],
             environment=_environment(workspace),
-            source_symlink_paths=symlink_paths,
-            source_scan_complete=symlink_scan_complete,
+            source_snapshot=source,
         )
-        allow_reuse = symlink_scan_complete and not symlink_paths
         reusable = (
             find_reusable_gate(
                 store=store,
@@ -597,7 +583,7 @@ def run_verifier_gates(
                 gate_id=gate_id,
                 input_digest=input_digest,
             )
-            if allow_reuse
+            if source.cacheable
             else None
         )
         if reusable is not None:
@@ -637,7 +623,7 @@ def run_verifier_gates(
                 attempt=attempt,
                 input_digest=input_digest,
             )
-        gates.append(gate)
+        write_gate_evidence_file(run_dir, gate, redactor, attempt=attempt)
         store.record_gate_evidence(
             run_id,
             gate_id=gate.gate_id,
@@ -651,7 +637,7 @@ def run_verifier_gates(
             facts=gate.facts,
             artifacts=[artifact.model_dump(mode="json") for artifact in gate.artifacts],
         )
-        _write_evidence_file(run_dir, gate, redactor, attempt)
+        gates.append(gate)
     return gates
 
 

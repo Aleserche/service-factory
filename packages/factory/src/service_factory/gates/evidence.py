@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any, Literal
 
 from factory_harness.tools.policy import FileDigest
@@ -36,13 +38,20 @@ def write_gate_evidence_file(
     *,
     attempt: int = 0,
 ) -> str:
-    """Writes one redacted gate evidence JSON file and returns its relative path."""
-
-    import json
+    """Atomically writes redacted gate evidence JSON and returns its relative path."""
 
     evidence_dir = Path(run_dir) / "evidence" / f"attempt-{attempt}"
     evidence_dir.mkdir(parents=True, exist_ok=True)
     payload = redactor.redact_value(gate.model_dump(mode="json"))
     target = evidence_dir / f"{gate.gate_id}.json"
-    target.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    temporary = NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=evidence_dir, suffix=".tmp", delete=False
+    )
+    temporary_path = Path(temporary.name)
+    try:
+        with temporary:
+            temporary.write(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+        temporary_path.replace(target)
+    finally:
+        temporary_path.unlink(missing_ok=True)
     return target.relative_to(run_dir).as_posix()

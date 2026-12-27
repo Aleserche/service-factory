@@ -1240,6 +1240,7 @@ def test_resumed_pipeline_with_kubernetes_target_writes_passing_kubernetes_repor
             ("FACTORY_ARGOCD_TOKEN", ARGOCD_TOKEN),
             ("FACTORY_ARGOCD_APP", "pingpong-test"),
             ("FACTORY_ARGOCD_VERIFY_TLS", "false"),
+            ("KAFKA_BOOTSTRAP_SERVERS", kafka_bootstrap),
             ("KAFKA_SASL_PASSWORD", KAFKA_SECRET_PASSWORD),
         ):
             monkeypatch.setenv(key, value)
@@ -1268,9 +1269,7 @@ def test_resumed_pipeline_with_kubernetes_target_writes_passing_kubernetes_repor
             return target
 
         monkeypatch.setattr(resume_module, "make_release_target", factory)
-        code, out, err = resume(
-            run_id, capsys, kafka_bootstrap=kafka_bootstrap, monkeypatch=monkeypatch
-        )
+        code, out, err = resume(run_id, capsys)
         assert code == 0, (out, err)
         assert "status: completed" in out
         assert target_holder and target_holder[0]._port_forward is None
@@ -1589,12 +1588,11 @@ def test_resumed_pipeline_with_unavailable_kubernetes_config_writes_failed_repor
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    run_dir, run_id = start_paused_run(monkeypatch, tmp_path, capsys, PINGPONG_DIR)
-    approve(run_id, capsys)
     monkeypatch.setenv("FACTORY_TARGET", "kubernetes")
-    code, out, err = resume(
-        run_id, capsys, kafka_bootstrap=kafka_bootstrap, monkeypatch=monkeypatch
-    )
+    monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", kafka_bootstrap)
+    run_dir, run_id = start_paused_run(monkeypatch, tmp_path, capsys, PINGPONG_DIR)
+    approve(run_id, capsys, note=f"approved broker {kafka_bootstrap}")
+    code, out, err = resume(run_id, capsys)
     assert code == 1
     assert "status: failed" in out
     assert "target_unavailable" in err
@@ -1621,3 +1619,10 @@ def test_resumed_pipeline_with_unavailable_kubernetes_config_writes_failed_repor
     assert statuses["G9"] == "not_run"
     assert (run_dir / "report.md").is_file()
     assert (run_dir / "artifacts" / "release_verify" / "release_evidence.json").is_file()
+    for relative in (
+        "artifacts/human_gate/approval_record.json",
+        "trace.jsonl",
+        "report.json",
+        "report.md",
+    ):
+        assert kafka_bootstrap not in (run_dir / relative).read_text(encoding="utf-8"), relative

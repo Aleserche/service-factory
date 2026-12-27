@@ -437,11 +437,24 @@ def reject_run(
     )
 
 
-def _load_approval_artifact_payload(
+def load_committed_approval_payload(
     run_store: RunStore,
     run_dir: str | Path,
     run_id: str,
-) -> dict[str, Any]:
+    approval: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Returns the approved payload and artifact metadata bound to its checkpoint and row."""
+
+    if approval.get("decision") != "yes":
+        raise ApprovalDigestMismatchError("no approved approval record for run")
+    expected_step = (
+        "approval_yes" if approval.get("source_artifact_digest") is None else "approval_replay"
+    )
+    checkpoint = run_store.latest_checkpoint(
+        run_id, stage="human_gate", artifact_type=ARTIFACT_APPROVAL_RECORD
+    )
+    if checkpoint is None or checkpoint.get("step") != expected_step:
+        raise ApprovalDigestMismatchError("missing checkpoint for recorded approval decision")
     artifact_row = next(
         (
             row
@@ -453,6 +466,10 @@ def _load_approval_artifact_payload(
     )
     if artifact_row is None:
         raise ApprovalDigestMismatchError("missing committed human_gate/approval_record artifact")
+    if artifact_row.get("path") != checkpoint.get("artifact_path") or artifact_row.get(
+        "sha256"
+    ) != checkpoint.get("artifact_sha256"):
+        raise ApprovalDigestMismatchError("approval artifact index does not match checkpoint")
     artifact_path = Path(str(artifact_row["path"]))
     if not artifact_path.is_absolute():
         artifact_path = Path(run_dir) / artifact_path
@@ -480,22 +497,7 @@ def _load_approval_artifact_payload(
         or document.get("artifact_type") != ARTIFACT_APPROVAL_RECORD
     ):
         raise ApprovalDigestMismatchError("approval artifact envelope does not match run binding")
-    return document["payload"]
-
-
-def verify_recorded_approval(
-    run_store: RunStore,
-    run_dir: str | Path,
-    run_id: str,
-    *,
-    target_scope_digest: str,
-    manifest: GoldenPathManifest | None = None,
-) -> dict[str, Any]:
-    """Verifies the latest approval record against current artifacts without mutation."""
-    latest = run_store.latest_approval(run_id)
-    if latest is None or latest.get("decision") != "yes":
-        raise ApprovalDigestMismatchError("no approved approval record for run")
-    payload = _load_approval_artifact_payload(run_store, run_dir, run_id)
+    payload = document["payload"]
     binding_fields = (
         "run_id",
         "decision",
@@ -509,18 +511,34 @@ def verify_recorded_approval(
         "note",
         "source_artifact_digest",
     )
-    mismatched = [field for field in binding_fields if payload.get(field) != latest.get(field)]
+    mismatched = [field for field in binding_fields if payload.get(field) != approval.get(field)]
     if mismatched:
         raise ApprovalDigestMismatchError(
             "approval artifact mismatch for fields: " + ", ".join(mismatched)
         )
     if payload.get("schema_version") != "2":
         raise ApprovalDigestMismatchError("approval artifact schema_version must be '2'")
-    recorded_scope = payload.get("target_scope_digest")
-    if not _is_scope_digest(recorded_scope):
+    if not _is_scope_digest(payload.get("target_scope_digest")):
         raise ApprovalDigestMismatchError(
             "approval artifact target_scope_digest is missing or invalid"
         )
+    return payload, artifact_row
+
+
+def verify_recorded_approval(
+    run_store: RunStore,
+    run_dir: str | Path,
+    run_id: str,
+    *,
+    target_scope_digest: str,
+    manifest: GoldenPathManifest | None = None,
+) -> dict[str, Any]:
+    """Verifies the latest approval record against current artifacts without mutation."""
+    latest = run_store.latest_approval(run_id)
+    if latest is None:
+        raise ApprovalDigestMismatchError("no approved approval record for run")
+    payload, _ = load_committed_approval_payload(run_store, run_dir, run_id, latest)
+    recorded_scope = payload["target_scope_digest"]
     if recorded_scope != target_scope_digest:
         raise ApprovalDigestMismatchError(
             "approval target scope digest mismatch: "
@@ -681,6 +699,7 @@ __all__ = [
     "approve_run",
     "compute_run_digests",
     "import_recorded_approval",
+    "load_committed_approval_payload",
     "pause_duration_seconds",
     "reject_run",
     "verify_recorded_approval",

@@ -22,7 +22,8 @@ LOCAL_TARGET_ACTIONS: tuple[str, ...] = (
 KUBERNETES_TARGET_ACTIONS: tuple[str, ...] = (
     "build_and_push_image",
     "commit_gitops",
-    "sync_argocd",
+    "push_gitops_branch",
+    "read_argocd_status",
     "wait_ready",
     "smoke",
     "observability_check",
@@ -97,6 +98,7 @@ def _path_text(value: Path | None) -> str | None:
 
 def _kubernetes_parameters_resolved(config: FactoryConfig) -> dict[str, str | None]:
     registry = _optional_text(config.registry)
+    kafka_endpoint = _optional_text(config.kafka_bootstrap_servers)
     return {
         "registry": registry.rstrip("/") if registry is not None else None,
         "buildkit_addr": _optional_text(config.buildkit_addr),
@@ -106,6 +108,7 @@ def _kubernetes_parameters_resolved(config: FactoryConfig) -> dict[str, str | No
         "argocd_url": _optional_text(config.argocd_url),
         "argocd_app": _optional_text(config.argocd_app),
         "kubeconfig": _path_text(config.kubeconfig),
+        "kafka_endpoint_digest": canonical_sha256(kafka_endpoint) if kafka_endpoint else None,
     }
 
 

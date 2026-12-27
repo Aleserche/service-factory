@@ -40,10 +40,9 @@ from service_factory.gates.reporter import gate_evidence_is_valid
 from service_factory.gates.reuse import find_reusable_gate
 from service_factory.gates.runner import run_verifier_gates
 from service_factory.gates.source_manifest import (
-    canonical_source_digest,
     canonical_source_manifest,
     is_volatile_source_path,
-    non_volatile_source_symlink_paths,
+    scan_gate_source,
 )
 from service_factory.golden_path.manifest import load_template_manifest
 from service_factory.pipeline import build as build_module
@@ -327,7 +326,6 @@ def test_gate_input_digest_changes_with_workspace_and_gate_inputs(tmp_path: Path
     assert "__pycache__/app.cpython-314.pyc" not in manifest
     assert ".coverage" not in manifest
     assert ".factory/state.json" not in manifest
-    assert canonical_source_digest(workspace).startswith("sha256:")
     assert is_volatile_source_path("__pycache__/app.cpython-314.pyc") is True
     assert is_volatile_source_path(".factory/render_attribution.json") is True
     assert is_volatile_source_path("src/app.py") is False
@@ -529,6 +527,59 @@ def test_run_verifier_gates_reuses_only_latest_valid_pass_for_same_inputs(
         store.close()
 
 
+@pytest.mark.parametrize(
+    "relative",
+    ["tests/unit/helper.sh", "tests/unit/fixtures/report.json", "tests/unit/build/input.txt"],
+)
+def test_gate_reuse_invalidated_by_fixture_edits_and_permission_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relative: str
+) -> None:
+    workspace, run_dir, store, fake = _setup_case(tmp_path, "changed-input", monkeypatch)
+    source = workspace / relative
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_text("original\n", encoding="utf-8")
+    source.chmod(0o755)
+    with store:
+        before = _run_gates(workspace, run_dir, store)
+        if source.suffix == ".sh":
+            source.chmod(0o644)
+        else:
+            source.write_text("changed\n", encoding="utf-8")
+        after = _run_gates(workspace, run_dir, store, attempt=1)
+        assert after[1].facts["input_digest"] != before[1].facts["input_digest"]
+        assert fake.counts()["G4"] == 2
+
+
+def test_gate_reuse_never_reads_or_reuses_a_symlinked_workspace_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace, run_dir, store, fake = _setup_case(tmp_path, "linked-root", monkeypatch)
+    with store:
+        before = _run_gates(workspace, run_dir, store)
+        relocated = workspace.rename(tmp_path / "relocated")
+        workspace.symlink_to(relocated, target_is_directory=True)
+        original_read_bytes = Path.read_bytes
+
+        def read_bytes(path: Path) -> bytes:
+            assert not path.resolve().is_relative_to(relocated), path
+            return original_read_bytes(path)
+
+        def scandir(path: Path) -> AbstractContextManager[Iterator[os.DirEntry[str]]]:
+            assert not path.resolve().is_relative_to(relocated), path
+            return os.scandir(path)
+
+        monkeypatch.setattr(Path, "read_bytes", read_bytes)
+        monkeypatch.setattr(source_manifest_module, "os", SimpleNamespace(scandir=scandir))
+        assert canonical_source_manifest(workspace) == {}
+        after = _run_gates(workspace, run_dir, store, attempt=1)
+        assert after[1].facts["input_digest"] != before[1].facts["input_digest"]
+        _run_gates(workspace, run_dir, store, attempt=2)
+        assert fake.counts() == {"G3": 3, "G4": 3, "G5": 3}
+        assert not [
+            event for event in store.list_trace_events(RUN_ID) if event["event"] == "gate_reused"
+        ]
+
+
 def test_run_verifier_gates_disables_reuse_when_non_volatile_symlink_present(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -540,7 +591,7 @@ def test_run_verifier_gates_disables_reuse_when_non_volatile_symlink_present(
         linked = workspace / "src" / "linked.py"
         linked.symlink_to(outside)
         assert "src/linked.py" not in canonical_source_manifest(workspace)
-        assert non_volatile_source_symlink_paths(workspace) == ["src/linked.py"]
+        assert scan_gate_source(workspace).symlink_paths == ["src/linked.py"]
 
         _run_gates(workspace, run_dir, store)
         assert fake.counts() == {"G3": 1, "G4": 1, "G5": 1}
@@ -641,13 +692,11 @@ def test_incomplete_symlink_scan_disables_reuse(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from service_factory.gates.source_manifest import scan_non_volatile_source_symlinks
-
     workspace, run_dir, store, fake = _setup_case(tmp_path, "incomplete-scan", monkeypatch)
     try:
-        paths, complete = scan_non_volatile_source_symlinks(workspace)
-        assert paths == []
-        assert complete is True
+        snapshot = scan_gate_source(workspace)
+        assert snapshot.symlink_paths == []
+        assert snapshot.complete is True
         _run_gates(workspace, run_dir, store)
         assert fake.counts() == {"G3": 1, "G4": 1, "G5": 1}
 
@@ -662,9 +711,9 @@ def test_incomplete_symlink_scan_disables_reuse(
                 return getattr(real_os, name)
 
         monkeypatch.setattr(source_manifest_module, "os", _FailingOs())
-        blocked_paths, blocked_complete = scan_non_volatile_source_symlinks(workspace)
-        assert blocked_paths == []
-        assert blocked_complete is False
+        blocked = scan_gate_source(workspace)
+        assert blocked.symlink_paths == []
+        assert blocked.complete is False
 
         _run_gates(workspace, run_dir, store)
         assert fake.counts() == {"G3": 2, "G4": 2, "G5": 2}
@@ -735,7 +784,7 @@ def test_volatile_symlink_does_not_disable_reuse(
         volatile = workspace / "__pycache__" / "ignored.py"
         volatile.parent.mkdir(parents=True, exist_ok=True)
         volatile.symlink_to(outside)
-        assert non_volatile_source_symlink_paths(workspace) == []
+        assert scan_gate_source(workspace).symlink_paths == []
 
         _run_gates(workspace, run_dir, store)
         _run_gates(workspace, run_dir, store)
@@ -791,9 +840,8 @@ def test_gate_input_identity_does_not_read_symlink_target_contents(
         environment=environment,
     )
     assert digest.startswith("sha256:")
-    assert canonical_source_digest(workspace).startswith("sha256:")
     assert "src/linked_pkg" not in canonical_source_manifest(workspace)
-    assert non_volatile_source_symlink_paths(workspace) == ["src/linked_pkg"]
+    assert scan_gate_source(workspace).symlink_paths == ["src/linked_pkg"]
     assert target_reads == []
 
 
@@ -1120,6 +1168,29 @@ def test_find_reusable_gate_rejects_corrupt_rows_and_unsafe_artifacts(
         )
     finally:
         store.close()
+
+
+def test_gate_json_write_failure_cannot_leave_a_reusable_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace, run_dir, store, fake = _setup_case(tmp_path, "gate-json-crash", monkeypatch)
+    with store:
+        with monkeypatch.context() as patch:
+            original_replace = Path.replace
+
+            def replace(path: Path, target: Path) -> Path:
+                if target == run_dir / "evidence" / "attempt-0" / "G3.json":
+                    raise InjectedCrash()
+                return original_replace(path, target)
+
+            patch.setattr(Path, "replace", replace)
+            with pytest.raises(InjectedCrash):
+                _run_gates(workspace, run_dir, store)
+
+        assert store.list_gate_evidence(RUN_ID) == []
+        _run_gates(workspace, run_dir, store)
+        assert fake.counts()["G3"] == 2
+        assert (run_dir / "evidence" / "attempt-0" / "G3.json").is_file()
 
 
 def test_run_verifier_gates_persists_green_gate_before_later_gate_crashes(
