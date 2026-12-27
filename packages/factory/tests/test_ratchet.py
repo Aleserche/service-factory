@@ -194,6 +194,7 @@ def test_real_ledger_passes_and_is_read_only() -> None:
         ('schema_version: "1"\nschema_version: "1"\n', "schema_version", "line 2, column 1"),
         ("lessons:\n  - id: first\n    id: second\n", "id", "line 3, column 5"),
         ("lessons:\n  - <<: {id: first, id: second}\n", "id", "line 2, column 21"),
+        ("lessons:\n  - &key id: first\n    *key: second\n", "id", "line 3, column 5"),
     ],
 )
 def test_duplicate_yaml_keys_are_rejected(
@@ -710,6 +711,97 @@ def test_import_time_xfail_invalidates_unrelated_node(
     assert any("calls pytest.xfail" in finding for finding in findings), findings
 
 
+def test_class_test_method_skip_does_not_invalidate_same_named_top_level_node(
+    tmp_path: Path,
+) -> None:
+    source = (
+        "import pytest\n"
+        "class TestGroup:\n"
+        "    def test_target(self):\n"
+        "        pytest.skip('method skip')\n"
+        "def test_target():\n"
+        "    pass\n"
+    )
+
+    assert _node_findings_for_source(tmp_path, source, "test_target") == []
+
+
+def test_conditional_test_skip_only_invalidates_its_own_node(tmp_path: Path) -> None:
+    source = (
+        "import pytest\n"
+        "if True:\n"
+        "    def test_other():\n"
+        "        pytest.skip('conditional test skip')\n"
+        "def test_target():\n"
+        "    pass\n"
+    )
+
+    assert _node_findings_for_source(tmp_path, source, "test_target") == []
+    findings = _node_findings_for_source(tmp_path, source, "test_other")
+    assert len(findings) == 1 and "calls pytest.skip at line 4" in findings[0], findings
+
+
+@pytest.mark.parametrize(
+    ("before_test", "test_body"),
+    [
+        ("if True:\n    import pytest as p\nelse:\n    p.skip('dead branch')\n", "    pass\n"),
+        ("import pytest as p\nif False:\n    p.skip('dead branch')\n", "    pass\n"),
+        ("import pytest as p\n", "    if False:\n        p.skip('dead branch')\n"),
+    ],
+)
+def test_statically_dead_branch_does_not_report_skip(
+    tmp_path: Path, before_test: str, test_body: str
+) -> None:
+    source = f"{before_test}def test_target():\n{test_body}"
+
+    assert _node_findings_for_source(tmp_path, source, "test_target") == []
+
+
+def test_dead_branch_cannot_replace_live_function_alias(tmp_path: Path) -> None:
+    source = (
+        "def test_target():\n"
+        "    if True:\n"
+        "        import pytest as p\n"
+        "    else:\n"
+        "        p = None\n"
+        "    p.skip('runtime skip')\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_target")
+
+    assert len(findings) == 1 and "calls pytest.skip at line 6" in findings[0], findings
+
+
+def test_assignment_in_dead_branch_still_declares_local_name(tmp_path: Path) -> None:
+    source = (
+        "import pytest as p\n"
+        "def test_target():\n"
+        "    if False:\n"
+        "        p = None\n"
+        "    p.skip('unbound local')\n"
+    )
+
+    assert _node_findings_for_source(tmp_path, source, "test_target") == []
+
+
+def test_unknown_condition_traverses_both_branches(tmp_path: Path) -> None:
+    source = (
+        "import pytest\n"
+        "if condition():\n"
+        "    pytest.skip('first branch')\n"
+        "else:\n"
+        "    pytest.xfail('second branch')\n"
+        "def test_target():\n"
+        "    pass\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_target")
+
+    assert len(findings) == 2, findings
+    assert any("calls pytest.skip at line 3" in finding for finding in findings), findings
+    assert any("calls pytest.xfail at line 5" in finding for finding in findings), findings
+
+
 def test_pytest_param_unpacked_literal_marks_docker_is_rejected(tmp_path: Path) -> None:
     source = (
         "import pytest\n\n\n"
@@ -843,6 +935,8 @@ def test_pytest_param_named_options_with_mark_are_rejected(tmp_path: Path, unpac
     ("initial_options", "mutation", "later_mutation", "marked"),
     [
         ("{'marks': pytest.mark.docker}", "EXTRA.pop('marks')", "", False),
+        ("{'marks': pytest.mark.docker}", "removed = EXTRA.pop('marks')", "", False),
+        ("{'marks': pytest.mark.docker}", "removed: object = EXTRA.pop('marks')", "", False),
         ("{'marks': pytest.mark.docker}", "del EXTRA['marks']", "", False),
         ("{'marks': pytest.mark.docker}", "EXTRA['marks'] = ()", "", False),
         ("{'marks': pytest.mark.docker}", "EXTRA.clear()", "", False),
@@ -858,6 +952,32 @@ def test_pytest_param_named_options_with_mark_are_rejected(tmp_path: Path, unpac
             "EXTRA.clear()",
             "EXTRA.update({'marks': pytest.mark.docker})",
             False,
+        ),
+        (
+            "{'marks': pytest.mark.docker}",
+            "replacement = pytest.mark.docker\nreplacement = ()\nEXTRA['marks'] = replacement",
+            "",
+            False,
+        ),
+        (
+            "{'marks': pytest.mark.docker}",
+            "replacement = [pytest.mark.docker]\nreplacement = ()\n"
+            "EXTRA.update({'marks': replacement})",
+            "",
+            False,
+        ),
+        (
+            "{}",
+            "replacement = [pytest.mark.docker]\nEXTRA['marks'] = replacement",
+            "replacement = ()",
+            True,
+        ),
+        (
+            "{}",
+            "replacement = ()\nif condition():\n    replacement = pytest.mark.docker\n"
+            "EXTRA.update({'marks': replacement})",
+            "",
+            True,
         ),
     ],
 )
