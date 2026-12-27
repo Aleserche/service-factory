@@ -95,7 +95,7 @@ Muse Ember 1.1 PingPong workspace is in
   through the same G1–G9 gates (one run per model; table above).
 - **Auditable boundary:** durable SQLite state, digest-bound approvals, per-run
   reports/metrics/traces, sanitized published evidence and a clean `make scan-published`;
-  `make check` passes 513 tests.
+  `make check` passes 849 tests on this branch.
 - **Independent review:** the generated Muse Ember 1.1 workspace scored 7/10 in a medium
   code audit; all findings and evidence are recorded in `docs/live-runs/REVIEW.md`.
 
@@ -189,7 +189,9 @@ evidence the same way with `uv run python scripts/scan_published.py docs/live-ru
 | `make publish` | Regenerate sanitized `docs/runs/{pingpong,faults,consecutive}/` from fresh offline runs plus aggregates, then scan |
 | `make publish-pingpong` | Regenerate only `docs/runs/pingpong/` |
 | `make scan-published` | Deterministic secret/private-address/kubeconfig/machine-path scan of `docs/runs/` |
-| `make check` | Format, lint, type check, import-architecture boundary, rejection corpus, service-agnostic scans and non-Docker tests (no Docker required) |
+| `make check` | Format, lint, type check, import-architecture boundary, rejection corpus, service-agnostic scans, static ratchet check and non-Docker tests (no Docker required) |
+| `make ratchet` | Validate the ratchet ledger and boundary anchors, then run every referenced regression node and verify its JUnit result |
+| `make eval-ratchet` | Docker-backed 3-sample held-out ratchet evaluation over scripted fixtures, checking deterministic outcomes and wall time against a 2σ noise floor |
 | `make eval` | Docker-backed evaluation gate: `make demo`, full Docker-marked suite (echo-chain end-to-end, fault suite 3/3 + aggregate, metrics coverage, five consecutive runs, release/report/target tests) and published-tree scan |
 | `make bench-gates` | Paired serial vs parallel verifier-gate benchmark on rendered `specs/pingpong` (Docker required; 3 samples by default) |
 | `make test` | Run the full pytest suite (including Docker-marked tests) |
@@ -354,6 +356,65 @@ external Kafka broker. Run
 it prints per-sample per-gate and total wall times plus per-pair saving and
 median/min/max, and exits non-zero if any gate fails.
 
+### Ratchet lessons
+
+Every recorded failure class is pinned to the layer that owns it in the versioned,
+human-curated ledger `ratchet/lessons.yaml`. Each lesson maps a failure class to one
+owning layer (`harness`, `harness_memory`, `loop` or `graph`), a one-line rule, the
+production `module:symbol` enforcement points, existing non-Docker regression pytest
+nodes and held-out fixture slugs; lessons touching a verifier, evidence or approval
+boundary also carry that boundary tag. The ledger records rules, not prompts or
+transcripts: there is no runtime lesson injection, autonomous lesson generation or
+prompt-only advice.
+
+The checker (`service_factory.ratchet`, run by `scripts/check_ratchet.py`) is read-only
+and additive-only: it has no write, waive, downgrade, skip or relax operation. `make
+check` runs the static check, which validates the schema, required lesson IDs and
+classifications, coverage of all four layers, importable production enforcement symbols
+and regression nodes that exist, are not Docker-marked and are not skipped or xfailed.
+Hard-coded anchors in package source (`REQUIRED_LESSONS`, `REQUIRED_BOUNDARY_CANARIES`
+and `REQUIRED_BOUNDARY_ENFORCEMENT`) require every required lesson and each
+verifier/evidence/approval boundary's canaries and enforcement symbols, so trimming or
+reclassifying a ledger entry fails the check. `make ratchet` additionally runs every
+unique regression node through pytest with a temporary JUnit XML file and fails unless
+each requested node executed and passed.
+
+The ledger includes the previously deferred symlinked-workspace-root manual-edit
+lesson (`symlinked-workspace-root-manual-edits`, failure class
+`symlinked-root-false-manual-edits`, layer `loop`, boundary `evidence`):
+`compute_manual_edits` resolves only the workspace root link before scanning the
+canonical non-volatile manifest, so attributed files are not reported missing through a
+symlinked root while a real edit is still detected. Inner symlinks remain untraversed
+and fail-closed, and gate reuse still refuses a symlinked workspace root. Level-5
+residual cleanup findings (residual cleanup TOCTOU windows and the mode-000 room cleanup
+regression) remain parked and are not ledger lessons until an enforced fix and passing
+regression exist; they are known residual risks, not active rules.
+
+### Held-out ratchet evaluation
+
+Measured on 2026-12-27 on the Linux host running the evaluation, on the rendered
+scripted `pingpong`, `echo-chain` and `fault-suite` fixtures with `LocalTarget` and
+Docker/Kafka, 3 samples (`make eval-ratchet`, i.e.
+`uv run python scripts/eval_ratchet.py --samples 3`, Docker required):
+
+| fixture / scenario | deterministic passes | wall median | wall min | wall max | 2σ noise floor |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `pingpong` | 3/3 | 22.298 s | 22.089 s | 28.476 s | 7.257 s |
+| `echo-chain` | 3/3 | 33.423 s | 31.809 s | 33.445 s | 1.877 s |
+| `fault-suite`: crash/resume | 3/3 | 22.425 s | 22.372 s | 23.443 s | 1.207 s |
+| `fault-suite`: duplicate output | 3/3 | 23.736 s | 23.334 s | 23.741 s | 0.467 s |
+| `fault-suite`: flaky tool | 3/3 | 21.904 s | 21.718 s | 21.985 s | 0.274 s |
+
+The deterministic outcome vector — overall status, ordered G1–G9 gate statuses,
+manual-edit count, verification report status/repair attempts/stop reason and all
+counter-type metric samples with labels and values — was identical in 3/3 samples for
+every fixture and scenario, with every run passing G1–G9 with zero manual edits, zero
+repair attempts and zero limit hits. The 2σ noise floor is twice the sample sigma of
+the three wall-clock samples. No speed change is claimed within the noise floor
+(differences inside 2σ are not reported as improvements or regressions), while
+deterministic counters are compared exactly across samples; `--json-out`/`--baseline`
+save and compare later runs.
+
 ## Publishing and profile link
 
 The repository is self-contained and publish-ready. To publish it:
@@ -374,6 +435,8 @@ The repository is self-contained and publish-ready. To publish it:
 
 - `packages/harness` — generic staged-pipeline runtime, tools, state, faults, metrics
 - `packages/factory` — spec validation, planner/generator, gates, release targets, CLI
+- `ratchet/` — versioned ratchet lessons ledger binding failure classes to layers,
+  enforcement symbols, regression nodes and held-out fixtures
 - `specs/`, `fixtures/`, `approvals/` — service fixtures, scripted/fault fixtures and the
   recorded demo approval
 - `scripts/` — demo, evaluation and publication automation
