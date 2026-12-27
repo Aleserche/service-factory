@@ -1,0 +1,319 @@
+schema_version: "1"
+held_out:
+  - pingpong
+  - echo-chain
+  - fault-suite
+lessons:
+  - id: protected-files-read-only
+    failure_class: protected-file-write
+    symptom: "Builder or repair edits a protected template, manifest or gate file."
+    layer: harness
+    rule: "Workspace tools reject writes to protected paths before any filesystem mutation."
+    enforced_by:
+      - factory_harness.tools.executor:ToolExecutor
+      - factory_harness.tools.policy:check_protected_files
+      - factory_harness.tools:verify_protected_files
+    regression:
+      - packages/harness/tests/test_tools.py::test_tool_executor_protected_write_is_fatal_and_integrity_check_detects_tamper
+      - packages/factory/tests/test_build_pipeline.py::test_protected_file_write_fails_builder_without_build_manifest
+      - packages/factory/tests/test_build_pipeline.py::test_repair_protected_write_is_rejected
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: null
+    origin: "levels 2-3"
+  - id: gate-environment-allowlist
+    failure_class: gate-secret-leak
+    symptom: "Gate subprocesses inherit factory secrets or authenticated broker settings."
+    layer: harness
+    rule: "Gate subprocesses receive only the allowlisted minimal environment without factory secrets."
+    enforced_by:
+      - service_factory.gates.runner:_environment
+    regression:
+      - packages/factory/tests/test_build_pipeline.py::test_gate_environment_excludes_factory_secrets
+      - packages/factory/tests/test_build_pipeline.py::test_gate_environment_hides_bootstrap_and_sasl_credentials
+      - packages/factory/tests/test_build_pipeline.py::test_gate_environment_keeps_plaintext_kafka_bootstrap
+    fixtures:
+      - pingpong
+      - echo-chain
+      - fault-suite
+    boundary: null
+    origin: "level 3 review"
+  - id: gate-room-descriptor-containment
+    failure_class: gate-room-cleanup-escape
+    symptom: "Gate room preparation or cleanup follows a replaced path or symlink outside the rooms."
+    layer: harness
+    rule: "Gate rooms stay pinned to verified run-directory and rooms-root descriptors and remove entries without following links."
+    enforced_by:
+      - service_factory.gates.isolation:gate_room_lifecycle
+      - service_factory.gates.isolation:GateRooms
+      - service_factory.gates.isolation:remove_gate_rooms
+      - service_factory.gates.isolation:_open_verified_directory
+    regression:
+      - packages/factory/tests/test_gate_isolation.py::test_remove_gate_rooms_refuses_symlinked_run_ancestor
+      - packages/factory/tests/test_gate_isolation.py::test_prepare_gate_room_rejects_wrong_rooms_root_without_touching_outside
+      - packages/factory/tests/test_gate_isolation.py::test_prepare_gate_room_cleanup_does_not_follow_replaced_rooms_root_symlink
+      - packages/factory/tests/test_parallel_gates.py::test_parallel_gates_cleanup_preserves_replacement_tree
+    fixtures:
+      - pingpong
+      - echo-chain
+      - fault-suite
+    boundary: verifier
+    origin: "level 5 final fix"
+  - id: unsupported-fs-serial-fallback
+    failure_class: unsupported-fs-api-import-crash
+    symptom: "Importing the factory on platforms without directory descriptor flags aborts unrelated commands."
+    layer: harness
+    rule: "Missing directory-descriptor flags select the serial gate path instead of failing import."
+    enforced_by:
+      - service_factory.gates.isolation:_ROOMS_SUPPORTED
+      - service_factory.gates.runner:run_verifier_gates
+    regression:
+      - packages/factory/tests/test_parallel_gates.py::test_missing_room_flags_allow_import_and_serial_fallback
+    fixtures: []
+    boundary: null
+    origin: "level 5 final review"
+  - id: resume-skips-completed-builder
+    failure_class: resume-repeats-completed-builder
+    symptom: "Resume after builder handoff re-enters builder and repeats model calls or side effects."
+    layer: harness_memory
+    rule: "Resume dispatches on persisted next_stage and enters verifier only with a valid committed builder manifest and workspace."
+    enforced_by:
+      - service_factory.pipeline.resume:validate_resume_inputs
+      - service_factory.pipeline.resume:resume_run
+    regression:
+      - packages/factory/tests/test_build_pipeline.py::test_resume_verifier_entry_skips_builder_and_continues
+      - packages/factory/tests/test_build_pipeline.py::test_resume_verifier_state_requires_builder_evidence_and_workspace
+      - packages/factory/tests/test_build_pipeline.py::test_resume_verifier_charges_builder_against_run_iteration_limit
+      - packages/factory/tests/test_build_pipeline.py::test_resume_verifier_rejects_invalid_committed_builder_manifest
+    fixtures:
+      - pingpong
+      - echo-chain
+      - fault-suite
+    boundary: null
+    origin: "level 2"
+  - id: pending-tool-reconciliation
+    failure_class: duplicate-tool-side-effect
+    symptom: "Crash after a write side effect or duplicate response repeats writes or ledger rows."
+    layer: harness_memory
+    rule: "Tool execution is idempotent by call identity and reconciles pending writes without repeating committed side effects."
+    enforced_by:
+      - factory_harness.tools.executor:ToolExecutor
+      - factory_harness.loop:run_tool_loop
+    regression:
+      - packages/harness/tests/test_tools.py::test_duplicate_write_is_suppressed_and_pending_write_reconciles
+      - packages/harness/tests/test_store.py::test_tool_call_ledger_lifecycle_and_idempotency
+    fixtures:
+      - fault-suite
+    boundary: null
+    origin: "fault suite"
+  - id: gate-reuse-input-identity
+    failure_class: stale-gate-pass-reused
+    symptom: "Changed workspace content, modes, gate inputs, symlinks or evidence still reuse an old green pass."
+    layer: harness_memory
+    rule: "Reuse requires the latest valid green pass whose input identity and referenced evidence digests match the current snapshot."
+    enforced_by:
+      - service_factory.gates.reuse:find_reusable_gate
+      - service_factory.gates.identity:gate_input_digest
+      - service_factory.gates.source_manifest:scan_gate_source
+    regression:
+      - packages/factory/tests/test_gate_reuse.py::test_gate_input_digest_changes_with_workspace_and_gate_inputs
+      - packages/factory/tests/test_gate_reuse.py::test_run_verifier_gates_reuses_only_latest_valid_pass_for_same_inputs
+      - packages/factory/tests/test_gate_reuse.py::test_gate_reuse_invalidated_by_fixture_edits_and_permission_changes
+      - packages/factory/tests/test_gate_reuse.py::test_gate_reuse_never_reads_or_reuses_a_symlinked_workspace_root
+      - packages/factory/tests/test_gate_reuse.py::test_run_verifier_gates_disables_reuse_when_non_volatile_symlink_present
+      - packages/factory/tests/test_gate_reuse.py::test_incomplete_symlink_scan_disables_reuse
+      - packages/factory/tests/test_gate_reuse.py::test_complete_symlink_scan_cannot_reuse_passes_from_incomplete_scan
+      - packages/factory/tests/test_gate_reuse.py::test_run_verifier_gates_reruns_only_gate_with_unreadable_artifact
+    fixtures: []
+    boundary: evidence
+    origin: "level 6"
+  - id: evidence-atomic-before-row
+    failure_class: gate-row-without-durable-evidence
+    symptom: "A crash between gate row and evidence file leaves an unusable or inconsistent reusable gate."
+    layer: harness_memory
+    rule: "Gate evidence JSON is written atomically before its gate_evidence row, and reuse requires matching artifacts."
+    enforced_by:
+      - service_factory.gates.evidence:write_gate_evidence_file
+      - service_factory.gates.runner:run_verifier_gates
+      - service_factory.gates.reporter:gate_evidence_is_valid
+    regression:
+      - packages/factory/tests/test_gate_reuse.py::test_gate_json_write_failure_cannot_leave_a_reusable_row
+      - packages/factory/tests/test_gate_reuse.py::test_run_verifier_gates_persists_green_gate_before_later_gate_crashes
+      - packages/factory/tests/test_gate_reuse.py::test_run_verifier_gates_reuses_only_latest_valid_pass_for_same_inputs
+      - packages/factory/tests/test_gate_reuse.py::test_find_reusable_gate_rejects_corrupt_rows_and_unsafe_artifacts
+    fixtures: []
+    boundary: evidence
+    origin: "level 6 final review"
+  - id: factory-contract-test-required
+    failure_class: integration-gate-passes-without-contract-check
+    symptom: "G5 passes on bystander tests while the factory contract test is missing, skipped or failing."
+    layer: loop
+    rule: "G5 passes only when the exact factory contract test node has passed, and resume rejects a stale contract test render."
+    enforced_by:
+      - service_factory.gates.runner:_gate_pytest
+      - service_factory.gates.reporter:gate_evidence_is_valid
+      - service_factory.render:render_contract_test_source
+      - service_factory.pipeline.resume:validate_resume_inputs
+    regression:
+      - packages/factory/tests/test_contract_gate.py::test_g5_requires_exact_factory_contract_test_node
+      - packages/factory/tests/test_contract_gate.py::test_g5_passes_when_exact_factory_contract_node_passes
+      - packages/factory/tests/test_contract_gate.py::test_g5_fails_when_exact_factory_contract_node_fails
+      - packages/factory/tests/test_contract_gate.py::test_g5_does_not_count_skipped_exact_node_with_passing_bystander
+      - packages/factory/tests/test_build_pipeline.py::test_resume_rejects_workspace_without_current_factory_contract_test
+    fixtures:
+      - pingpong
+      - echo-chain
+      - fault-suite
+    boundary: verifier
+    origin: "level 3"
+  - id: repeat-verifier-failure-stops
+    failure_class: repair-loop-repeats-identical-failure
+    symptom: "Repair burns attempts while the substantive verifier failure set is unchanged."
+    layer: loop
+    rule: "Stop before another repair call when the normalized substantive failure signature repeats; timeouts and infrastructure failures are excluded."
+    enforced_by:
+      - service_factory.pipeline.build:_failure_signature
+      - service_factory.pipeline.build:run_verifier_repair_stage
+    regression:
+      - packages/factory/tests/test_build_pipeline.py::test_repeated_verifier_failure_stops_before_next_repair
+      - packages/factory/tests/test_build_pipeline.py::test_verifier_failure_signature
+      - packages/factory/tests/test_build_pipeline.py::test_verifier_failure_signature_rejects_pytest_infrastructure_failures
+      - packages/factory/tests/test_build_pipeline.py::test_verifier_failure_signature_ignores_generated_endpoint_logs
+      - packages/factory/tests/test_build_pipeline.py::test_verifier_failure_signature_rejects_redacted_assertion_operand
+    fixtures: []
+    boundary: null
+    origin: "level 4"
+  - id: malformed-junit-fails-closed
+    failure_class: malformed-junit-treated-as-pass
+    symptom: "Malformed or path-repaired JUnit XML is accepted as passing gate evidence."
+    layer: loop
+    rule: "Unparseable or unknown-encoding JUnit stays a failed gate with parse_ok false after path normalization."
+    enforced_by:
+      - service_factory.gates.runner:_parse_junit
+      - service_factory.gates.runner:_normalize_junit_xml_text
+      - service_factory.gates.runner:_gate_pytest
+    regression:
+      - packages/factory/tests/test_parallel_gates.py::test_pytest_gate_preserves_malformed_junit_parse_failure
+      - packages/factory/tests/test_parallel_gates.py::test_pytest_gate_rejects_originally_malformed_junit_repaired_by_path_normalization
+      - packages/factory/tests/test_parallel_gates.py::test_pytest_gate_handles_unknown_junit_encoding_declaration
+    fixtures: []
+    boundary: evidence
+    origin: "level 5 fix wave"
+  - id: room-paths-normalized-before-redaction
+    failure_class: room-path-redaction-skew
+    symptom: "Parallel room paths leak into logs, facts or JUnit or are redacted before canonical normalization."
+    layer: loop
+    rule: "Normalize verified room paths to the canonical workspace before redaction, JUnit parsing and fact hashing."
+    enforced_by:
+      - service_factory.gates.runner:_normalize_workspace_text
+      - service_factory.gates.runner:_normalize_junit_xml_text
+      - service_factory.gates.runner:_run_command
+    regression:
+      - packages/factory/tests/test_parallel_gates.py::test_static_gate_normalizes_room_path_to_canonical_workspace
+      - packages/factory/tests/test_parallel_gates.py::test_pytest_gate_normalizes_room_path_in_output_output_and_junit
+      - packages/factory/tests/test_parallel_gates.py::test_static_gate_normalizes_room_path_before_redaction
+      - packages/factory/tests/test_parallel_gates.py::test_pytest_gate_normalizes_xml_escaped_room_path
+      - packages/factory/tests/test_parallel_gates.py::test_parallel_gate_failure_evidence_matches_serial
+    fixtures:
+      - pingpong
+      - echo-chain
+      - fault-suite
+    boundary: evidence
+    origin: "level 5"
+  - id: manual-edit-attribution-truthful
+    failure_class: manual-edit-misreport
+    symptom: "Attributed files are reported as manual edits or volatile files counted in the manual-edit report."
+    layer: loop
+    rule: "Manual edits compare canonical non-volatile workspace contents with factory attribution ledgers."
+    enforced_by:
+      - service_factory.gates.reporter:compute_manual_edits
+      - service_factory.gates.source_manifest:canonical_source_manifest
+    regression:
+      - packages/factory/tests/test_release_report.py::test_manual_edits_measure_attributed_unexplained_unaccounted_missing_and_volatile
+    fixtures:
+      - pingpong
+      - echo-chain
+      - fault-suite
+    boundary: evidence
+    origin: "levels 2-6"
+  - id: parallel-gate-isolation-and-fallback
+    failure_class: gate-mutates-shared-workspace
+    symptom: "A gate's cwd-relative writes contaminate another gate's inputs or the canonical workspace, or an ineligible workspace runs in rooms."
+    layer: graph
+    rule: "G3-G5 run concurrently in isolated manifest-verified rooms; non-cacheable snapshots and room-preparation failures use the sequential path."
+    enforced_by:
+      - service_factory.gates.runner:run_verifier_gates
+      - service_factory.gates.isolation:GateRooms
+      - service_factory.gates.isolation:prepare_gate_room
+    regression:
+      - packages/factory/tests/test_parallel_gates.py::test_parallel_gates_overlap_and_finalize_in_gate_order
+      - packages/factory/tests/test_parallel_gates.py::test_parallel_gates_use_distinct_isolated_rooms_and_clean_up
+      - packages/factory/tests/test_parallel_gates.py::test_parallel_and_serial_reuse_interoperate
+      - packages/factory/tests/test_parallel_gates.py::test_parallel_gates_fall_back_to_serial_when_room_preparation_fails_with_reuse
+      - packages/factory/tests/test_parallel_gates.py::test_parallel_gates_fall_back_to_serial_for_symlinked_workspace
+      - packages/factory/tests/test_parallel_gates.py::test_parallel_gate_failure_evidence_matches_serial
+    fixtures:
+      - pingpong
+      - echo-chain
+      - fault-suite
+    boundary: verifier
+    origin: "level 5"
+  - id: parallel-evidence-order-durable
+    failure_class: verifier-evidence-reordered-or-lost
+    symptom: "Parallel gate completion order reorders persisted evidence or loses an already completed earlier gate."
+    layer: graph
+    rule: "Finalize gates in deterministic G3 to G5 order as each becomes ready, keeping earlier gates durable and only earlier gates on worker failure."
+    enforced_by:
+      - service_factory.gates.runner:run_verifier_gates
+      - service_factory.gates.evidence:write_gate_evidence_file
+    regression:
+      - packages/factory/tests/test_parallel_gates.py::test_parallel_gates_persist_earlier_gates_while_later_gate_runs
+      - packages/factory/tests/test_parallel_gates.py::test_parallel_gates_keep_earlier_gates_and_wait_for_workers_on_crash
+      - packages/factory/tests/test_parallel_gates.py::test_parallel_gates_wall_clock_exhausted_raises_before_commands
+    fixtures: []
+    boundary: evidence
+    origin: "level 5"
+  - id: approval-digest-and-scope-bound
+    failure_class: stale-or-unscoped-approval-released
+    symptom: "A missing, tampered, legacy or scope-drifted approval releases work or resumes a run."
+    layer: graph
+    rule: "Approval verification requires artifact, index and checkpoint agreement plus current run digests and target scope digest before any mutation."
+    enforced_by:
+      - service_factory.approvals:verify_recorded_approval
+      - service_factory.approvals:load_committed_approval_payload
+      - service_factory.approvals:compute_run_digests
+      - service_factory.pipeline.resume:validate_resume_inputs
+      - service_factory.release.scope:target_scope_digest
+    regression:
+      - packages/factory/tests/test_build_pipeline.py::test_resume_verifies_approval_before_builder_and_writes_nothing_on_mismatch
+      - packages/factory/tests/test_approvals.py::test_verify_recorded_approval_rejects_tampered_artifact
+      - packages/factory/tests/test_approval_scope.py::test_verify_approval_rejects_scope_change_and_accepts_match
+      - packages/factory/tests/test_approval_scope.py::test_resume_rejects_release_target_change_before_mutation
+      - packages/factory/tests/test_approval_scope.py::test_resume_rejects_changed_kafka_broker_before_mutation
+      - packages/factory/tests/test_approval_scope.py::test_g2_rejects_approval_artifact_without_v2_scope_binding
+    fixtures:
+      - pingpong
+      - echo-chain
+      - fault-suite
+    boundary: approval
+    origin: "level 6"
+  - id: approval-metadata-redaction
+    failure_class: approval-metadata-leaks-scope-values
+    symptom: "Configured target paths or secrets appear in approval notes, artifacts or CLI output."
+    layer: graph
+    rule: "Use base redaction for structured evidence and a separate scope-aware redactor only for free-text approval metadata."
+    enforced_by:
+      - service_factory.cli:_metadata_redactor_for
+      - service_factory.approvals:_decide_run
+      - service_factory.release.scope:target_scope_redaction_values
+    regression:
+      - packages/factory/tests/test_approval_scope.py::test_approval_metadata_redacts_configured_scope_values_for_human_and_replay
+      - packages/factory/tests/test_approval_scope.py::test_approval_scope_values_do_not_leak
+      - packages/factory/tests/test_approvals.py::test_approval_outputs_apply_redaction_boundary
+      - packages/factory/tests/test_approval_scope.py::test_scope_value_redaction_preserves_run_id_for_approval_verify_reject_and_replay
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: approval
+    origin: "level 6 fix wave"

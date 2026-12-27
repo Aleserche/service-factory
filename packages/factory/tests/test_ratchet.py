@@ -1,0 +1,553 @@
+from __future__ import annotations
+
+import copy
+import importlib.util
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from pydantic import ValidationError
+from service_factory.ratchet import (
+    BOUNDARIES,
+    LAYERS,
+    REQUIRED_BOUNDARY_CANARIES,
+    REQUIRED_BOUNDARY_ENFORCEMENT,
+    REQUIRED_LESSONS,
+    RatchetLedger,
+    RatchetLesson,
+    check_ratchet,
+    compare_metric_samples,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+LEDGER_PATH = REPO_ROOT / "ratchet" / "lessons.yaml"
+DOCKER_TEST_NODE = (
+    "packages/factory/tests/test_build_pipeline.py::"
+    "test_scripted_resume_green_for_pingpong_and_echo_chain"
+)
+
+
+def _load_script_module(module_name: str, file_name: str) -> Any:
+    if module_name in sys.modules:
+        return sys.modules[module_name]
+    path = REPO_ROOT / "scripts" / file_name
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _check_script() -> Any:
+    return _load_script_module("service_factory_check_ratchet_script", "check_ratchet.py")
+
+
+def _ledger_data() -> dict[str, Any]:
+    loaded = yaml.safe_load(LEDGER_PATH.read_text(encoding="utf-8"))
+    assert isinstance(loaded, dict)
+    return loaded
+
+
+def _write_ledger(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+
+
+def _check_mutated(tmp_path: Path, mutate: Any) -> Any:
+    data = copy.deepcopy(_ledger_data())
+    mutate(data)
+    ledger_path = tmp_path / "lessons.yaml"
+    _write_ledger(ledger_path, data)
+    return check_ratchet(REPO_ROOT, ledger_path=ledger_path)
+
+
+def _set_duplicate_id(data: dict[str, Any]) -> None:
+    data["lessons"][1]["id"] = data["lessons"][0]["id"]
+
+
+def _set_duplicate_failure_class(data: dict[str, Any]) -> None:
+    data["lessons"][1]["failure_class"] = data["lessons"][0]["failure_class"]
+
+
+def _set_unknown_layer(data: dict[str, Any]) -> None:
+    data["lessons"][0]["layer"] = "prompts"
+
+
+def _set_unknown_boundary(data: dict[str, Any]) -> None:
+    data["lessons"][0]["boundary"] = "release"
+
+
+def _set_multiline_rule(data: dict[str, Any]) -> None:
+    data["lessons"][0]["rule"] = "First line\nSecond line"
+
+
+def _set_overlong_rule(data: dict[str, Any]) -> None:
+    data["lessons"][0]["rule"] = "x" * 241
+
+
+def _set_unknown_fixture(data: dict[str, Any]) -> None:
+    data["lessons"][0]["fixtures"] = ["not-declared"]
+
+
+def _set_missing_enforcement_attr(data: dict[str, Any]) -> None:
+    data["lessons"][0]["enforced_by"].append("service_factory.gates.runner:not_a_real_symbol")
+
+
+def _set_non_production_module(data: dict[str, Any]) -> None:
+    data["lessons"][0]["enforced_by"] = ["os.path:join"]
+
+
+def _set_unimportable_module(data: dict[str, Any]) -> None:
+    data["lessons"][0]["enforced_by"] = ["service_factory.does_not_exist:thing"]
+
+
+def _set_missing_regression_file(data: dict[str, Any]) -> None:
+    data["lessons"][0]["regression"] = ["packages/factory/tests/test_missing_file.py::test_absent"]
+
+
+def _set_missing_regression_function(data: dict[str, Any]) -> None:
+    data["lessons"][0]["regression"] = [
+        "packages/factory/tests/test_approvals.py::test_missing_function_xyz"
+    ]
+
+
+def _set_docker_regression(data: dict[str, Any]) -> None:
+    data["lessons"][0]["regression"] = [DOCKER_TEST_NODE]
+
+
+def _drop_loop_layer(data: dict[str, Any]) -> None:
+    data["lessons"] = [lesson for lesson in data["lessons"] if lesson["layer"] != "loop"]
+
+
+def _drop_required_lesson(data: dict[str, Any]) -> None:
+    data["lessons"] = [
+        lesson for lesson in data["lessons"] if lesson["id"] != "repeat-verifier-failure-stops"
+    ]
+
+
+def _reclassify_required_lesson_layer(data: dict[str, Any]) -> None:
+    for lesson in data["lessons"]:
+        if lesson["id"] == "repeat-verifier-failure-stops":
+            lesson["layer"] = "graph"
+
+
+def _reclassify_required_lesson_failure_class(data: dict[str, Any]) -> None:
+    for lesson in data["lessons"]:
+        if lesson["id"] == "repeat-verifier-failure-stops":
+            lesson["failure_class"] = "renamed-failure-class"
+
+
+def _drop_boundary_canary(data: dict[str, Any]) -> None:
+    canary = (
+        "packages/factory/tests/test_contract_gate.py::"
+        "test_g5_does_not_count_skipped_exact_node_with_passing_bystander"
+    )
+    for lesson in data["lessons"]:
+        lesson["regression"] = [node for node in lesson["regression"] if node != canary]
+
+
+def _drop_boundary_enforcement(data: dict[str, Any]) -> None:
+    symbol = "service_factory.gates.isolation:gate_room_lifecycle"
+    for lesson in data["lessons"]:
+        lesson["enforced_by"] = [item for item in lesson["enforced_by"] if item != symbol]
+
+
+def test_real_ledger_passes_and_is_read_only() -> None:
+    before = LEDGER_PATH.read_bytes()
+
+    report = check_ratchet(REPO_ROOT)
+
+    assert report.ok, report.findings
+    assert report.findings == ()
+    assert LEDGER_PATH.read_bytes() == before
+    assert report.lesson_count >= 17
+    minimums = {"harness": 4, "harness_memory": 4, "loop": 5, "graph": 4}
+    assert set(report.layer_counts) == set(LAYERS)
+    for layer, minimum in minimums.items():
+        assert report.layer_counts[layer] >= minimum
+    assert set(report.boundary_counts) == set(BOUNDARIES)
+    for boundary in BOUNDARIES:
+        assert report.boundary_counts[boundary] >= 1
+    assert report.fixtures == ("echo-chain", "fault-suite", "pingpong")
+    assert report.regression_nodes == tuple(sorted(set(report.regression_nodes)))
+    assert len(report.regression_nodes) >= 40
+    for boundary in BOUNDARIES:
+        for node in REQUIRED_BOUNDARY_CANARIES[boundary]:
+            assert node in report.regression_nodes
+        assert REQUIRED_BOUNDARY_ENFORCEMENT[boundary]
+    payload = report.to_dict()
+    assert payload["ok"] is True
+    assert payload["lesson_count"] == report.lesson_count
+    assert payload["fixtures"] == list(report.fixtures)
+
+
+def test_models_are_strict_and_require_schema_version_one() -> None:
+    data = _ledger_data()
+    ledger = RatchetLedger.model_validate(data)
+    assert ledger.schema_version == "1"
+    assert len(ledger.lessons) == len(data["lessons"])
+    assert all(isinstance(lesson, RatchetLesson) for lesson in ledger.lessons)
+
+    with pytest.raises(ValidationError):
+        RatchetLedger.model_validate({**data, "extra": "not-allowed"})
+    with pytest.raises(ValidationError):
+        RatchetLedger.model_validate({**data, "schema_version": "2"})
+
+    lesson_data = copy.deepcopy(data["lessons"][0])
+    lesson_data["extra"] = True
+    with pytest.raises(ValidationError):
+        RatchetLesson.model_validate(lesson_data)
+
+
+def test_required_constants_cover_all_layers_and_boundaries() -> None:
+    assert set(REQUIRED_LESSONS) >= {
+        "protected-files-read-only",
+        "gate-environment-allowlist",
+        "gate-room-descriptor-containment",
+        "unsupported-fs-serial-fallback",
+        "resume-skips-completed-builder",
+        "pending-tool-reconciliation",
+        "gate-reuse-input-identity",
+        "evidence-atomic-before-row",
+        "factory-contract-test-required",
+        "repeat-verifier-failure-stops",
+        "malformed-junit-fails-closed",
+        "room-paths-normalized-before-redaction",
+        "manual-edit-attribution-truthful",
+        "parallel-gate-isolation-and-fallback",
+        "parallel-evidence-order-durable",
+        "approval-digest-and-scope-bound",
+        "approval-metadata-redaction",
+    }
+    assert set(REQUIRED_BOUNDARY_CANARIES) == set(BOUNDARIES)
+    assert set(REQUIRED_BOUNDARY_ENFORCEMENT) == set(BOUNDARIES)
+
+
+@pytest.mark.parametrize(
+    ("mutate", "needles"),
+    [
+        (_set_duplicate_id, ("duplicate lesson id",)),
+        (_set_duplicate_failure_class, ("duplicate failure_class",)),
+        (_set_unknown_layer, ("unknown layer", "prompts")),
+        (_set_unknown_boundary, ("unknown boundary", "release")),
+        (_set_multiline_rule, ("single-line", "rule")),
+        (_set_overlong_rule, ("240", "rule")),
+        (_set_unknown_fixture, ("unknown fixture", "not-declared")),
+        (_set_missing_enforcement_attr, ("enforcement", "not_a_real_symbol")),
+        (_set_non_production_module, ("non-production", "os.path:join")),
+        (_set_unimportable_module, ("enforcement", "import")),
+        (_set_missing_regression_file, ("regression", "file not found")),
+        (_set_missing_regression_function, ("regression", "function not found")),
+        (_set_docker_regression, ("docker", DOCKER_TEST_NODE)),
+        (_drop_loop_layer, ("layer", "loop")),
+        (_drop_required_lesson, ("required lesson", "repeat-verifier-failure-stops")),
+        (
+            _reclassify_required_lesson_layer,
+            ("required lesson", "repeat-verifier-failure-stops", "layer"),
+        ),
+        (
+            _reclassify_required_lesson_failure_class,
+            ("required lesson", "repeat-verifier-failure-stops", "failure_class"),
+        ),
+        (_drop_boundary_canary, ("boundary verifier", "canary")),
+        (_drop_boundary_enforcement, ("boundary verifier", "enforcement")),
+    ],
+)
+def test_ledger_mutations_produce_findings(
+    tmp_path: Path,
+    mutate: Any,
+    needles: tuple[str, ...],
+) -> None:
+    report = _check_mutated(tmp_path, mutate)
+
+    assert not report.ok
+    joined = "\n".join(report.findings)
+    for needle in needles:
+        assert needle in joined, (needle, joined)
+
+
+def test_enforcement_import_exception_is_a_finding(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import service_factory.ratchet as ratchet
+
+    def boom(name: str) -> Any:
+        raise RuntimeError(f"import crashed for {name}")
+
+    monkeypatch.setattr(ratchet.importlib, "import_module", boom)
+
+    report = _check_mutated(tmp_path, lambda data: None)
+
+    assert not report.ok
+    joined = "\n".join(report.findings)
+    assert "enforcement" in joined
+    assert "import crashed" in joined
+
+
+def test_skip_and_xfail_regression_nodes_are_rejected(tmp_path: Path) -> None:
+    tests_dir = tmp_path / "packages" / "factory" / "tests"
+    tests_dir.mkdir(parents=True)
+    (tests_dir / "test_bad.py").write_text(
+        "import pytest\n"
+        "\n"
+        "@pytest.mark.skip(reason='skipped')\n"
+        "def test_skip_decorated():\n"
+        "    assert True\n"
+        "\n"
+        "@pytest.mark.xfail(reason='expected')\n"
+        "def test_xfail_decorated():\n"
+        "    assert False\n"
+        "\n"
+        "def test_calls_pytest_skip():\n"
+        "    pytest.skip('runtime skip')\n",
+        encoding="utf-8",
+    )
+    data = copy.deepcopy(_ledger_data())
+    data["lessons"][0]["regression"] = [
+        "packages/factory/tests/test_bad.py::test_skip_decorated",
+        "packages/factory/tests/test_bad.py::test_xfail_decorated",
+        "packages/factory/tests/test_bad.py::test_calls_pytest_skip",
+    ]
+    _write_ledger(tmp_path / "ratchet" / "lessons.yaml", data)
+
+    report = check_ratchet(tmp_path)
+
+    assert not report.ok
+    joined = "\n".join(report.findings)
+    assert "test_skip_decorated" in joined
+    assert "skip" in joined
+    assert "test_xfail_decorated" in joined
+    assert "xfail" in joined
+    assert "test_calls_pytest_skip" in joined
+    assert "pytest.skip" in joined
+
+
+def test_compare_metric_samples_within_noise() -> None:
+    result = compare_metric_samples([10, 11, 12], [10.5, 11.5, 12.5])
+
+    assert result.verdict == "within_noise"
+    assert result.baseline_mean == pytest.approx(11.0)
+    assert result.candidate_mean == pytest.approx(11.5)
+    assert result.delta == pytest.approx(0.5)
+    assert result.pooled_sigma == pytest.approx(1.0)
+    assert result.noise_floor == pytest.approx(2.0)
+
+
+def test_compare_metric_samples_above_and_below_noise() -> None:
+    above = compare_metric_samples([10, 11, 12], [20, 21, 22])
+    below = compare_metric_samples([20, 21, 22], [10, 11, 12])
+
+    assert above.verdict == "above_noise"
+    assert above.delta == pytest.approx(10.0)
+    assert above.noise_floor == pytest.approx(2.0)
+    assert below.verdict == "below_noise"
+    assert below.delta == pytest.approx(-10.0)
+    assert below.noise_floor == pytest.approx(2.0)
+
+
+@pytest.mark.parametrize(
+    ("baseline", "candidate", "expected_baseline_mean", "expected_candidate_mean"),
+    [
+        ([10], [20], 10.0, 20.0),
+        ([10, 11], [20], 10.5, 20.0),
+        ([10], [20, 21], 10.0, 20.5),
+    ],
+)
+def test_compare_metric_samples_insufficient_samples(
+    baseline: list[float],
+    candidate: list[float],
+    expected_baseline_mean: float,
+    expected_candidate_mean: float,
+) -> None:
+    result = compare_metric_samples(baseline, candidate)
+
+    assert result.verdict == "insufficient_samples"
+    assert result.baseline_mean == pytest.approx(expected_baseline_mean)
+    assert result.candidate_mean == pytest.approx(expected_candidate_mean)
+    assert result.delta == pytest.approx(expected_candidate_mean - expected_baseline_mean)
+    assert result.pooled_sigma == 0.0
+    assert result.noise_floor == 0.0
+
+
+def test_compare_metric_samples_zero_variance() -> None:
+    equal = compare_metric_samples([5, 5], [5, 5])
+    changed = compare_metric_samples([5, 5], [6, 6])
+
+    assert equal.verdict == "within_noise"
+    assert equal.delta == 0.0
+    assert equal.noise_floor == 0.0
+    assert changed.verdict == "above_noise"
+    assert changed.delta == 1.0
+    assert changed.noise_floor == 0.0
+
+
+@pytest.mark.parametrize(
+    ("baseline", "candidate", "sigma"),
+    [
+        ([], [1.0, 2.0], 2.0),
+        ([1.0, 2.0], [], 2.0),
+        ([1.0, float("nan")], [1.0, 2.0], 2.0),
+        ([1.0, 2.0], [1.0, float("inf")], 2.0),
+        ([1.0, float("-inf")], [1.0, 2.0], 2.0),
+        ([1.0, 2.0], [1.0, 2.0], 0.0),
+        ([1.0, 2.0], [1.0, 2.0], -1.0),
+        ([1.0, 2.0], [1.0, 2.0], float("nan")),
+        ([1.0, 2.0], [1.0, 2.0], float("inf")),
+    ],
+)
+def test_compare_metric_samples_rejects_invalid_inputs(
+    baseline: list[float],
+    candidate: list[float],
+    sigma: float,
+) -> None:
+    with pytest.raises(ValueError):
+        compare_metric_samples(baseline, candidate, sigma=sigma)
+
+
+def test_cli_success_prints_summary(capsys: pytest.CaptureFixture[str]) -> None:
+    script = _check_script()
+
+    code = script.main(["--repo-root", str(REPO_ROOT)])
+
+    captured = capsys.readouterr()
+    assert code == 0
+    assert "ratchet: ok" in captured.out
+    assert captured.err == ""
+
+
+def test_cli_invalid_repo_returns_nonzero(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (tmp_path / "ratchet").mkdir()
+    (tmp_path / "ratchet" / "lessons.yaml").write_text(
+        "schema_version: '2'\nheld_out: []\nlessons: []\n",
+        encoding="utf-8",
+    )
+    script = _check_script()
+
+    code = script.main(["--repo-root", str(tmp_path)])
+
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "ratchet: failed" in captured.out
+    assert captured.err.strip()
+
+
+def _extract_junit_path(command: list[str]) -> Path:
+    for item in command:
+        if item.startswith("--junitxml="):
+            return Path(item.split("=", 1)[1])
+    raise AssertionError(f"no --junitxml argument in {command!r}")
+
+
+def _write_junit(
+    path: Path,
+    nodes: list[str],
+    *,
+    skipped: set[str] | None = None,
+    failed: set[str] | None = None,
+    omitted: set[str] | None = None,
+) -> None:
+    skipped = skipped or set()
+    failed = failed or set()
+    omitted = omitted or set()
+    root = ET.Element("testsuites")
+    suite = ET.SubElement(
+        root,
+        "testsuite",
+        name="pytest",
+        tests=str(len(nodes)),
+        failures=str(len(failed)),
+        errors="0",
+        skipped=str(len(skipped)),
+    )
+    for node in nodes:
+        if node in omitted:
+            continue
+        path_part, name = node.split("::")
+        classname = path_part.removesuffix(".py").replace("/", ".")
+        case = ET.SubElement(
+            suite,
+            "testcase",
+            classname=classname,
+            name=name,
+            time="0.001",
+        )
+        if node in skipped:
+            ET.SubElement(case, "skipped", message="skipped")
+        if node in failed:
+            ET.SubElement(case, "failure", message="failed")
+    ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
+
+
+def test_cli_run_regressions_runs_unique_nodes(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    script = _check_script()
+    expected_nodes = list(check_ratchet(REPO_ROOT).regression_nodes)
+    calls: list[tuple[list[str], dict[str, Any]]] = []
+
+    def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append((command, kwargs))
+        junit_path = _extract_junit_path(command)
+        _write_junit(junit_path, list(command[5:]))
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    code = script.main(["--repo-root", str(REPO_ROOT), "--run-regressions"])
+
+    captured = capsys.readouterr()
+    assert code == 0, captured
+    assert "ratchet: ok" in captured.out
+    assert len(calls) == 1
+    command, kwargs = calls[0]
+    assert command[:4] == [sys.executable, "-m", "pytest", "-q"]
+    assert command[4].startswith("--junitxml=")
+    assert command[5:] == expected_nodes
+    assert kwargs.get("cwd") == REPO_ROOT
+    assert kwargs.get("check") is False
+
+
+@pytest.mark.parametrize("failure_mode", ["skipped", "omitted", "failed", "nonzero"])
+def test_cli_run_regressions_rejects_bad_junit_or_exit(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    failure_mode: str,
+) -> None:
+    script = _check_script()
+    nodes = list(check_ratchet(REPO_ROOT).regression_nodes)
+    target = nodes[0]
+
+    def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        junit_path = _extract_junit_path(command)
+        returncode = 1 if failure_mode == "nonzero" else 0
+        if failure_mode == "skipped":
+            _write_junit(junit_path, nodes, skipped={target})
+        elif failure_mode == "omitted":
+            _write_junit(junit_path, nodes, omitted={target})
+        elif failure_mode == "failed":
+            _write_junit(junit_path, nodes, failed={target})
+        else:
+            _write_junit(junit_path, nodes)
+        return subprocess.CompletedProcess(command, returncode, "", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    code = script.main(["--repo-root", str(REPO_ROOT), "--run-regressions"])
+
+    captured = capsys.readouterr()
+    assert code == 1
+    assert target in captured.err
+    if failure_mode == "skipped":
+        assert "skip" in captured.err
+    if failure_mode == "failed":
+        assert "fail" in captured.err
