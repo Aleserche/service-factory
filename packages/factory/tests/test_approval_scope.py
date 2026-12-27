@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from build_helpers import (
     PINGPONG_DIR,
+    StaticReleaseTarget,
     approve,
     clean_factory_env,
     configure_scripted,
@@ -29,7 +30,7 @@ from service_factory.approvals import (
     verify_recorded_approval,
 )
 from service_factory.cli import main
-from service_factory.config import FactoryConfig
+from service_factory.config import FactoryConfig, load_config
 from service_factory.gates.reporter import build_g2_evidence, gate_evidence_is_valid
 from service_factory.golden_path.manifest import load_template_manifest
 from service_factory.pipeline import resume as resume_module
@@ -593,3 +594,173 @@ def test_g2_rejects_approval_artifact_without_v2_scope_binding(tmp_path: Path) -
             assert gate_evidence_is_valid(bad_gate) is False, name
     finally:
         store.close()
+
+
+def test_approval_metadata_redacts_configured_scope_values_for_human_and_replay(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_scripted(monkeypatch, tmp_path)
+    gitops_real = tmp_path / "gitops-real"
+    gitops_real.mkdir()
+    kubeconfig_real = tmp_path / "kubeconfig-real"
+    kubeconfig_real.write_text("apiVersion: v1\n", encoding="utf-8")
+    gitops_link = tmp_path / "gitops-link"
+    gitops_link.symlink_to(gitops_real, target_is_directory=True)
+    kubeconfig_link = tmp_path / "kubeconfig-link"
+    kubeconfig_link.symlink_to(kubeconfig_real)
+    kube_env = _set_kube_env(
+        monkeypatch,
+        tmp_path,
+        gitops_branch="scope-branch-secret",
+    )
+    monkeypatch.setenv("FACTORY_GITOPS_REPO", str(gitops_link))
+    monkeypatch.setenv("FACTORY_KUBECONFIG", str(kubeconfig_link))
+    kube_env["FACTORY_GITOPS_REPO"] = str(gitops_link)
+    kube_env["FACTORY_KUBECONFIG"] = str(kubeconfig_link)
+
+    raw_values = [value for key, value in kube_env.items() if key != "FACTORY_TARGET" and value]
+    raw_values.extend([str(gitops_real.resolve()), str(kubeconfig_real.resolve())])
+    raw_values = list(dict.fromkeys(raw_values))
+    scope_note = "approved scope: " + ", ".join(raw_values)
+    scope_approver = f"Alice {kube_env['FACTORY_ARGOCD_APP']} {kube_env['FACTORY_GITOPS_BRANCH']}"
+    expected_scope_digest = target_scope_digest(load_config())
+
+    def assert_clean(
+        run_dir: Path,
+        run_id: str,
+        captured: Any,
+        *,
+        expect_redaction: bool,
+    ) -> None:
+        with RunStore(run_dir / "state.sqlite3") as store:
+            approval = store.latest_approval(run_id)
+        assert approval is not None
+        artifact_path = run_dir / "artifacts" / "human_gate" / "approval_record.json"
+        artifact_text = artifact_path.read_text(encoding="utf-8")
+        payload = json.loads(artifact_text)["payload"]
+        trace_text = (run_dir / "trace.jsonl").read_text(encoding="utf-8")
+        output = captured.out + captured.err
+        texts = [
+            str(approval),
+            artifact_text,
+            json.dumps(payload),
+            trace_text,
+            output,
+        ]
+        if expect_redaction:
+            assert "[REDACTED]" in approval["note"]
+            assert "[REDACTED]" in approval["approver"]
+            assert "[REDACTED]" in payload["note"]
+            assert "[REDACTED]" in payload["approver"]
+        for value in raw_values:
+            assert value not in approval["note"], value
+            assert value not in approval["approver"], value
+            for text in texts:
+                assert value not in text, (run_id, value)
+
+    run_dir, run_id = start_paused_run(monkeypatch, tmp_path, capsys, PINGPONG_DIR)
+    code = main(["approve", run_id, "--by", scope_approver, "--note", scope_note])
+    captured = capsys.readouterr()
+    assert code == 0, captured
+    assert_clean(run_dir, run_id, captured, expect_redaction=True)
+    with RunStore(run_dir / "state.sqlite3") as store:
+        artifact_payload = json.loads(
+            (run_dir / "artifacts" / "human_gate" / "approval_record.json").read_text(
+                encoding="utf-8"
+            )
+        )["payload"]
+    assert artifact_payload["schema_version"] == "2"
+    assert artifact_payload["target_scope_digest"] == expected_scope_digest
+
+    replay_root = tmp_path / "replay"
+    replay_root.mkdir()
+    replay_run_dir, replay_run_id = start_paused_run(monkeypatch, replay_root, capsys, PINGPONG_DIR)
+    with RunStore(replay_run_dir / "state.sqlite3") as store:
+        digests = compute_run_digests(store, replay_run_dir, replay_run_id)
+    replay_artifact = tmp_path / "scope-replay.json"
+    replay_artifact.write_text(
+        json.dumps(
+            {
+                "schema_version": "2",
+                "target_scope_digest": expected_scope_digest,
+                "decision": "yes",
+                **digests.model_dump(mode="json"),
+                "approver": scope_approver,
+                "decided_at": "2026-12-26T12:00:00Z",
+                "note": scope_note,
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    code = main(["approve", replay_run_id, "--from-artifact", str(replay_artifact)])
+    captured = capsys.readouterr()
+    assert code == 0, captured
+    assert_clean(replay_run_dir, replay_run_id, captured, expect_redaction=True)
+
+
+def test_resume_pins_resolved_scope_paths_against_symlink_retarget(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_scripted(monkeypatch, tmp_path)
+    gitops_a = tmp_path / "gitops-a"
+    gitops_a.mkdir()
+    kubeconfig_a = tmp_path / "kubeconfig-a"
+    kubeconfig_a.write_text("apiVersion: v1\n", encoding="utf-8")
+    gitops_b = tmp_path / "gitops-b"
+    gitops_b.mkdir()
+    kubeconfig_b = tmp_path / "kubeconfig-b"
+    kubeconfig_b.write_text("apiVersion: v1\n", encoding="utf-8")
+    gitops_link = tmp_path / "gitops-link"
+    gitops_link.symlink_to(gitops_a, target_is_directory=True)
+    kubeconfig_link = tmp_path / "kubeconfig-link"
+    kubeconfig_link.symlink_to(kubeconfig_a)
+    _set_kube_env(monkeypatch, tmp_path)
+    monkeypatch.setenv("FACTORY_GITOPS_REPO", str(gitops_link))
+    monkeypatch.setenv("FACTORY_KUBECONFIG", str(kubeconfig_link))
+
+    run_dir, run_id = start_paused_run(monkeypatch, tmp_path, capsys, PINGPONG_DIR)
+    approve(run_id, capsys)
+    assert gitops_link.resolve() == gitops_a.resolve()
+    assert kubeconfig_link.resolve() == kubeconfig_a.resolve()
+
+    real_verifier = resume_module.run_verifier_repair_stage
+    retargeted: list[str] = []
+
+    def verifier_then_retarget(**kwargs: Any) -> Any:
+        report = real_verifier(**kwargs)
+        gitops_link.unlink()
+        gitops_link.symlink_to(gitops_b, target_is_directory=True)
+        kubeconfig_link.unlink()
+        kubeconfig_link.symlink_to(kubeconfig_b)
+        retargeted.append("retargeted")
+        return report
+
+    monkeypatch.setattr(
+        resume_module,
+        "run_verifier_repair_stage",
+        verifier_then_retarget,
+    )
+    release_configs: list[FactoryConfig] = []
+
+    def capture_target(**kwargs: Any) -> StaticReleaseTarget:
+        release_configs.append(kwargs["config"])
+        return StaticReleaseTarget(kwargs["spec"])
+
+    monkeypatch.setattr(resume_module, "make_release_target", capture_target)
+    code, out, err = resume(run_id, capsys)
+    assert retargeted == ["retargeted"]
+    assert gitops_link.resolve() == gitops_b.resolve()
+    assert kubeconfig_link.resolve() == kubeconfig_b.resolve()
+    assert code == 0, (out, err)
+    assert len(release_configs) == 1
+    release_config = release_configs[0]
+    assert release_config.gitops_repo == gitops_a.resolve()
+    assert release_config.kubeconfig == kubeconfig_a.resolve()
+    assert release_config.gitops_repo != gitops_b.resolve()
+    assert release_config.kubeconfig != kubeconfig_b.resolve()

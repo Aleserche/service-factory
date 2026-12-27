@@ -41,6 +41,54 @@ def _resolved_path(value: Path | None) -> str | None:
     return str(Path(value).resolve())
 
 
+def _resolved_path_value(value: Path | None) -> Path | None:
+    if value is None or str(value) == "":
+        return None
+    return Path(value).resolve()
+
+
+def resolve_target_scope_config(config: FactoryConfig) -> FactoryConfig:
+    """Returns a copy with scoped repository and kubeconfig paths resolved once."""
+
+    return config.model_copy(
+        update={
+            "gitops_repo": _resolved_path_value(config.gitops_repo),
+            "kubeconfig": _resolved_path_value(config.kubeconfig),
+        }
+    )
+
+
+def target_scope_redaction_values(config: FactoryConfig) -> tuple[str, ...]:
+    """Returns configured scoped values that must not leak into approval metadata."""
+
+    values: list[str] = []
+
+    def add(value: str | None) -> None:
+        if value is None:
+            return
+        text = str(value)
+        if text and text not in values:
+            values.append(text)
+
+    def add_path(value: Path | None) -> None:
+        if value is None or str(value) == "":
+            return
+        add(str(value))
+        add(_resolved_path(value))
+
+    if config.registry:
+        add(config.registry)
+        add(config.registry.rstrip("/"))
+    add(config.buildkit_addr)
+    add_path(config.gitops_repo)
+    add(config.gitops_branch)
+    add(config.gitops_remote)
+    add(config.argocd_url)
+    add(config.argocd_app)
+    add_path(config.kubeconfig)
+    return tuple(values)
+
+
 def _kubernetes_parameters(config: FactoryConfig) -> dict[str, str | None]:
     registry = _optional_text(config.registry)
     return {
@@ -76,13 +124,15 @@ def target_scope_document(config: FactoryConfig) -> dict[str, Any]:
 def target_scope_digest(config: FactoryConfig) -> str:
     """Returns the canonical SHA-256 digest of the configured target action scope."""
 
-    return canonical_sha256(target_scope_document(config))
+    return canonical_sha256(target_scope_document(resolve_target_scope_config(config)))
 
 
 __all__ = [
     "KUBERNETES_TARGET_ACTIONS",
     "LOCAL_TARGET_ACTIONS",
     "SCOPE_SCHEMA_VERSION",
+    "resolve_target_scope_config",
     "target_scope_digest",
     "target_scope_document",
+    "target_scope_redaction_values",
 ]

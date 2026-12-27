@@ -49,7 +49,6 @@ from service_factory.gates.reporter import (
 )
 from service_factory.golden_path.manifest import GoldenPathManifest, load_template_manifest
 from service_factory.pipeline.artifacts import (
-    ARTIFACT_APPROVAL_RECORD,
     ARTIFACT_BUILD_MANIFEST,
     ARTIFACT_DOD_PREVIEW,
     ARTIFACT_NORMALIZED_SPEC,
@@ -77,7 +76,7 @@ from service_factory.pipeline.transitions import (
     transition_after_verifier,
 )
 from service_factory.planner.models import Plan
-from service_factory.release.scope import target_scope_digest
+from service_factory.release.scope import resolve_target_scope_config, target_scope_digest
 from service_factory.render import render_workspace
 from service_factory.spec.models import NormalizedSpec
 
@@ -159,41 +158,6 @@ def _load_payload(
     return document["payload"]
 
 
-def _validate_approval_artifact(
-    store: RunStore,
-    run_dir: Path,
-    run_id: str,
-) -> None:
-    payload = _load_payload(
-        store,
-        run_dir,
-        run_id,
-        "human_gate",
-        ARTIFACT_APPROVAL_RECORD,
-        missing_is_mismatch=True,
-    )
-    latest = store.latest_approval(run_id)
-    if latest is None or latest.get("decision") != "yes":
-        raise ApprovalDigestMismatchError("no approved approval record for run")
-    checks = (
-        "decision",
-        "spec_digest",
-        "plan_digest",
-        "dod_digest",
-        "template_manifest_digest",
-        "factory_version",
-        "approver",
-        "decided_at",
-    )
-    mismatched = [field for field in checks if payload.get(field) != latest.get(field)]
-    if payload.get("run_id") != run_id:
-        mismatched.append("run_id")
-    if mismatched:
-        raise ApprovalDigestMismatchError(
-            "approval artifact mismatch for fields: " + ", ".join(mismatched)
-        )
-
-
 def validate_resume_inputs(
     store: RunStore,
     run_dir: Path,
@@ -270,7 +234,6 @@ def _validate_resume_inputs(
         ARTIFACT_DOD_PREVIEW,
         missing_is_mismatch=False,
     )
-    _validate_approval_artifact(store, run_dir, run_id)
     verify_recorded_approval(
         store,
         run_dir,
@@ -333,6 +296,7 @@ def resume_run(
 ) -> int:
     """Runs ``factory run --resume <run-id>`` from verified approval through verifier."""
 
+    config = resolve_target_scope_config(config)
     out_stream = out if out is not None else sys.stdout
     err_stream = err if err is not None else sys.stderr
     redactor = _configured_redactor(config)

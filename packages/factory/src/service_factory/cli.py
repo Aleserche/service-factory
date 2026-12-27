@@ -23,7 +23,7 @@ from service_factory.approvals import (
 from service_factory.config import FactoryConfig, load_config, make_config_redactor
 from service_factory.pipeline.resume import resume_run
 from service_factory.pipeline.stages import run_pipeline, run_validate
-from service_factory.release.scope import target_scope_digest
+from service_factory.release.scope import target_scope_digest, target_scope_redaction_values
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -80,9 +80,14 @@ def _redactor_for(config: FactoryConfig) -> Redactor:
     return make_config_redactor(config)
 
 
+def _approval_redactor_for(config: FactoryConfig) -> Redactor:
+    values = [*config.secret_values(), *target_scope_redaction_values(config)]
+    return Redactor(secret_values=list(dict.fromkeys(values)))
+
+
 def _run_approval_command(args: argparse.Namespace, *, config: FactoryConfig) -> int:
     """Handles approve/reject/verify-approval without constructing a model adapter."""
-    redactor = _redactor_for(config)
+    redactor = _approval_redactor_for(config)
     target_digest = target_scope_digest(config)
     run_id = str(args.run_id)
     if args.command == "approve" and args.from_artifact and args.note:
@@ -206,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             return _run_approval_command(args, config=config)
         except Exception as exc:
-            redactor = _redactor_for(config)
+            redactor = _approval_redactor_for(config)
             print(redactor.redact_text(f"error: {exc}"), file=sys.stderr)
             return 1
 
