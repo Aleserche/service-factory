@@ -862,18 +862,21 @@ def _run_evaluation(
     for scenario in SCENARIOS:
         results = scenario_results[scenario.name]
         first = results[0]
-        matching = 0
         for sample_index, result in enumerate(results, start=1):
             for finding in result.findings:
                 findings.append(f"sample {sample_index}: {finding}")
-            if result.deterministic == first.deterministic and result.passed == first.passed:
-                matching += 1
+
+        matching = 1  # The first sample is the reference.
         for sample_index, result in enumerate(results[1:], start=2):
-            if result.deterministic != first.deterministic:
+            same_vector = _strict_json_equal(result.deterministic, first.deterministic)
+            same_pass_status = result.passed == first.passed
+            if same_vector and same_pass_status:
+                matching += 1
+            if not same_vector:
                 findings.append(
                     f"{scenario.name}: deterministic vector drifted in sample {sample_index}"
                 )
-            if result.passed != first.passed:
+            if not same_pass_status:
                 findings.append(
                     f"{scenario.name}: deterministic pass status changed in sample {sample_index}"
                 )

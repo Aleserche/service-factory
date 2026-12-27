@@ -1094,8 +1094,17 @@ def test_evaluation_rejects_nonterminal_status_with_green_artifacts(
     assert "'running'" in error and "'completed'" in error
 
 
+@pytest.mark.parametrize(
+    ("first_reason", "second_reason"),
+    [(None, "drift"), (False, 0)],
+    ids=["changed-reason", "false-vs-zero"],
+)
 def test_drifted_capture_cannot_be_used_as_baseline(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    first_reason: Any,
+    second_reason: Any,
 ) -> None:
     eval_module = _load_eval_module()
     _install_fake_evaluation(monkeypatch, eval_module)
@@ -1105,15 +1114,18 @@ def test_drifted_capture_cannot_be_used_as_baseline(
     def sample(repo_root: Path, scenario: Any, *, runs_dir: Path) -> Any:
         result = run_sample(repo_root, scenario, runs_dir=runs_dir)
         result.duration_s = 1.0
-        if drift and scenario.name == "pingpong" and "sample-2" in runs_dir.parts:
-            result.deterministic["verification"]["stop_reason"] = "drift"
+        if drift and scenario.name == "pingpong":
+            stop_reason = second_reason if "sample-2" in runs_dir.parts else first_reason
+            result.deterministic["verification"]["stop_reason"] = stop_reason
         return result
 
     monkeypatch.setattr(eval_module, "_run_sample", sample)
     rejected = tmp_path / "rejected.json"
     clean = tmp_path / "clean.json"
     assert eval_module.main(["--samples", "2", "--json-out", str(rejected)]) == 1
-    assert "deterministic vector drifted" in capsys.readouterr().err
+    captured = capsys.readouterr()
+    assert "pingpong: deterministic vector drifted in sample 2" in captured.err
+    assert "summary pingpong: deterministic outcomes identical in 1/2 samples" in captured.out
     drift = False
     assert eval_module.main(["--samples", "2", "--json-out", str(clean)]) == 0
 
