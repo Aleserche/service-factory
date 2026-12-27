@@ -335,6 +335,21 @@ def test_validate_vector_rejects_generic_invariants(label: str, mutate: Any) -> 
     assert any("pingpong" in finding for finding in findings)
 
 
+@pytest.mark.parametrize("zero", [False, 0.0])
+def test_validate_vector_requires_integer_zero_for_edit_and_repair_counts(
+    zero: bool | float,
+) -> None:
+    eval_module = _load_eval_module()
+    vector = _base_vector()
+    vector["manual_edits"] = zero
+    vector["verification"]["repair_attempts"] = zero
+
+    findings = eval_module.validate_vector("pingpong", vector)
+
+    assert any("manual_edits" in finding for finding in findings)
+    assert any("verification.repair_attempts" in finding for finding in findings)
+
+
 @pytest.mark.parametrize(
     ("scenario", "family", "labels", "value", "expected_fragment"),
     [
@@ -610,6 +625,25 @@ def test_deterministic_vector_round_trips_string_subclass_labels(
         assert round_tripped["counters"][family][0]["labels"] == {"stage": 42}
 
 
+def test_deterministic_vector_preserves_colliding_normalized_labels() -> None:
+    class DistinctLabel(str):
+        __eq__ = object.__eq__
+        __hash__ = object.__hash__
+
+    eval_module = _load_eval_module()
+    report, verification, metrics, _ = _fake_run_documents(eval_module, "pingpong")
+    family = "factory_harness_repair_attempts_total"
+    labels = {DistinctLabel("stage"): 42, "stage": "verifier_repair"}
+    assert len(labels) == 2
+    metrics["harness_metrics"][family]["samples"][0]["labels"] = labels
+
+    vector = eval_module.deterministic_vector(report, verification["payload"], metrics)
+    round_tripped = json.loads(json.dumps(vector, sort_keys=True, allow_nan=False))
+    findings = eval_module.validate_vector("pingpong", round_tripped)
+
+    assert any(family in finding and "malformed labels" in finding for finding in findings)
+
+
 def _cyclic_list() -> list[Any]:
     value: list[Any] = []
     value.append(value)
@@ -783,6 +817,8 @@ def test_summarize_durations_reports_spread_and_rejects_invalid_input() -> None:
     for invalid in ([float("nan")], [1.0, float("inf")], [float("-inf")]):
         with pytest.raises(ValueError):
             eval_module.summarize_durations(invalid)
+    with pytest.raises(ValueError, match="non-negative"):
+        eval_module.summarize_durations([1.0, -1.0])
 
 
 def test_environment_document_has_stable_non_empty_fields() -> None:
@@ -822,6 +858,47 @@ def test_compare_baseline_rejects_deterministic_drift() -> None:
     assert any("pingpong" in finding and "deterministic" in finding for finding in findings)
 
 
+@pytest.mark.parametrize(
+    ("candidate_value", "expected_findings"),
+    [
+        (False, ["scenario pingpong: deterministic vector changed from baseline"]),
+        (0.0, []),
+    ],
+)
+def test_compare_baseline_distinguishes_nested_booleans_from_numbers(
+    candidate_value: bool | float, expected_findings: list[str]
+) -> None:
+    eval_module = _load_eval_module()
+    baseline = _baseline_document()
+    baseline["scenarios"]["pingpong"]["deterministic"] = {"counter": [{"value": 0}]}
+    current = copy.deepcopy(baseline)
+    current["scenarios"]["pingpong"]["deterministic"]["counter"][0]["value"] = candidate_value
+
+    assert eval_module.compare_baseline(baseline, current) == expected_findings
+
+
+@pytest.mark.parametrize(
+    ("leaf", "expected_findings"),
+    [
+        ("0", []),
+        ("0.0", []),
+        ("false", ["scenario pingpong: deterministic vector changed from baseline"]),
+    ],
+)
+def test_compare_baseline_handles_deeply_nested_json(
+    leaf: str, expected_findings: list[str]
+) -> None:
+    eval_module = _load_eval_module()
+    baseline = _baseline_document()
+    current = copy.deepcopy(baseline)
+    prefix = '{"nested":' + "[" * 600
+    suffix = "]" * 600 + "}"
+    baseline["scenarios"]["pingpong"]["deterministic"] = json.loads(prefix + "0" + suffix)
+    current["scenarios"]["pingpong"]["deterministic"] = json.loads(prefix + leaf + suffix)
+
+    assert eval_module.compare_baseline(baseline, current) == expected_findings
+
+
 def test_compare_baseline_reports_missing_and_extra_scenarios() -> None:
     eval_module = _load_eval_module()
     baseline = _baseline_document()
@@ -858,6 +935,20 @@ def test_compare_baseline_reports_broken_scenario_entries(entry: Any) -> None:
     assert any("pingpong" in finding for finding in findings)
 
 
+@pytest.mark.parametrize("side", ["baseline", "current"])
+def test_compare_baseline_rejects_negative_durations_without_a_timing_verdict(side: str) -> None:
+    eval_module = _load_eval_module()
+    baseline = _baseline_document()
+    current = copy.deepcopy(baseline)
+    invalid = baseline if side == "baseline" else current
+    invalid["scenarios"]["pingpong"]["durations_s"] = [-1.0, -1.0, -1.0]
+
+    findings = eval_module.compare_baseline(baseline, current)
+
+    assert findings == [f"{side} scenario pingpong: durations_s[0] must be non-negative"]
+    assert eval_module.baseline_notes(baseline, current) == []
+
+
 def test_compare_baseline_wall_comparison_noise_handling() -> None:
     eval_module = _load_eval_module()
     baseline = _baseline_document()
@@ -882,6 +973,47 @@ def test_compare_baseline_wall_comparison_noise_handling() -> None:
     fewer_samples = copy.deepcopy(baseline)
     fewer_samples["scenarios"]["pingpong"]["durations_s"] = [20.0]
     assert eval_module.compare_baseline(baseline, fewer_samples) == []
+
+
+@pytest.mark.parametrize(
+    ("durations", "expected_notes"),
+    [
+        ([1.0, 2.0, 3.0], ["faster than baseline beyond noise floor; informational only"]),
+        ([20.0], ["insufficient samples for noise comparison"]),
+        ([10.5, 11.5, 12.5], []),
+        ([20.0, 21.0, 22.0], []),
+    ],
+)
+def test_baseline_notes_report_only_informational_timing_outcomes(
+    durations: list[float], expected_notes: list[str]
+) -> None:
+    eval_module = _load_eval_module()
+    baseline = _baseline_document()
+    current = copy.deepcopy(baseline)
+    current["scenarios"]["pingpong"]["durations_s"] = durations
+
+    assert eval_module.baseline_notes(baseline, current) == [
+        f"scenario pingpong: {note}" for note in expected_notes
+    ]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("valid", False),
+        ("schema_version", "2"),
+        ("environment", {**_environment(), "platform": "DifferentPlatform-1"}),
+        ("scenarios", {"pingpong": {"deterministic": None, "durations_s": [1.0]}}),
+    ],
+)
+def test_baseline_notes_skip_invalid_or_incompatible_documents(field: str, value: Any) -> None:
+    eval_module = _load_eval_module()
+    baseline = _baseline_document()
+    current = copy.deepcopy(baseline)
+    current["scenarios"]["pingpong"]["durations_s"] = [1.0]
+    current[field] = value
+
+    assert eval_module.baseline_notes(baseline, current) == []
 
 
 def test_compare_baseline_mismatched_environment_skips_wall_regression() -> None:
@@ -992,6 +1124,29 @@ def test_drifted_capture_cannot_be_used_as_baseline(
     assert any("baseline" in finding and "valid" in finding for finding in findings)
     assert current["valid"] is True
     assert eval_module.compare_baseline(current, current) == []
+
+
+def test_evaluation_prints_baseline_notes_and_keeps_capture_valid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    eval_module = _load_eval_module()
+    _install_fake_evaluation(monkeypatch, eval_module)
+    baseline = tmp_path / "baseline.json"
+    current = tmp_path / "current.json"
+    assert eval_module.main(["--samples", "1", "--json-out", str(baseline)]) == 0
+    capsys.readouterr()
+
+    assert (
+        eval_module.main(
+            ["--samples", "1", "--baseline", str(baseline), "--json-out", str(current)]
+        )
+        == 0
+    )
+    assert (
+        "baseline note: scenario pingpong: insufficient samples for noise comparison"
+        in capsys.readouterr().out
+    )
+    assert json.loads(current.read_text(encoding="utf-8"))["valid"] is True
 
 
 def test_main_rejects_same_json_out_and_baseline_file_aliases(
