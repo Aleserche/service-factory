@@ -782,8 +782,12 @@ def consumer_source(context: dict[str, Any]) -> str:
 
 
 def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> str:
+    from service_factory.render.spec_surfaces import success_response
+
     package: str = context["package"]
     callbacks: list[EventView] = list(context["consumed_events"])
+    events: list[EventView] = list(context["events"])
+    produced: list[EventView] = list(context["produced_events"])
     handler_imports = sorted(
         (event.handler_module, event.handler_class)
         for event in callbacks
@@ -791,18 +795,102 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
     )
     key_capture: str | None = context.get("smoke_key_capture")
     smoke_method: str = context["smoke_method"]
+    smoke_path: str = context["smoke_path"]
+    smoke_operation = next(
+        (
+            operation
+            for operation in spec.api
+            if operation.method.upper() == smoke_method.upper() and operation.path == smoke_path
+        ),
+        spec.api[0] if spec.api else None,
+    )
+    success_status = int(context["smoke_expect_status"])
     response_schema: dict[str, Any] | None = None
-    if spec.api:
-        from service_factory.render.spec_surfaces import success_response
+    if smoke_operation is not None:
+        declared_success = next(
+            (
+                response
+                for response in smoke_operation.responses
+                if response.status_code == success_status
+            ),
+            None,
+        )
+        if declared_success is not None and isinstance(declared_success.body_schema, dict):
+            response_schema = declared_success.body_schema
+        else:
+            _, fallback_schema = success_response(smoke_operation)
+            if isinstance(fallback_schema, dict):
+                response_schema = fallback_schema
+    error_schema: dict[str, Any] | None = None
+    if smoke_operation is not None:
+        declared_error = next(
+            (response for response in smoke_operation.responses if response.status_code == 422),
+            None,
+        )
+        if declared_error is not None and isinstance(declared_error.body_schema, dict):
+            error_schema = declared_error.body_schema
+    publish_failure_declared = False
+    publish_failure_schema: dict[str, Any] | None = None
+    if smoke_method.upper() == "POST" and smoke_operation is not None:
+        declared_failure = next(
+            (response for response in smoke_operation.responses if response.status_code == 503),
+            None,
+        )
+        if declared_failure is not None:
+            publish_failure_declared = True
+            if isinstance(declared_failure.body_schema, dict):
+                publish_failure_schema = declared_failure.body_schema
 
-        _, candidate_schema = success_response(spec.api[0])
-        if isinstance(candidate_schema, dict):
-            response_schema = candidate_schema
+    events_by_name = {event.name: event for event in events}
+    event_contracts = {
+        event.envelope_event_type: {
+            "name": event.name,
+            "event_type": event.envelope_event_type,
+            "topic": event.topic,
+            "key": event.key,
+            "schema": event.payload_schema,
+        }
+        for event in events
+    }
+    event_type_by_name = {event.name: event.envelope_event_type for event in events}
+    dod_kafka_checks = [check for check in spec.dod if check.type == "kafka_event"]
+    dod_envelope_types: list[str] = []
+    for check in dod_kafka_checks:
+        event = events_by_name.get(check.event)
+        if event is not None:
+            dod_envelope_types.append(event.envelope_event_type)
+    if callbacks:
+        http_event_type: str | None = callbacks[0].envelope_event_type
+    elif dod_envelope_types:
+        http_event_type = dod_envelope_types[0]
+    elif produced:
+        http_event_type = produced[0].envelope_event_type
+    else:
+        http_event_type = None
+    if callbacks:
+        consumer_request_event_type: str | None = callbacks[0].envelope_event_type
+        if dod_envelope_types:
+            consumer_result_event_type: str | None = dod_envelope_types[0]
+        elif produced:
+            consumer_result_event_type = produced[0].envelope_event_type
+        else:
+            consumer_result_event_type = None
+    else:
+        consumer_request_event_type = None
+        consumer_result_event_type = None
+
     dod_checks = {
         "schema_version": "1",
         "service_name": context["service_name"],
         "checks": [check.model_dump(mode="json") for check in spec.dod],
     }
+
+    contracts_imports: set[str] = set()
+    if callbacks:
+        contracts_imports.update(event.data_class for event in callbacks)
+    if publish_failure_declared:
+        contracts_imports.add("EventPublishError")
+
     lines = [
         '"""Integration tests generated from the HTTP and event contracts."""',
         "",
@@ -810,27 +898,27 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
         "",
         "import json",
         "import time",
+        "from datetime import datetime",
         "from typing import Any",
         "from uuid import uuid4",
         "",
         "from fastapi.testclient import TestClient",
-        "from jsonschema import Draft202012Validator",
+        "from jsonschema import Draft202012Validator, FormatChecker",
         "",
         f"from {package}.adapters.outbound.kafka import (",
-        "    EVENT_SCHEMAS,",
-        "    EVENT_TOPICS,",
         "    KafkaEventConsumer,",
         *(["    KafkaPublisherAdapter,"] if callbacks else []),
         "    decode_event,",
         ")",
     ]
-    if callbacks:
-        data_classes = sorted({event.data_class for event in callbacks})
-        lines.append(f"from {package}.application.contracts import " + ", ".join(data_classes))
-        for module, handler_class in handler_imports:
-            lines.append(
-                f"from {package}.application.use_cases.{module}.handler import {handler_class}"
-            )
+    if contracts_imports:
+        lines.append(
+            f"from {package}.application.contracts import " + ", ".join(sorted(contracts_imports))
+        )
+    for module, handler_class in handler_imports:
+        lines.append(
+            f"from {package}.application.use_cases.{module}.handler import {handler_class}"
+        )
     lines.extend(
         [
             f"from {package}.bootstrap.app import create_app",
@@ -839,8 +927,8 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "EVENT_KEY_CAPTURE: str | None = "
             + (json.dumps(key_capture) if key_capture else "None"),
             f"SMOKE_METHOD = {json.dumps(smoke_method)}",
-            f"SMOKE_PATH = {json.dumps(context['smoke_path'])}",
-            f"SMOKE_EXPECT_STATUS = {int(context['smoke_expect_status'])}",
+            f"SMOKE_PATH = {json.dumps(smoke_path)}",
+            f"SMOKE_EXPECT_STATUS = {success_status}",
             f"SMOKE_MARKER = {json.dumps(context['smoke_marker'])}",
             "SMOKE_REQUEST_BODY: Any = "
             + (
@@ -853,7 +941,76 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             + _json_literal(context["smoke_expect_json_fields"]),
             "RESPONSE_SCHEMA: dict[str, Any] = "
             + (_json_literal(response_schema) if response_schema is not None else "{}"),
+            'RESPONSE_CONTENT_TYPE = "application/json"',
+            "ERROR_EXPECT_STATUS = 422",
+            "ERROR_RESPONSE_SCHEMA: dict[str, Any] | None = "
+            + (_json_literal(error_schema) if error_schema is not None else "None"),
+            'ERROR_CONTENT_TYPE = "application/problem+json"',
+        ]
+    )
+    if publish_failure_declared:
+        lines.extend(
+            [
+                "PUBLISH_FAILURE_EXPECT_STATUS = 503",
+                "PUBLISH_FAILURE_RESPONSE_SCHEMA: dict[str, Any] | None = "
+                + (
+                    _json_literal(publish_failure_schema)
+                    if publish_failure_schema is not None
+                    else "None"
+                ),
+            ]
+        )
+    lines.extend(
+        [
+            "EVENT_CONTRACTS: dict[str, dict[str, Any]] = " + _json_literal(event_contracts),
+            "EVENT_TYPE_BY_NAME: dict[str, str] = " + _json_literal(event_type_by_name),
+            "HTTP_EVENT_TYPE: str | None = "
+            + (json.dumps(http_event_type) if http_event_type is not None else "None"),
+            "CONSUMER_REQUEST_EVENT_TYPE: str | None = "
+            + (
+                json.dumps(consumer_request_event_type)
+                if consumer_request_event_type is not None
+                else "None"
+            ),
+            "CONSUMER_RESULT_EVENT_TYPE: str | None = "
+            + (
+                json.dumps(consumer_result_event_type)
+                if consumer_result_event_type is not None
+                else "None"
+            ),
             "DOD_CHECKS: dict[str, Any] = " + _json_literal(dod_checks),
+            "",
+            "",
+            "_FORMAT_CHECKER = FormatChecker()",
+            "",
+            "",
+            "def _check_date_time(value: object) -> bool:",
+            '    if not isinstance(value, str) or "T" not in value:',
+            "        return False",
+            '    normalized = value[:-1] + "+00:00" if value.endswith(("Z", "z")) else value',
+            "    try:",
+            "        parsed = datetime.fromisoformat(normalized)",
+            "    except ValueError:",
+            "        return False",
+            "    return parsed.tzinfo is not None and parsed.utcoffset() is not None",
+            "",
+            "",
+            '_FORMAT_CHECKER.checks("date-time")(_check_date_time)',
+            "",
+            "",
+            "def _validate_schema(value: Any, schema: dict[str, Any], label: str) -> None:",
+            "    validator = Draft202012Validator(schema, format_checker=_FORMAT_CHECKER)",
+            "    errors = sorted(",
+            "        validator.iter_errors(value),",
+            "        key=lambda error: tuple(str(part) for part in error.absolute_path),",
+            "    )",
+            "    if errors:",
+            "        details = '; '.join(",
+            "            f\"{'/'.join(str(part) for part in error.absolute_path) or '$'}: \"",
+            '            f"{error.message}"',
+            "            for error in errors",
+            "        )",
+            '        raise AssertionError(f"{label} contract violation: {details}")',
             "",
             "",
             "def _json_path(data: Any, path: str) -> Any:",
@@ -895,17 +1052,121 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "    return value",
             "",
             "",
+            "def _assert_http_response_contract(",
+            "    status_code: int, content_type: str | None, data: Any",
+            ") -> None:",
+            "    assert status_code == SMOKE_EXPECT_STATUS, (",
+            '        f"http contract: expected status {SMOKE_EXPECT_STATUS}, got {status_code}"',
+            "    )",
+            "    assert content_type is not None and content_type.startswith(",
+            "        RESPONSE_CONTENT_TYPE",
+            "    ), (",
+            '        f"http contract: expected content type {RESPONSE_CONTENT_TYPE}, "',
+            '        f"got {content_type!r}"',
+            "    )",
+            "    assert isinstance(data, dict), (",
+            '        f"http contract: expected JSON object, got {type(data).__name__}"',
+            "    )",
+            '    _validate_schema(data, RESPONSE_SCHEMA, "http response")',
+            "    for field_name, expected in SMOKE_EXPECT_JSON_FIELDS.items():",
+            '        assert field_name in data, f"http contract: missing field {field_name!r}"',
+            "        assert data[field_name] == expected, (",
+            '            f"http contract: field {field_name!r} expected {expected!r}, "',
+            '            f"got {data[field_name]!r}"',
+            "        )",
+            "",
+            "",
+            "def _assert_problem_response_contract(",
+            "    status_code: int,",
+            "    content_type: str | None,",
+            "    data: Any,",
+            "    *,",
+            "    expected_status: int,",
+            "    content_type_prefix: str,",
+            "    schema: dict[str, Any] | None,",
+            "    label: str,",
+            ") -> None:",
+            "    assert status_code == expected_status, (",
+            '        f"{label}: expected status {expected_status}, got {status_code}"',
+            "    )",
+            "    assert content_type is not None and content_type.startswith(",
+            "        content_type_prefix",
+            "    ), (",
+            '        f"{label}: expected content type {content_type_prefix}, "',
+            '        f"got {content_type!r}"',
+            "    )",
+            "    assert isinstance(data, dict), (",
+            '        f"{label}: expected JSON object, got {type(data).__name__}"',
+            "    )",
+            "    if schema is None:",
+            '        missing = {"type", "title", "status", "detail"} - set(data)',
+            '        assert not missing, f"{label}: missing problem fields {sorted(missing)}"',
+            "    else:",
+            "        _validate_schema(data, schema, label)",
+            "    assert data.get('status') == expected_status, (",
+            "        f\"{label}: problem status {data.get('status')!r} != {expected_status}\"",
+            "    )",
+            "",
+            "",
             "def _assert_kafka_dod_match(",
             "    envelope: dict[str, Any], captures: dict[str, Any]",
-            ") -> None:",
-            "    event_type = str(envelope['event_type'])",
+            ") -> bool:",
+            "    event_type = str(envelope.get('event_type', ''))",
+            "    matched = False",
             "    for check in DOD_CHECKS['checks']:",
-            "        if check.get('type') != 'kafka_event' or check.get('event') != event_type:",
+            "        if check.get('type') != 'kafka_event':",
             "            continue",
+            "        if EVENT_TYPE_BY_NAME.get(str(check.get('event'))) != event_type:",
+            "            continue",
+            "        matched = True",
             "        for path, expected in check.get('match', {}).items():",
             "            resolved = _resolve_template(expected, captures)",
             "            actual = _json_path(envelope, path)",
             "            assert actual == resolved, f'{path}: {actual!r} != {resolved!r}'",
+            "    return matched",
+            "",
+            "",
+            "def _has_kafka_dod_check(event_type: str) -> bool:",
+            "    return any(",
+            "        check.get('type') == 'kafka_event'",
+            "        and EVENT_TYPE_BY_NAME.get(str(check.get('event'))) == event_type",
+            "        for check in DOD_CHECKS['checks']",
+            "    )",
+            "",
+            "",
+            "def _assert_event_record_contract(",
+            "    record: dict[str, Any],",
+            "    expected_event_type: str,",
+            "    captures: dict[str, Any],",
+            "    *,",
+            "    require_dod_match: bool,",
+            ") -> dict[str, Any]:",
+            "    contract = EVENT_CONTRACTS.get(expected_event_type)",
+            '    assert contract is not None, f"unknown event contract: {expected_event_type}"',
+            "    assert record.get('topic') == contract['topic'], (",
+            "        f\"event topic violation: {record.get('topic')!r} != {contract['topic']!r}\"",
+            "    )",
+            "    envelope = record.get('envelope')",
+            '    assert isinstance(envelope, dict), "event record missing envelope"',
+            "    assert envelope.get('event_type') == expected_event_type, (",
+            "        f\"event type violation: {envelope.get('event_type')!r} != \"",
+            '        f"{expected_event_type!r}"',
+            "    )",
+            "    _validate_schema(",
+            "        envelope, contract['schema'], f'event {expected_event_type}'",
+            "    )",
+            "    data = envelope.get('data')",
+            '    assert isinstance(data, dict), "event envelope missing data object"',
+            "    key_field = str(contract['key'])",
+            '    assert key_field in data, f"event data missing key field {key_field!r}"',
+            "    expected_key = str(data[key_field])",
+            "    assert record.get('key') == expected_key, (",
+            "        f\"event key violation: {record.get('key')!r} != {expected_key!r}\"",
+            "    )",
+            "    if require_dod_match:",
+            "        matched = _assert_kafka_dod_match(envelope, captures)",
+            '        assert matched, f"no DoD kafka_event check matched {expected_event_type}"',
+            "    return envelope",
             "",
             "",
             "def _consume_matching(",
@@ -933,12 +1194,16 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "            if key is not None and message.key != key:",
             "                continue",
             "            envelope = decode_event(message.value)",
-            '            observed = str(envelope["event_type"])',
+            "            observed = str(envelope['event_type'])",
             "            if event_type is not None and observed != event_type:",
             "                continue",
             "            if exclude_event_type is not None and observed == exclude_event_type:",
             "                continue",
-            "            return envelope",
+            "            return {",
+            "                'topic': message.topic,",
+            "                'key': message.key,",
+            "                'envelope': envelope,",
+            "            }",
             "    finally:",
             "        consumer.close()",
             '    raise AssertionError(f"event not observed for key {key}")',
@@ -956,22 +1221,25 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "        response = client.request(",
             "            SMOKE_METHOD, SMOKE_PATH, json=SMOKE_REQUEST_BODY",
             "        )",
-            "        assert response.status_code == SMOKE_EXPECT_STATUS",
             "        data = response.json()",
-            "        Draft202012Validator(RESPONSE_SCHEMA).validate(data)",
-            "        for field_name, expected in SMOKE_EXPECT_JSON_FIELDS.items():",
-            "            assert data[field_name] == expected",
+            "        _assert_http_response_contract(",
+            "            response.status_code, response.headers.get('content-type'), data",
+            "        )",
         ]
     )
-    if smoke_method == "POST":
+    if smoke_method.upper() == "POST":
         lines.extend(
             [
                 "        invalid = client.request(SMOKE_METHOD, SMOKE_PATH, json={})",
-                "        assert invalid.status_code == 422",
-                "        content_type = invalid.headers['content-type']",
-                "        assert content_type.startswith('application/problem+json')",
-                "        invalid_body = invalid.json()",
-                "        assert {'type', 'title', 'status', 'detail', 'code'} <= set(invalid_body)",
+                "        _assert_problem_response_contract(",
+                "            invalid.status_code,",
+                "            invalid.headers.get('content-type'),",
+                "            invalid.json(),",
+                "            expected_status=ERROR_EXPECT_STATUS,",
+                "            content_type_prefix=ERROR_CONTENT_TYPE,",
+                "            schema=ERROR_RESPONSE_SCHEMA,",
+                '            label="invalid request",',
+                "        )",
             ]
         )
     lines.extend(
@@ -981,14 +1249,22 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "",
             "",
             "def test_http_kafka_event_contract_schema(kafka_bootstrap: str) -> None:",
+            '    assert HTTP_EVENT_TYPE is not None, "no HTTP event contract configured"',
+            "    contract = EVENT_CONTRACTS[HTTP_EVENT_TYPE]",
             "    _, captures = _post_smoke(kafka_bootstrap)",
             "    key = _event_key(captures)",
-            "    envelope = _consume_matching(",
-            "        kafka_bootstrap, list(EVENT_TOPICS.values()), key",
+            "    record = _consume_matching(",
+            "        kafka_bootstrap,",
+            "        [contract['topic']],",
+            "        key,",
+            "        event_type=HTTP_EVENT_TYPE,",
             "    )",
-            '    event_type = str(envelope["event_type"])',
-            "    Draft202012Validator(EVENT_SCHEMAS[event_type]).validate(envelope)",
-            "    _assert_kafka_dod_match(envelope, captures)",
+            "    _assert_event_record_contract(",
+            "        record,",
+            "        HTTP_EVENT_TYPE,",
+            "        captures,",
+            "        require_dod_match=_has_kafka_dod_check(HTTP_EVENT_TYPE),",
+            "    )",
         ]
     )
     if callbacks:
@@ -998,16 +1274,30 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
                 "",
                 "",
                 "def test_consumer_kafka_event_contract_schema(kafka_bootstrap: str) -> None:",
+                "    assert CONSUMER_REQUEST_EVENT_TYPE is not None, (",
+                '        "no consumer request event configured"',
+                "    )",
+                "    assert CONSUMER_RESULT_EVENT_TYPE is not None, (",
+                '        "no consumer result event configured"',
+                "    )",
+                "    request_contract = EVENT_CONTRACTS[CONSUMER_REQUEST_EVENT_TYPE]",
+                "    result_contract = EVENT_CONTRACTS[CONSUMER_RESULT_EVENT_TYPE]",
                 "    _, captures = _post_smoke(kafka_bootstrap)",
                 "    key = _event_key(captures)",
-                f"    consumed_name = {json.dumps(first.name)}",
-                "    request_envelope = _consume_matching(",
+                "    request_record = _consume_matching(",
                 "        kafka_bootstrap,",
-                "        [EVENT_TOPICS[consumed_name]],",
+                "        [request_contract['topic']],",
                 "        key,",
-                "        event_type=consumed_name,",
+                "        event_type=CONSUMER_REQUEST_EVENT_TYPE,",
                 "    )",
-                "    Draft202012Validator(EVENT_SCHEMAS[consumed_name]).validate(request_envelope)",
+                "    request_envelope = _assert_event_record_contract(",
+                "        request_record,",
+                "        CONSUMER_REQUEST_EVENT_TYPE,",
+                "        captures,",
+                "        require_dod_match=_has_kafka_dod_check(",
+                "            CONSUMER_REQUEST_EVENT_TYPE",
+                "        ),",
+                "    )",
                 "    request_data = request_envelope['data']",
                 "    if not isinstance(request_data, dict):",
                 "        raise AssertionError('invalid request event data')",
@@ -1018,15 +1308,70 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
                 "        )",
                 "    finally:",
                 "        publisher.close()",
-                "    result_envelope = _consume_matching(",
+                "    result_record = _consume_matching(",
                 "        kafka_bootstrap,",
-                "        list(EVENT_TOPICS.values()),",
+                "        [result_contract['topic']],",
                 "        key,",
-                "        exclude_event_type=consumed_name,",
+                "        event_type=CONSUMER_RESULT_EVENT_TYPE,",
                 "    )",
-                '    result_type = str(result_envelope["event_type"])',
-                "    Draft202012Validator(EVENT_SCHEMAS[result_type]).validate(result_envelope)",
-                "    _assert_kafka_dod_match(result_envelope, captures)",
+                "    _assert_event_record_contract(",
+                "        result_record,",
+                "        CONSUMER_RESULT_EVENT_TYPE,",
+                "        captures,",
+                "        require_dod_match=_has_kafka_dod_check(",
+                "            CONSUMER_RESULT_EVENT_TYPE",
+                "        ),",
+                "    )",
+            ]
+        )
+    if publish_failure_declared:
+        lines.extend(
+            [
+                "",
+                "",
+                "class _FailingPublisher:",
+                "    def close(self) -> None:",
+                "        return None",
+                "",
+                "    def ping(self) -> None:",
+                "        return None",
+            ]
+        )
+        for event in events:
+            lines.extend(
+                [
+                    "",
+                    f"    def {event.publish_method}(",
+                    "        self, data: Any, *, key: str",
+                    "    ) -> None:",
+                    '        raise EventPublishError("event publish failed")',
+                ]
+            )
+        lines.extend(
+            [
+                "",
+                "",
+                "def test_http_publish_failure_returns_problem() -> None:",
+                "    settings = Settings(",
+                '        api_host="127.0.0.1",',
+                "        api_port=8000,",
+                '        log_level="WARNING",',
+                '        kafka_bootstrap_servers="127.0.0.1:9092",',
+                "    )",
+                "    app = create_app(settings, publisher=_FailingPublisher())",
+                "    with TestClient(app) as client:",
+                "        response = client.request(",
+                "            SMOKE_METHOD, SMOKE_PATH, json=SMOKE_REQUEST_BODY",
+                "        )",
+                "        _assert_problem_response_contract(",
+                "            response.status_code,",
+                "            response.headers.get('content-type'),",
+                "            response.json(),",
+                "            expected_status=PUBLISH_FAILURE_EXPECT_STATUS,",
+                "            content_type_prefix=ERROR_CONTENT_TYPE,",
+                "            schema=PUBLISH_FAILURE_RESPONSE_SCHEMA,",
+                '            label="publish failure",',
+                "        )",
             ]
         )
     lines.append("")
