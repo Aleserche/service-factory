@@ -37,6 +37,7 @@ REQUIRED_LESSONS: dict[str, tuple[str, str]] = {
     "malformed-junit-fails-closed": ("malformed-junit-treated-as-pass", "loop"),
     "room-paths-normalized-before-redaction": ("room-path-redaction-skew", "loop"),
     "manual-edit-attribution-truthful": ("manual-edit-misreport", "loop"),
+    "symlinked-workspace-root-manual-edits": ("symlinked-root-false-manual-edits", "loop"),
     "parallel-gate-isolation-and-fallback": ("gate-mutates-shared-workspace", "graph"),
     "parallel-evidence-order-durable": ("verifier-evidence-reordered-or-lost", "graph"),
     "approval-digest-and-scope-bound": ("stale-or-unscoped-approval-released", "graph"),
@@ -78,6 +79,8 @@ REQUIRED_BOUNDARY_CANARIES: dict[str, tuple[str, ...]] = {
         "test_parallel_gate_failure_evidence_matches_serial",
         "packages/factory/tests/test_release_report.py::"
         "test_manual_edits_measure_attributed_unexplained_unaccounted_missing_and_volatile",
+        "packages/factory/tests/test_release_report.py::"
+        "test_manual_edits_do_not_report_missing_files_for_symlinked_workspace_root",
     ),
     "approval": (
         "packages/factory/tests/test_build_pipeline.py::"

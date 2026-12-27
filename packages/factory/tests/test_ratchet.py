@@ -167,8 +167,8 @@ def test_real_ledger_passes_and_is_read_only() -> None:
     assert report.ok, report.findings
     assert report.findings == ()
     assert LEDGER_PATH.read_bytes() == before
-    assert report.lesson_count >= 17
-    minimums = {"harness": 4, "harness_memory": 4, "loop": 5, "graph": 4}
+    assert report.lesson_count >= 18
+    minimums = {"harness": 4, "harness_memory": 4, "loop": 6, "graph": 4}
     assert set(report.layer_counts) == set(LAYERS)
     for layer, minimum in minimums.items():
         assert report.layer_counts[layer] >= minimum
@@ -177,7 +177,7 @@ def test_real_ledger_passes_and_is_read_only() -> None:
         assert report.boundary_counts[boundary] >= 1
     assert report.fixtures == ("echo-chain", "fault-suite", "pingpong")
     assert report.regression_nodes == tuple(sorted(set(report.regression_nodes)))
-    assert len(report.regression_nodes) >= 40
+    assert len(report.regression_nodes) >= 66
     for boundary in BOUNDARIES:
         for node in REQUIRED_BOUNDARY_CANARIES[boundary]:
             assert node in report.regression_nodes
@@ -238,6 +238,7 @@ def test_required_constants_cover_all_layers_and_boundaries() -> None:
         "malformed-junit-fails-closed",
         "room-paths-normalized-before-redaction",
         "manual-edit-attribution-truthful",
+        "symlinked-workspace-root-manual-edits",
         "parallel-gate-isolation-and-fallback",
         "parallel-evidence-order-durable",
         "approval-digest-and-scope-bound",

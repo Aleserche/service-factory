@@ -718,6 +718,80 @@ def test_manual_edits_measure_attributed_unexplained_unaccounted_missing_and_vol
         store.close()
 
 
+def test_manual_edits_do_not_report_missing_files_for_symlinked_workspace_root(
+    tmp_path: Path,
+) -> None:
+    golden = load_template_manifest()
+    spec = _spec()
+    planner_payload = json.loads(
+        (REPO_ROOT / "fixtures" / "scripted" / "default" / "planner" / "1.json").read_text(
+            encoding="utf-8"
+        )
+    )["structured"]["plan"]
+    plan = Plan.model_validate(planner_payload).model_copy(update={"spec_digest": spec.spec_digest})
+    rendered = render_workspace(
+        spec=spec,
+        plan=plan,
+        manifest=golden,
+        run_dir=tmp_path / "run",
+        redactor=Redactor(),
+    )
+    workspace = rendered.workspace_root
+    store = RunStore(tmp_path / "state.sqlite3")
+    store.create_run("run-1", "pingpong", "scripted", "0.1.0")
+    try:
+        policy = load_workspace_policy(workspace)
+        executor = ToolExecutor(
+            registry=build_workspace_tool_registry(),
+            store=store,
+            run_id="run-1",
+            stage="builder",
+            limits=LimitTracker(RunLimits()),
+            metrics=HarnessMetrics(),
+            redactor=Redactor(),
+            workspace=workspace,
+            policy=policy,
+            allowlist=["list_files", "read_file", "write_file", "finish_stage"],
+        )
+        extra = "src/pingpong/domain/extra.py"
+        result = executor.execute(
+            "write_file",
+            {"path": extra, "content": "VALUE = 1\n"},
+            call_sequence=1,
+        )
+        assert result["path"] == extra
+
+        link = tmp_path / "linked-workspace"
+        link.symlink_to(workspace, target_is_directory=True)
+        assert compute_manual_edits(workspace=link, store=store, run_id="run-1").model_dump() == {
+            "count": 0,
+            "entries": [],
+        }
+
+        (workspace / extra).write_text("VALUE = 2\n", encoding="utf-8")
+        edits = compute_manual_edits(workspace=link, store=store, run_id="run-1")
+        assert edits.count == 1
+        assert edits.entries[0].path == extra
+        assert edits.entries[0].reason == "unexplained_delta"
+        assert edits.entries[0].expected_sha256 == result["sha256"]
+        assert edits.entries[0].actual_sha256 is not None
+
+        manual = "src/pingpong/domain/manual.py"
+        (workspace / manual).write_text("MANUAL = True\n", encoding="utf-8")
+        edits = compute_manual_edits(workspace=link, store=store, run_id="run-1")
+        reasons = {entry.path: entry.reason for entry in edits.entries}
+        assert reasons[extra] == "unexplained_delta"
+        assert reasons[manual] == "unaccounted_source_file"
+
+        broken = tmp_path / "broken"
+        broken.symlink_to(tmp_path / "missing")
+        broken_edits = compute_manual_edits(workspace=broken, store=store, run_id="run-1")
+        assert broken_edits.count >= 0
+        assert any(entry.reason == "missing_attributed_file" for entry in broken_edits.entries)
+    finally:
+        store.close()
+
+
 @pytest.mark.docker
 def test_fake_local_target_passes_complete_pipeline_report_metrics_and_artifacts(
     kafka_bootstrap: str,

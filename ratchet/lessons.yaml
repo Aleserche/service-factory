@@ -237,6 +237,20 @@ lessons:
       - fault-suite
     boundary: evidence
     origin: "levels 2-6"
+  - id: symlinked-workspace-root-manual-edits
+    failure_class: symlinked-root-false-manual-edits
+    symptom: "Attributed files are reported missing when the workspace root is a symlink."
+    layer: loop
+    rule: "Manual-edit measurement resolves only the workspace root link and scans canonical non-volatile contents."
+    enforced_by:
+      - service_factory.gates.reporter:compute_manual_edits
+      - service_factory.gates.source_manifest:canonical_source_manifest
+    regression:
+      - packages/factory/tests/test_release_report.py::test_manual_edits_do_not_report_missing_files_for_symlinked_workspace_root
+      - packages/factory/tests/test_release_report.py::test_manual_edits_measure_attributed_unexplained_unaccounted_missing_and_volatile
+    fixtures: []
+    boundary: evidence
+    origin: "level 6 final review deferred minor; level 7 ratchet"
   - id: parallel-gate-isolation-and-fallback
     failure_class: gate-mutates-shared-workspace
     symptom: "A gate's cwd-relative writes contaminate another gate's inputs or the canonical workspace, or an ineligible workspace runs in rooms."

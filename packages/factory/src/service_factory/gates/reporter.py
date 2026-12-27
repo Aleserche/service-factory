@@ -1079,7 +1079,13 @@ def compute_manual_edits(
 ) -> ManualEdits:
     """Compares final canonical source hashes with factory-attributed writes."""
 
-    final_manifest = _canonical_source_manifest(workspace)
+    scan_root = workspace
+    if workspace.is_symlink():
+        try:
+            scan_root = workspace.resolve(strict=True)
+        except OSError, RuntimeError:
+            scan_root = workspace
+    final_manifest = _canonical_source_manifest(scan_root)
     ledger = factory_attribution_ledger(workspace, store, run_id)
     entries: list[ManualEditEntry] = []
     for path in sorted(set(final_manifest) | set(ledger)):
