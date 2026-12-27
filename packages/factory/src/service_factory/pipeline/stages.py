@@ -39,6 +39,7 @@ from service_factory.config import (
     make_model_adapter,
     validate_scripted_scenario,
 )
+from service_factory.economics import write_run_economics
 from service_factory.golden_path.manifest import GoldenPathManifest, load_template_manifest
 from service_factory.pipeline.artifacts import (
     ARTIFACT_DOD_PREVIEW,
@@ -486,6 +487,10 @@ def run_validate(
                 )
             except Exception as exc:
                 finalization_errors.append(f"write_metrics_files failed: {exc}")
+            try:
+                write_run_economics(run_dir, store, run_id, redactor)
+            except Exception as exc:
+                finalization_errors.append(f"write_economics failed: {exc}")
     finally:
         store.close()
 
@@ -959,6 +964,10 @@ def run_pipeline(
                 )
             except Exception as exc:
                 finalization_errors.append(f"write_metrics_files failed: {exc}")
+            try:
+                write_run_economics(run_dir, store, run_id, redactor)
+            except Exception as exc:
+                finalization_errors.append(f"write_economics failed: {exc}")
     finally:
         store.close()
 

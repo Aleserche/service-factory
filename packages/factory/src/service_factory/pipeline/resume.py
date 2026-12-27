@@ -39,6 +39,7 @@ from service_factory.config import (
     make_model_adapter,
     validate_scripted_scenario,
 )
+from service_factory.economics import write_run_economics
 from service_factory.gates.reporter import (
     assemble_gates,
     build_run_report,
@@ -1203,6 +1204,10 @@ def resume_run(
                     )
                 except Exception as exc:
                     finalization_errors.append(f"merge_metrics_files failed: {exc}")
+            try:
+                write_run_economics(run_dir, store, run_id, redactor)
+            except Exception as exc:
+                finalization_errors.append(f"write_economics failed: {exc}")
 
         if finalization_errors:
             exit_code = 1

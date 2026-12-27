@@ -21,6 +21,7 @@ from service_factory.approvals import (
     verify_recorded_approval,
 )
 from service_factory.config import FactoryConfig, load_config, make_config_redactor
+from service_factory.economics import write_run_economics
 from service_factory.pipeline.resume import resume_run
 from service_factory.pipeline.stages import run_pipeline, run_validate
 from service_factory.release.scope import target_scope_digest, target_scope_redaction_values
@@ -172,6 +173,7 @@ def _run_approval_command(args: argparse.Namespace, *, config: FactoryConfig) ->
                 redactor=redactor,
             )
             write_trace_jsonl(run_dir, store, run_id, redactor=redactor)
+            write_run_economics(run_dir, store, run_id, redactor)
             print(redactor.redact_text(f"run_id: {outcome.run_id}"), file=sys.stdout)
             print(redactor.redact_text(f"status: {outcome.status}"), file=sys.stdout)
             print(redactor.redact_text(f"decision: {outcome.decision}"), file=sys.stdout)
