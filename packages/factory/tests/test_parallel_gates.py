@@ -10,7 +10,7 @@ import threading
 import time
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -154,7 +154,9 @@ def test_static_gate_normalizes_room_path_before_redaction(
     canonical = _make_canonical_workspace(tmp_path)
     room = _make_workspace_at(tmp_path / "run" / ".gate-rooms" / "G3" / "10.0.0.1" / "demo")
     run_dir = tmp_path / "run"
-    raw_output = f"error at {room}/src/app.py\n"
+    room_only = room / "src" / "room_only.py"
+    room_only.write_text("VALUE = 2\n", encoding="utf-8")
+    raw_output = f"error at {room}/src/app.py\nerror at {room_only}\n"
 
     def fake_subprocess_run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         del kwargs
@@ -178,7 +180,8 @@ def test_static_gate_normalizes_room_path_before_redaction(
     assert "10.0.0.1" not in log_text
     assert str(canonical) in facts_json
     assert str(canonical) in log_text
-    assert "src/app.py" in gate.facts["cited_files"]
+    assert f"{canonical}/src/room_only.py" in log_text
+    assert gate.facts["cited_files"] == ["src/app.py"]
 
 
 def test_static_gate_normalizes_room_path_before_redaction_on_timeout(
@@ -639,19 +642,30 @@ def test_parallel_gates_overlap_and_finalize_in_gate_order(
     g5_done, g4_done = threading.Event(), threading.Event()
     completions: list[str] = []
 
-    def complete_in_reverse(gate_id: str, _room: Path) -> None:
+    def wait_for_later_gate(gate_id: str, _room: Path) -> None:
         barrier.wait()
         if gate_id == "G4":
             assert g5_done.wait(WAIT_SECONDS)
         if gate_id == "G3":
             assert g4_done.wait(WAIT_SECONDS)
-        completions.append(gate_id)
-        if gate_id == "G5":
-            g5_done.set()
-        if gate_id == "G4":
-            g4_done.set()
 
-    fake.before_return = complete_in_reverse
+    class ObservedExecutor(ThreadPoolExecutor):
+        def submit(self, fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Future[Any]:
+            gate_id = args[0]
+            future = super().submit(fn, *args, **kwargs)
+
+            def record_completion(_future: Future[Any]) -> None:
+                completions.append(gate_id)
+                if gate_id == "G5":
+                    g5_done.set()
+                if gate_id == "G4":
+                    g4_done.set()
+
+            future.add_done_callback(record_completion)
+            return future
+
+    fake.before_return = wait_for_later_gate
+    monkeypatch.setattr(gate_runner, "ThreadPoolExecutor", ObservedExecutor)
     gates = _run_gates(workspace, run_dir, store)
 
     assert completions == ["G5", "G4", "G3"]
@@ -662,8 +676,13 @@ def test_parallel_gates_overlap_and_finalize_in_gate_order(
         assert (run_dir / "evidence" / "attempt-0" / f"{gate_id}.json").is_file()
 
 
+@pytest.mark.parametrize(
+    "stale_mode",
+    [0o700, 0o000] if hasattr(os, "O_PATH") and Path("/proc/self/fd").is_dir() else [0o700],
+    ids=lambda mode: f"mode-{mode:03o}",
+)
 def test_parallel_gates_use_distinct_isolated_rooms_and_clean_up(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: RunStore
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: RunStore, stale_mode: int
 ) -> None:
     workspace = _make_canonical_workspace(tmp_path)
     snapshot = scan_gate_source(workspace)
@@ -671,6 +690,10 @@ def test_parallel_gates_use_distinct_isolated_rooms_and_clean_up(
     rooms_root = run_dir / ".gate-rooms"
     stale = rooms_root / "stale"
     stale.mkdir(parents=True)
+    (stale / "old.txt").write_text("stale", encoding="utf-8")
+    (stale / "outside-link").symlink_to(workspace, target_is_directory=True)
+    stale.chmod(stale_mode)
+    rooms_root.chmod(stale_mode)
     fake = _FakeGateRuntime(monkeypatch)
     barrier = threading.Barrier(3, timeout=WAIT_SECONDS)
 
@@ -979,8 +1002,11 @@ def test_parallel_gate_failure_evidence_matches_serial(
     workspace = _make_canonical_workspace(tmp_path)
     serial_dir, parallel_dir = tmp_path / "serial", tmp_path / "parallel"
 
-    def fail_command(argv: list[str], **kwargs: Any) -> CommandResult:
+    executed_in: set[Path] = set()
+
+    def fail_command(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         cwd = kwargs["cwd"]
+        executed_in.add(cwd)
         if "--junitxml" in argv:
             junit = Path(argv[argv.index("--junitxml") + 1])
             junit.write_text(
@@ -991,21 +1017,17 @@ def test_parallel_gate_failure_evidence_matches_serial(
                 "</failure></testcase></testsuite>",
                 encoding="utf-8",
             )
-        evidence_workspace = kwargs.get("canonical_workspace", cwd)
-        return CommandResult(
-            argv=tuple(argv),
-            display=kwargs["display"],
-            exit_code=1,
-            output=f"failure at {evidence_workspace}/src/app.py\n",
-            timed_out=False,
-        )
+        return subprocess.CompletedProcess(argv, 1, f"failure at {cwd}/src/app.py\n", "")
 
-    monkeypatch.setattr(gate_runner, "_run_command", fail_command)
+    monkeypatch.setattr(gate_runner.subprocess, "run", fail_command)
     serial = _run_gates(workspace, serial_dir, store, parallel_gates=False)
     with RunStore(tmp_path / "parallel.sqlite3") as parallel_store:
         parallel_store.create_run(RUN_ID, "demo", "scripted", "0.1.0")
         parallel = _run_gates(workspace, parallel_dir, parallel_store)
 
+    assert executed_in == {workspace} | {
+        parallel_dir / ".gate-rooms" / gate_id / workspace.name for gate_id in GATE_IDS
+    }
     for serial_gate, parallel_gate in zip(serial, parallel, strict=True):
         assert serial_gate.status == parallel_gate.status == "fail"
         assert serial_gate.facts["diagnostics"] == parallel_gate.facts["diagnostics"]

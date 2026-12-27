@@ -12,18 +12,18 @@ from factory_harness.digests import sha256_bytes
 
 from service_factory.gates.source_manifest import (
     GateSourceSnapshot,
+    is_gate_snapshot_excluded,
     is_volatile_source_path,
 )
 
 _ROOMS_DIR = ".gate-rooms"
 _MAX_MODE = 0o7777
-_SCAN_RELATIVE_SKIPS = frozenset({".factory", ".venv", ".coverage", "build", "dist", "htmlcov"})
-_SCAN_CACHE_DIRS = frozenset({"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"})
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _DIRECTORY = getattr(os, "O_DIRECTORY", 0)
+_PATH = getattr(os, "O_PATH", 0)
 _SOURCE_FILE_FLAGS = os.O_RDONLY | _NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
 _DIR_FLAGS = os.O_RDONLY | _DIRECTORY | _NOFOLLOW
-_ANCESTOR_FLAGS = getattr(os, "O_PATH", os.O_RDONLY) | _DIR_FLAGS
+_ANCESTOR_FLAGS = _PATH | _DIR_FLAGS
 _ROOMS_SUPPORTED = (
     bool(_NOFOLLOW and _DIRECTORY)
     and {os.open, os.mkdir, os.lstat, os.unlink, os.rmdir} <= os.supports_dir_fd
@@ -297,14 +297,33 @@ def _remove_frame_at(parent_fd: int, name: str) -> _RemoveFrame | None:
     if not stat.S_ISDIR(entry.st_mode):
         os.unlink(name, dir_fd=parent_fd)
         return None
-    fd = os.open(name, _DIR_FLAGS, dir_fd=parent_fd)
+    path_fd = None
     try:
-        if not os.path.samestat(entry, os.fstat(fd)):
-            raise OSError("gate room entry replaced during cleanup")
-        return _remove_frame(fd, parent_fd, name)
-    except BaseException:
-        os.close(fd)
-        raise
+        try:
+            fd = os.open(name, _DIR_FLAGS, dir_fd=parent_fd)
+        except PermissionError as denied:
+            if not (_PATH and _DIRECTORY and _NOFOLLOW):
+                raise
+            path_fd = os.open(name, _ANCESTOR_FLAGS, dir_fd=parent_fd)
+            if not os.path.samestat(entry, os.fstat(path_fd)):
+                raise OSError("gate room entry replaced during cleanup") from denied
+            # fchmod cannot use an O_PATH fd. Use its procfs link to chmod the
+            # pinned inode even if the directory entry is replaced.
+            fd_path = f"/proc/self/fd/{path_fd}"
+            if not os.path.samestat(entry, os.stat(fd_path)):
+                raise OSError("gate room descriptor unavailable through procfs") from denied
+            os.chmod(fd_path, 0o700)
+            fd = os.open(name, _DIR_FLAGS, dir_fd=parent_fd)
+        try:
+            if not os.path.samestat(entry, os.fstat(fd)):
+                raise OSError("gate room entry replaced during cleanup")
+            return _remove_frame(fd, parent_fd, name)
+        except BaseException:
+            os.close(fd)
+            raise
+    finally:
+        if path_fd is not None:
+            os.close(path_fd)
 
 
 def _remove_frame(fd: int, parent_fd: int, name: str) -> _RemoveFrame:
@@ -494,7 +513,7 @@ def _scan_directory_fd(root_fd: int, snapshot: GateSourceSnapshot) -> None:
             name = frame.names[frame.index]
             frame.index += 1
             relative = f"{frame.prefix}/{name}" if frame.prefix else name
-            if relative in _SCAN_RELATIVE_SKIPS:
+            if is_gate_snapshot_excluded(relative):
                 continue
             try:
                 stat_mode = os.lstat(name, dir_fd=frame.fd).st_mode
@@ -505,7 +524,7 @@ def _scan_directory_fd(root_fd: int, snapshot: GateSourceSnapshot) -> None:
                 snapshot.symlink_paths.append(relative)
                 continue
             if stat.S_ISDIR(stat_mode):
-                if name in _SCAN_CACHE_DIRS:
+                if is_gate_snapshot_excluded(relative, is_directory=True):
                     continue
                 try:
                     child_fd = os.open(name, _DIR_FLAGS, dir_fd=frame.fd)
