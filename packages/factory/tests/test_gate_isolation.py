@@ -216,6 +216,45 @@ def test_remove_gate_rooms_refuses_symlinked_run_ancestor(tmp_path: Path) -> Non
     assert outside_rooms.stat().st_mode & 0o777 == 0o750
 
 
+def test_remove_gate_rooms_uses_descriptor_fallback_when_read_open_denied(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if not (hasattr(os, "O_PATH") and Path("/proc/self/fd").is_dir()):
+        return
+    rooms_root = tmp_path / "run" / ".gate-rooms"
+    stale = rooms_root / "stale"
+    stale.mkdir(parents=True)
+    (stale / "old.txt").write_text("stale", encoding="utf-8")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("keep", encoding="utf-8")
+    (stale / "link").symlink_to(outside)
+    stale.chmod(0o000)
+    rooms_root.chmod(0o000)
+
+    real_open = os.open
+    path_flag = isolation_module._PATH
+    denied: set[str] = set()
+
+    def deny_first_read(
+        path: str | bytes | os.PathLike[str] | os.PathLike[bytes],
+        flags: int,
+        mode: int = 0o777,
+        *,
+        dir_fd: int | None = None,
+    ) -> int:
+        if isinstance(path, str) and path in {".gate-rooms", "stale"}:
+            if not (flags & path_flag) and path not in denied:
+                denied.add(path)
+                raise PermissionError(errno.EACCES, "simulated unreadable directory")
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(isolation_module.os, "open", deny_first_read)
+    remove_gate_rooms(rooms_root)
+    assert denied == {".gate-rooms", "stale"}
+    assert not rooms_root.exists()
+    assert outside.read_text(encoding="utf-8") == "keep"
+
+
 def test_prepare_gate_room_unlinks_symlinked_gate_parent(tmp_path: Path) -> None:
     workspace = _make_workspace(tmp_path)
     snapshot = scan_gate_source(workspace)

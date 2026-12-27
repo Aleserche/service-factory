@@ -948,6 +948,16 @@ def test_pytest_param_named_options_with_mark_are_rejected(tmp_path: Path, unpac
         ("{'marks': pytest.mark.docker}", "", "EXTRA.pop('marks')", True),
         ("{}", "EXTRA['marks'] = pytest.mark.docker", "", True),
         ("{}", "EXTRA.update({'marks': pytest.mark.docker})", "", True),
+        ("{}", "EXTRA.update(marks=pytest.mark.docker)", "", True),
+        ("{'marks': pytest.mark.docker}", "EXTRA.update(marks=())", "", False),
+        ("{'marks': pytest.mark.docker}", "EXTRA.update(id='value')", "", True),
+        (
+            "{'marks': pytest.mark.docker}",
+            "EXTRA.update({'marks': ()}, marks=pytest.mark.docker)",
+            "",
+            True,
+        ),
+        ("{}", "EXTRA.update({'marks': pytest.mark.docker}, marks=())", "", False),
         ("{}", "EXTRA.update({'marks': pytest.mark.docker})\nEXTRA.clear()", "", False),
         (
             "{'marks': pytest.mark.docker}",

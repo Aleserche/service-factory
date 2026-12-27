@@ -341,6 +341,7 @@ lessons:
       - service_factory.gates.isolation:gate_room_lifecycle
     regression:
       - packages/factory/tests/test_parallel_gates.py::test_parallel_gates_use_distinct_isolated_rooms_and_clean_up
+      - packages/factory/tests/test_gate_isolation.py::test_remove_gate_rooms_uses_descriptor_fallback_when_read_open_denied
     fixtures:
       - pingpong
       - echo-chain
@@ -354,7 +355,7 @@ lessons:
     rule: "Kafka oracle correlation requires a propagated run-marker match or a dynamic/capture-derived key; literal fixed keys fail closed."
     enforced_by:
       - service_factory.render:render_contract_test_source
-      - service_factory.render.sources:contracts_source
+      - service_factory.render.sources:integration_tests_source
     regression:
       - packages/factory/tests/test_contract_test.py::test_captureless_fixed_dod_key_without_marker_fails_before_consuming
       - packages/factory/tests/test_contract_test.py::test_captureless_public_oracle_needs_propagated_marker
@@ -370,7 +371,7 @@ lessons:
     rule: "Group Kafka DoD checks by resolved key, consume one record per distinct key group, reuse an already matched record for unkeyed checks, and validate each group's key and match."
     enforced_by:
       - service_factory.render:render_contract_test_source
-      - service_factory.render.sources:contracts_source
+      - service_factory.render.sources:integration_tests_source
     regression:
       - packages/factory/tests/test_contract_test.py::test_kafka_dod_checks_group_by_resolved_key
       - packages/factory/tests/test_contract_test.py::test_consumer_dispatches_each_distinct_request_matching_keyed_and_unkeyed_checks_once

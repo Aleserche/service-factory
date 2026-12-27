@@ -313,7 +313,10 @@ G5 requires the exact factory-owned node
 records it in the `contract_test_nodes` gate facts. The test starts at Kafka offsets
 captured before the smoke request and requires a correlated key or a run marker carried
 from the request into a DoD check. Resume rejects an existing workspace whose
-contract test does not match the current factory render.
+contract test does not match the current factory render. This check is byte-exact, so a
+workspace rendered by an earlier factory revision with different generated contract-test
+bytes is rejected with `resume_state_invalid` without mutating state; recover by starting
+a fresh `factory run <spec>` and approving it again rather than resuming the old run.
 
 ### Parallel verifier gates
 
@@ -398,7 +401,8 @@ closed without marker or capture-derived correlation), and `contract-dod-key-gro
 matched record for unkeyed checks). The level-5 residual cleanup TOCTOU windows
 (create-to-open and verify-to-rmdir races) remain parked and are not ledger lessons until
 an enforced fix and passing regression exist; they are known residual risks, not active
-rules.
+rules. The pre-existing Starlette/httpx `TestClient` deprecation warning is also parked:
+it comes from the upstream test client dependency and is left unsuppressed.
 
 ### Held-out ratchet evaluation
 

@@ -766,16 +766,35 @@ def _record_subscript_mark_write(
 
 
 def _record_dict_method_write(call: ast.expr, aliases: _AliasScope) -> None:
-    if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute) or call.keywords:
+    if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
         return
     method = call.func.attr
-    if (method == "clear" and not call.args) or (
-        method == "pop" and len(call.args) in {1, 2} and _is_marks_key(call.args[0])
+    if method == "clear" and not call.args and not call.keywords:
+        _record_dict_mark_write(call, call.func.value, None, aliases)
+    elif (
+        method == "pop"
+        and not call.keywords
+        and len(call.args) in {1, 2}
+        and _is_marks_key(call.args[0])
     ):
         _record_dict_mark_write(call, call.func.value, None, aliases)
-    elif method == "update" and len(call.args) == 1 and isinstance(call.args[0], ast.Dict):
-        marks = _literal_dict_marks(call.args[0], aliases)
-        if marks is not None:
+    elif method == "update" and len(call.args) <= 1:
+        marks: ast.expr | None = None
+        writes_marks = False
+        if call.args:
+            if not isinstance(call.args[0], ast.Dict):
+                return
+            positional_marks = _literal_dict_marks(call.args[0], aliases)
+            if positional_marks is not None:
+                marks = positional_marks
+                writes_marks = True
+        for keyword in call.keywords:
+            if keyword.arg is None:
+                return
+            if keyword.arg == "marks":
+                marks = keyword.value
+                writes_marks = True
+        if writes_marks:
             _record_dict_mark_write(call, call.func.value, marks, aliases)
 
 
