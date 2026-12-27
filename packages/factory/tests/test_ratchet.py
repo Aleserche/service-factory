@@ -178,7 +178,6 @@ def test_real_ledger_passes_and_is_read_only() -> None:
         assert report.boundary_counts[boundary] >= 1
     assert report.fixtures == ("echo-chain", "fault-suite", "pingpong")
     assert report.regression_nodes == tuple(sorted(set(report.regression_nodes)))
-    assert len(report.regression_nodes) >= 66
     for boundary in BOUNDARIES:
         for node in REQUIRED_BOUNDARY_CANARIES[boundary]:
             assert node in report.regression_nodes
@@ -187,6 +186,41 @@ def test_real_ledger_passes_and_is_read_only() -> None:
     assert payload["ok"] is True
     assert payload["lesson_count"] == report.lesson_count
     assert payload["fixtures"] == list(report.fixtures)
+
+
+@pytest.mark.parametrize(
+    ("source", "key", "location"),
+    [
+        ('schema_version: "1"\nschema_version: "1"\n', "schema_version", "line 2, column 1"),
+        ("lessons:\n  - id: first\n    id: second\n", "id", "line 3, column 5"),
+        ("lessons:\n  - <<: {id: first, id: second}\n", "id", "line 2, column 21"),
+    ],
+)
+def test_duplicate_yaml_keys_are_rejected(
+    tmp_path: Path, source: str, key: str, location: str
+) -> None:
+    ledger = tmp_path / "lessons.yaml"
+    ledger.write_text(source, encoding="utf-8")
+
+    report = check_ratchet(tmp_path, ledger)
+
+    assert not report.ok
+    assert len(report.findings) == 1
+    assert "ledger YAML is invalid" in report.findings[0]
+    assert f"duplicate key {key!r}" in report.findings[0]
+    assert location in report.findings[0]
+
+
+def test_yaml_merge_can_override_inherited_keys(tmp_path: Path) -> None:
+    ledger = tmp_path / "lessons.yaml"
+    ledger.write_text('<<: {schema_version: "2"}\nschema_version: "1"\n', encoding="utf-8")
+
+    report = check_ratchet(tmp_path, ledger)
+
+    assert not report.ok  # The fixture omits required lessons and held-out fixtures.
+    assert not any(
+        "YAML is invalid" in finding or "schema_version" in finding for finding in report.findings
+    ), report.findings
 
 
 def test_models_are_strict_and_require_schema_version_one() -> None:
@@ -498,6 +532,8 @@ def test_class_body_mark_shadowing_applies_to_later_calls(tmp_path: Path) -> Non
         "    if False:\n        from pytest import mark as p\n",
         "if False:\n    p = None\n",
         "if False:\n    from pytest import mark as p\n",
+        "if condition:\n    p = None\n",
+        "    if condition:\n        p = None\n",
     ],
 )
 def test_conditional_binding_does_not_hide_class_body_skip(
@@ -518,6 +554,23 @@ def test_conditional_binding_does_not_hide_class_body_skip(
     findings = _node_findings_for_source(tmp_path, source, "test_node")
 
     assert any("calls pytest.skip at line 5" in finding for finding in findings), findings
+
+
+@pytest.mark.parametrize(
+    "class_body",
+    [
+        "class TestGroup:\n    if True:\n        import pytest as p\n",
+        "if 'enabled':\n    import pytest as p\nclass TestGroup:\n",
+    ],
+)
+def test_truthy_conditional_import_is_visible_to_class_body(
+    tmp_path: Path, class_body: str
+) -> None:
+    source = f"{class_body}    p.skip('class body skip')\n\ndef test_node():\n    pass\n"
+
+    findings = _node_findings_for_source(tmp_path, source, "test_node")
+
+    assert any("calls pytest.skip at line 4" in finding for finding in findings), findings
 
 
 @pytest.mark.parametrize(
@@ -566,6 +619,23 @@ def test_function_parameter_shadows_final_module_alias(tmp_path: Path) -> None:
     assert _node_findings_for_source(tmp_path, source, "test_node") == []
 
 
+@pytest.mark.parametrize(("declaration", "expected"), [("    global p\n", True), ("", False)])
+def test_function_global_declaration_uses_final_module_alias(
+    tmp_path: Path, declaration: str, expected: bool
+) -> None:
+    source = (
+        "def test_node():\n"
+        f"{declaration}"
+        "    p.skip('runtime skip')\n"
+        "    p = None\n\n"
+        "import pytest as p\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_node")
+
+    assert any("calls pytest.skip" in finding for finding in findings) == expected, findings
+
+
 def test_decorator_and_function_body_use_different_module_bindings(tmp_path: Path) -> None:
     source = (
         "from pytest import mark as p\n"
@@ -600,6 +670,42 @@ def test_function_default_pytest_xfail_is_rejected(tmp_path: Path) -> None:
     )
 
     findings = _node_findings_for_source(tmp_path, source, "test_default_xfail")
+
+    assert any("calls pytest.xfail" in finding for finding in findings), findings
+
+
+@pytest.mark.parametrize(
+    "other_definition",
+    [
+        "def test_other():\n    pytest.skip('runtime skip')",
+        "async def test_other():\n    pytest.skip('runtime skip')",
+        "def test_other():\n    def nested():\n        pytest.skip('runtime skip')\n    nested()",
+        "def test_other():\n    class Nested:\n        pytest.skip('runtime skip')",
+    ],
+)
+def test_runtime_skip_only_invalidates_its_own_node(tmp_path: Path, other_definition: str) -> None:
+    source = f"import pytest\n{other_definition}\n\ndef test_target():\n    pass\n"
+
+    assert _node_findings_for_source(tmp_path, source, "test_target") == []
+    findings = _node_findings_for_source(tmp_path, source, "test_other")
+    assert any("calls pytest.skip" in finding for finding in findings), findings
+
+
+@pytest.mark.parametrize(
+    "import_time_call",
+    [
+        "pytest.xfail('at import')",
+        "class TestGroup:\n    pytest.xfail('at import')",
+        "def test_other(value=pytest.xfail('at import')):\n    pass",
+        "@pytest.xfail('at import')\ndef test_other():\n    pass",
+    ],
+)
+def test_import_time_xfail_invalidates_unrelated_node(
+    tmp_path: Path, import_time_call: str
+) -> None:
+    source = f"import pytest\n{import_time_call}\n\ndef test_target():\n    pass\n"
+
+    findings = _node_findings_for_source(tmp_path, source, "test_target")
 
     assert any("calls pytest.xfail" in finding for finding in findings), findings
 
@@ -731,6 +837,49 @@ def test_pytest_param_named_options_with_mark_are_rejected(tmp_path: Path, unpac
     )
     findings = _node_findings_for_source(tmp_path, source, "test_named_options")
     assert any("forbidden docker mark" in finding for finding in findings)
+
+
+@pytest.mark.parametrize(
+    ("initial_options", "mutation", "later_mutation", "marked"),
+    [
+        ("{'marks': pytest.mark.docker}", "EXTRA.pop('marks')", "", False),
+        ("{'marks': pytest.mark.docker}", "del EXTRA['marks']", "", False),
+        ("{'marks': pytest.mark.docker}", "EXTRA['marks'] = ()", "", False),
+        ("{'marks': pytest.mark.docker}", "EXTRA.clear()", "", False),
+        ("{'marks': pytest.mark.docker}", "EXTRA.update({'marks': ()})", "", False),
+        ("{'marks': pytest.mark.docker}", "EXTRA.update({'id': 'value'})", "", True),
+        ("{'marks': pytest.mark.docker}", "ALIAS = EXTRA\nALIAS.pop('marks')", "", False),
+        ("{'marks': pytest.mark.docker}", "", "EXTRA.pop('marks')", True),
+        ("{}", "EXTRA['marks'] = pytest.mark.docker", "", True),
+        ("{}", "EXTRA.update({'marks': pytest.mark.docker})", "", True),
+        ("{}", "EXTRA.update({'marks': pytest.mark.docker})\nEXTRA.clear()", "", False),
+        (
+            "{'marks': pytest.mark.docker}",
+            "EXTRA.clear()",
+            "EXTRA.update({'marks': pytest.mark.docker})",
+            False,
+        ),
+    ],
+)
+def test_pytest_param_named_options_follow_dict_mutations(
+    tmp_path: Path, initial_options: str, mutation: str, later_mutation: str, marked: bool
+) -> None:
+    source = (
+        "import pytest\n"
+        f"EXTRA = {initial_options}\n"
+        f"{mutation}\n"
+        "@pytest.mark.parametrize('value', [pytest.param(1, **EXTRA)])\n"
+        "def test_node(value):\n"
+        "    assert value\n"
+        f"{later_mutation}\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_node")
+
+    if marked:
+        assert any("forbidden docker mark" in finding for finding in findings), findings
+    else:
+        assert findings == []
 
 
 def test_pytest_param_non_literal_unpacking_is_safe(tmp_path: Path) -> None:

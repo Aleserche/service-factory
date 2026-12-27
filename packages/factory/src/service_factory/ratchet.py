@@ -16,6 +16,8 @@ from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
+from yaml.constructor import ConstructorError
+from yaml.nodes import MappingNode, ScalarNode
 
 LAYERS: tuple[str, ...] = ("harness", "harness_memory", "loop", "graph")
 BOUNDARIES: tuple[str, ...] = ("verifier", "evidence", "approval")
@@ -401,6 +403,10 @@ FORBIDDEN_REGRESSION_MARKS = frozenset({"docker", "skip", "skipif", "xfail"})
 _PYTEST_SKIP_CALLS = frozenset({"pytest.skip", "pytest.xfail"})
 
 
+def _statement_end(node: ast.stmt) -> tuple[int, int]:
+    return (node.end_lineno or node.lineno, node.end_col_offset or node.col_offset)
+
+
 def _import_aliases(node: ast.Import | ast.ImportFrom) -> dict[str, str | None]:
     aliases: dict[str, str | None] = {}
     if isinstance(node, ast.Import):
@@ -421,7 +427,10 @@ class _AliasScope:
     ) -> None:
         self.parent = parent
         self.parameters = None if parameters is None else {arg.arg for arg in parameters}
+        self.module = self if parent is None else parent.module
+        self.global_names: set[str] = set()
         self.bindings: dict[str, list[tuple[tuple[int, int], str | ast.Dict | None]]] = {}
+        self.dict_mark_writes: dict[ast.Dict, list[tuple[tuple[int, int], ast.expr | None]]] = {}
 
     @property
     def is_function(self) -> bool:
@@ -429,8 +438,7 @@ class _AliasScope:
 
     def bind(self, node: ast.stmt, name: str, target: str | ast.Dict | None) -> None:
         # An assignment's own RHS and annotations are evaluated before it binds the name.
-        position = (node.end_lineno or node.lineno, node.end_col_offset or node.col_offset)
-        self.bindings.setdefault(name, []).append((position, target))
+        self.bindings.setdefault(name, []).append((_statement_end(node), target))
 
     def resolve(
         self, name: str, position: tuple[int, int], *, final_module: bool = False
@@ -441,6 +449,8 @@ class _AliasScope:
         for bound_at, target in reversed(bindings):
             if bound_at <= position:
                 return target
+        if self.is_function and name in self.global_names:
+            return self.module.resolve(name, position, final_module=True)
         if self.parameters is not None and (name in self.parameters or bindings):
             return None
         if self.parent is not None:
@@ -467,6 +477,9 @@ def _assignment_alias(node: ast.expr, aliases: _AliasScope) -> str | ast.Dict | 
 def _collect_scope_aliases(node: ast.AST, aliases: _AliasScope) -> None:
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
         return
+    if isinstance(node, ast.Global):
+        aliases.global_names.update(node.names)
+        return
     if isinstance(node, (ast.Import, ast.ImportFrom)):
         for name, target in _import_aliases(node).items():
             aliases.bind(node, name, target)
@@ -476,15 +489,27 @@ def _collect_scope_aliases(node: ast.AST, aliases: _AliasScope) -> None:
         for target in node.targets:
             if isinstance(target, ast.Name):
                 aliases.bind(node, target.id, value)
+            else:
+                _record_subscript_mark_write(node, target, node.value, aliases)
         return
-    if (
-        isinstance(node, ast.AnnAssign)
-        and isinstance(node.target, ast.Name)
-        and node.value is not None
-    ):
-        aliases.bind(node, node.target.id, _assignment_alias(node.value, aliases))
+    if isinstance(node, ast.AnnAssign) and node.value is not None:
+        if isinstance(node.target, ast.Name):
+            aliases.bind(node, node.target.id, _assignment_alias(node.value, aliases))
+        else:
+            _record_subscript_mark_write(node, node.target, node.value, aliases)
         return
-    # Control-flow statements do not introduce unconditional module/class bindings.
+    if isinstance(node, ast.Delete):
+        for target in node.targets:
+            _record_subscript_mark_write(node, target, None, aliases)
+        return
+    if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
+        _record_dict_method_write(node, node.value, aliases)
+        return
+    # Only a known branch can introduce unconditional module/class bindings.
+    if not aliases.is_function and isinstance(node, ast.If) and isinstance(node.test, ast.Constant):
+        for statement in node.body if node.test.value else node.orelse:
+            _collect_scope_aliases(statement, aliases)
+        return
     if aliases.is_function:
         for child in ast.iter_child_nodes(node):
             _collect_scope_aliases(child, aliases)
@@ -538,13 +563,20 @@ def _collect_node_call_issues(
     scope_aliases: _AliasScope,
     body_base_aliases: _AliasScope,
     issues: list[str],
+    *,
+    function_issues: list[str] | None = None,
 ) -> None:
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
         parameters = _function_parameters(node.args)
         for expression in _function_header_expressions(node, parameters):
             _collect_node_call_issues(expression, scope_aliases, body_base_aliases, issues)
         local_aliases = _scope_aliases(node.body, body_base_aliases, parameters=parameters)
-        _collect_call_issues(node.body, local_aliases, local_aliases, issues)
+        _collect_call_issues(
+            node.body,
+            local_aliases,
+            local_aliases,
+            issues if function_issues is None else function_issues,
+        )
         return
     if isinstance(node, ast.ClassDef):
         for decorator in node.decorator_list:
@@ -639,18 +671,57 @@ def _mark_kinds_in_spec(
     return kinds
 
 
-def _literal_dict_marks(
-    node: ast.expr, aliases: _AliasScope, marks: ast.expr | None = None
-) -> ast.expr | None:
+def _literal_dict_marks(node: ast.expr, aliases: _AliasScope) -> ast.expr | None:
     mapping = _assignment_alias(node, aliases)
     if not isinstance(mapping, ast.Dict):
-        return marks
+        return None
+    position = (node.lineno, node.col_offset)
+    for written_at, marks in reversed(aliases.dict_mark_writes.get(mapping, ())):
+        if written_at <= position:
+            return marks
+    marks = None
     for key, value in zip(mapping.keys, mapping.values, strict=True):
-        if isinstance(key, ast.Constant) and key.value == "marks":
+        if _is_marks_key(key):
             marks = value
         elif key is None:
-            marks = _literal_dict_marks(value, aliases, marks)
+            unpacked_marks = _literal_dict_marks(value, aliases)
+            if unpacked_marks is not None:
+                marks = unpacked_marks
     return marks
+
+
+def _is_marks_key(node: ast.expr | None) -> bool:
+    return isinstance(node, ast.Constant) and node.value == "marks"
+
+
+def _record_dict_mark_write(
+    node: ast.stmt, receiver: ast.expr, marks: ast.expr | None, aliases: _AliasScope
+) -> None:
+    mapping = _assignment_alias(receiver, aliases)
+    if isinstance(mapping, ast.Dict):
+        # Aliases share the literal's identity. A write of None removes the key.
+        aliases.dict_mark_writes.setdefault(mapping, []).append((_statement_end(node), marks))
+
+
+def _record_subscript_mark_write(
+    node: ast.stmt, target: ast.expr, marks: ast.expr | None, aliases: _AliasScope
+) -> None:
+    if isinstance(target, ast.Subscript) and _is_marks_key(target.slice):
+        _record_dict_mark_write(node, target.value, marks, aliases)
+
+
+def _record_dict_method_write(node: ast.Expr, call: ast.Call, aliases: _AliasScope) -> None:
+    if not isinstance(call.func, ast.Attribute) or call.keywords:
+        return
+    method = call.func.attr
+    if (method == "clear" and not call.args) or (
+        method == "pop" and len(call.args) in {1, 2} and _is_marks_key(call.args[0])
+    ):
+        _record_dict_mark_write(node, call.func.value, None, aliases)
+    elif method == "update" and len(call.args) == 1 and isinstance(call.args[0], ast.Dict):
+        marks = _literal_dict_marks(call.args[0], aliases)
+        if marks is not None:
+            _record_dict_mark_write(node, call.func.value, marks, aliases)
 
 
 def _param_mark_kinds(
@@ -723,6 +794,7 @@ class _TestFileInspection:
     error: str | None
     functions: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]]
     module_issues: tuple[str, ...]
+    function_issues: dict[str, list[str]]
     aliases: _AliasScope
     assignments: dict[str, list[_ModuleAssignment]]
 
@@ -816,6 +888,8 @@ class _Checker:
                 f"{function_name} in {path_part}"
             )
             return
+        for issue in inspection.function_issues.get(function_name, ()):
+            self.add(f"{context}: regression '{node}': {issue}")
         for function in functions:
             for decorator in function.decorator_list:
                 direct_kind = _mark_kind(decorator, inspection.aliases)
@@ -894,6 +968,7 @@ class _Checker:
             error=None,
             functions={},
             module_issues=(),
+            function_issues={},
             aliases=_AliasScope(),
             assignments={},
         )
@@ -946,7 +1021,15 @@ class _Checker:
             kinds = _mark_kinds_in_spec(value, aliases, assignments, set())
             for kind in sorted(kinds):
                 issues.append(f"module pytestmark uses forbidden {kind} marker")
-        _collect_call_issues(tree.body, aliases, aliases, issues)
+        for statement in tree.body:
+            function_issues = None
+            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)) and (
+                statement.name.startswith("test")
+            ):
+                function_issues = inspection.function_issues.setdefault(statement.name, [])
+            _collect_node_call_issues(
+                statement, aliases, aliases, issues, function_issues=function_issues
+            )
         inspection.functions = functions
         inspection.module_issues = tuple(issues)
         inspection.aliases = aliases
@@ -965,6 +1048,48 @@ def _empty_report(findings: list[str], declared_fixtures: set[str]) -> RatchetRe
         regression_nodes=(),
         fixtures=tuple(sorted(declared_fixtures)),
     )
+
+
+class _LedgerLoader(yaml.SafeLoader):
+    def __init__(self, stream: str) -> None:
+        super().__init__(stream)
+        self._checked_mappings: set[MappingNode] = set()
+
+    def flatten_mapping(self, node: MappingNode) -> None:
+        # Before PyYAML expands merge keys, inspect the explicit keys once.
+        # Explicit keys can still override values inherited through a merge.
+        if node not in self._checked_mappings:
+            self._checked_mappings.add(node)
+            keys: set[Any] = set()
+            merge_key = object()
+            for key_node, _ in node.value:
+                if key_node.tag == "tag:yaml.org,2002:merge":
+                    key = merge_key
+                else:
+                    if key_node.tag == "tag:yaml.org,2002:value" and isinstance(
+                        key_node, ScalarNode
+                    ):
+                        key_node.tag = "tag:yaml.org,2002:str"
+                    key = self.construct_object(key_node)
+                try:
+                    duplicate = key in keys
+                except TypeError as exc:
+                    raise ConstructorError(
+                        "while constructing a mapping",
+                        node.start_mark,
+                        "found unhashable key",
+                        key_node.start_mark,
+                    ) from exc
+                if duplicate:
+                    label = "<<" if key is merge_key else key
+                    raise ConstructorError(
+                        "while constructing a mapping",
+                        node.start_mark,
+                        f"duplicate key {label!r}",
+                        key_node.start_mark,
+                    )
+                keys.add(key)
+        super().flatten_mapping(node)
 
 
 def check_ratchet(repo_root: Path, ledger_path: Path | None = None) -> RatchetReport:
@@ -986,7 +1111,7 @@ def check_ratchet(repo_root: Path, ledger_path: Path | None = None) -> RatchetRe
         add(f"ledger file cannot be read: {ledger_file}: {exc}")
         return _empty_report(findings, set())
     try:
-        raw = yaml.safe_load(raw_text)
+        raw = yaml.load(raw_text, Loader=_LedgerLoader)
     except yaml.YAMLError as exc:
         add(f"ledger YAML is invalid: {exc}")
         return _empty_report(findings, set())
