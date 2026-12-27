@@ -196,6 +196,10 @@ def test_rendered_contract_helpers_accept_valid_and_reject_each_violation(
         assert module.PUBLISH_FAILURE_CONTENT_TYPE == "application/problem+json"
         assert module._check_date_time("2026-12-27T10:00:00+01:00") is True
         assert module._check_date_time("2026-12-27T10:00:00.250Z") is True
+        assert module._check_date_time("2026-12-27T10:00:00z") is True
+        assert module._check_date_time("2026-12-27t10:00:00z") is True
+        assert module._check_date_time("2026-12-27T10:00:00+00:60") is False
+        assert module._check_date_time("2026-12-27T10:00:00+24:00") is False
 
         valid_response = {"ping_id": VALID_UUID, "status": "accepted"}
         valid_problem_422 = {
@@ -251,6 +255,16 @@ def test_rendered_contract_helpers_accept_valid_and_reject_each_violation(
                 valid_record, "pong", captures, require_dod_match=True
             )
             == valid_envelope
+        )
+        lowercase_envelope = {**valid_envelope, "occurred_at": "2026-12-27T10:00:00z"}
+        assert (
+            module._assert_event_record_contract(
+                _pingpong_record(lowercase_envelope),
+                "pong",
+                captures,
+                require_dod_match=True,
+            )
+            == lowercase_envelope
         )
         assert module._assert_kafka_dod_match({"event_type": "unrelated"}, captures) is False
 
@@ -353,6 +367,8 @@ def test_rendered_contract_helpers_accept_valid_and_reject_each_violation(
             "20261227T100000+00:00",
             "2026-12-27T10:00+00:00",
             "2026-12-27T10:00:00+01:02:03",
+            "2026-12-27T10:00:00+00:60",
+            "2026-12-27T10:00:00+24:00",
         ):
             assert module._check_date_time(malformed_timestamp) is False
             _expect_event_failure(
@@ -548,19 +564,36 @@ def test_rendered_capture_end_offsets_handles_missing_topic_and_partitions(
 ) -> None:
     with _load_contract_module(pingpong_workspace, "pingpong") as module:
 
+        class FakePartitionMetadata:
+            def __init__(self, *, error: Any = None) -> None:
+                self.error = error
+
         class FakeTopicMetadata:
             def __init__(
                 self, *, error: Any = None, partitions: dict[int, Any] | None = None
             ) -> None:
                 self.error = error
-                self.partitions = partitions or {}
+                self.partitions = partitions if partitions is not None else {}
 
         class FakeMetadata:
             def __init__(self) -> None:
                 self.topics = {
-                    "pingpong.pongs.v1": FakeTopicMetadata(partitions={0: object(), 1: object()}),
+                    "pingpong.pongs.v1": FakeTopicMetadata(
+                        partitions={
+                            0: FakePartitionMetadata(),
+                            1: FakePartitionMetadata(),
+                        }
+                    ),
                     "empty.topic": FakeTopicMetadata(partitions={}),
-                    "errored.topic": FakeTopicMetadata(error=object(), partitions={0: object()}),
+                    "errored.topic": FakeTopicMetadata(
+                        error=object(), partitions={0: FakePartitionMetadata()}
+                    ),
+                    "partition-errored.topic": FakeTopicMetadata(
+                        partitions={0: FakePartitionMetadata(error=object())}
+                    ),
+                    "watermark-errored.topic": FakeTopicMetadata(
+                        partitions={0: FakePartitionMetadata()}
+                    ),
                 }
 
         class FakeAdminClient:
@@ -583,6 +616,8 @@ def test_rendered_capture_end_offsets_handles_missing_topic_and_partitions(
             def get_watermark_offsets(
                 self, partition: Any, timeout: float = -1, cached: bool = False
             ) -> tuple[int, int]:
+                if partition.topic == "watermark-errored.topic":
+                    raise RuntimeError("watermark unavailable")
                 return 0, 40 + int(partition.partition)
 
             def close(self) -> None:
@@ -591,21 +626,21 @@ def test_rendered_capture_end_offsets_handles_missing_topic_and_partitions(
         monkeypatch.setattr(module, "AdminClient", FakeAdminClient)
         monkeypatch.setattr(module, "TopicPartition", FakeTopicPartition)
         monkeypatch.setattr(module, "Consumer", FakeConsumer)
-        offsets = module._capture_end_offsets(
+        assert module._capture_end_offsets(
             "unused",
-            [
-                "pingpong.pongs.v1",
-                "missing.topic",
-                "empty.topic",
-                "errored.topic",
-            ],
-        )
-        assert offsets == {
+            ["pingpong.pongs.v1", "missing.topic"],
+        ) == {
             "pingpong.pongs.v1": {0: 40, 1: 41},
-            "missing.topic": {},
-            "empty.topic": {},
-            "errored.topic": {},
+            "missing.topic": None,
         }
+        with pytest.raises(AssertionError, match="metadata error"):
+            module._capture_end_offsets("unused", ["errored.topic"])
+        with pytest.raises(AssertionError, match="no partitions"):
+            module._capture_end_offsets("unused", ["empty.topic"])
+        with pytest.raises(AssertionError, match="metadata error"):
+            module._capture_end_offsets("unused", ["partition-errored.topic"])
+        with pytest.raises(AssertionError, match="watermark lookup failed"):
+            module._capture_end_offsets("unused", ["watermark-errored.topic"])
 
 
 def test_consume_matching_ignores_retained_records_before_offset_boundary(
@@ -615,6 +650,8 @@ def test_consume_matching_ignores_retained_records_before_offset_boundary(
         envelope = _pingpong_envelope()
         old_message = _fake_kafka_message(envelope, offset=3)
         new_message = _fake_kafka_message(envelope, offset=5)
+        other_partition_message = _fake_kafka_message(envelope, offset=10, partition=1)
+        absent_topic_message = _fake_kafka_message(envelope, offset=0)
         observed_offsets: list[int] = []
         queue: list[Any] = []
 
@@ -661,6 +698,52 @@ def test_consume_matching_ignores_retained_records_before_offset_boundary(
         assert record["topic"] == "pingpong.pongs.v1"
         assert record["key"] == VALID_UUID
         assert record["envelope"] == envelope
+
+        observed_offsets.clear()
+        queue[:] = [other_partition_message]
+        with pytest.raises(AssertionError):
+            module._consume_matching(
+                "unused",
+                ["pingpong.pongs.v1"],
+                VALID_UUID,
+                event_type="pong",
+                min_offsets=boundary,
+                timeout_s=0.02,
+            )
+        assert observed_offsets == [10]
+
+        queue[:] = [other_partition_message, new_message]
+        record = module._consume_matching(
+            "unused",
+            ["pingpong.pongs.v1"],
+            VALID_UUID,
+            event_type="pong",
+            min_offsets=boundary,
+            timeout_s=0.5,
+        )
+        assert record["envelope"] == envelope
+
+        queue[:] = [absent_topic_message]
+        record = module._consume_matching(
+            "unused",
+            ["pingpong.pongs.v1"],
+            VALID_UUID,
+            event_type="pong",
+            min_offsets={"pingpong.pongs.v1": None},
+            timeout_s=0.5,
+        )
+        assert record["envelope"] == envelope
+
+        queue[:] = [new_message]
+        with pytest.raises(AssertionError, match="missing offset boundary"):
+            module._consume_matching(
+                "unused",
+                ["pingpong.pongs.v1"],
+                VALID_UUID,
+                event_type="pong",
+                min_offsets={},
+                timeout_s=0.02,
+            )
 
 
 def test_rendered_echo_chain_contract_expectations(echo_chain_workspace: Path) -> None:
