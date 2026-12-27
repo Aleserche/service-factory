@@ -69,6 +69,11 @@ Every numeric economic value is reported with a status:
 `total_tokens` preserves provider-reported total when present; if absent and both input
 and output are measured, it is derived with `total_tokens_source = "derived"`. Cached
 input tokens and reasoning tokens are subsets and are never added to input/output totals.
+Token counts are validated as non-negative signed 64-bit integers; cached input must not
+exceed input, reasoning must not exceed output, and a merged/derived total exceeding the
+SQLite signed 64-bit range is rejected before recording (provider responses with
+out-of-range counts normalize to unavailable rather than overflow storage; invalid
+scripted fixtures fail closed as adapter errors).
 
 ### 2.4 Provider usage semantics
 
@@ -111,12 +116,16 @@ A `RunStore` schema migration (user_version 2) adds:
 - `counter_events`: durable `repair_attempt` and `schema_retry` increments with optional
   idempotency keys (schema retry replay cannot double count); migration backfills keys for
   older `schema_retry` events and removes any duplicate legacy increments.
-- `run_migration_state` and `legacy_model_calls`: durable cutover boundary and snapshot of
-  pre-upgrade `model_calls` rows. Fresh v2 runs record boundary `0` at run creation, v1→v2
-  migration records the pre-upgrade maximum id, and older already-v2 databases are
-  backfilled from unlinked logical rows that precede the first ledger-linked call. The
-  snapshot survives a resume that overwrites the logical row; replay rows after the
-  boundary and fresh v2 logical rows never become legacy physical proxies.
+- `run_migration_state` and `legacy_model_calls`: durable cutover boundary, unrecoverable
+  legacy attempt count and snapshot of pre-upgrade `model_calls` rows. Fresh v2 runs record
+  boundary `0` at run creation, v1→v2 migration records the pre-upgrade maximum id, and
+  older already-v2 databases are backfilled from unlinked logical rows that precede the
+  first ledger-linked call. The snapshot survives a resume that overwrites the logical
+  row; replay rows after the boundary and fresh v2 logical rows never become legacy
+  physical proxies. If an older already-v2 binary reused a pre-v2 pending logical call and
+  recorded only a `resume_recovery` ledger request (no earlier ledger row for that logical
+  call), the backfill records an unrecoverable-attempt count instead of reporting verified
+  coverage.
 
 Rows are written before a provider call (`pending`) and completed afterwards. A process
 crash leaves the row pending; resume or reporting marks it explicitly as
@@ -139,8 +148,14 @@ not treated as complete accounted cost. Counter increments (`repair_attempt`,
 `schema_retry`) are appended to `counter_events` as they happen (schema retry events carry
 an idempotency key, including backfilled older rows); resume seeds missing historical
 increments from the maximum checkpoint counters before adding new events, and reporting
-takes the maximum of event count and checkpoint counters. Pre-v2 timing, pricing fallback,
-and repair attempts remain explicitly qualified by completeness flags.
+takes the maximum of event count and checkpoint counters. For unrecoverable older-v2
+recoveries, aggregation adds a synthetic `legacy_reconstruction` interrupted proxy with
+unknown billing, tokens, time and `error_code = interrupted_pre_upgrade_unrecoverable`
+(matched to the resume request's stage/provider/model when available), emits warning
+`legacy_pre_upgrade_attempt_unrecoverable`, and keeps physical coverage unverified and
+cost/usage coverage partial rather than silently dropping the prior attempt. Pre-v2
+timing, pricing fallback, and repair attempts remain explicitly qualified by completeness
+flags.
 
 ## 4. Cost and pricing
 
@@ -182,9 +197,11 @@ sum only USD-converted values and never add USD to credits or tokens to request-
 units. Provenance strings (pricing source/version, entry source, attribution source,
 reviewer, provider/model identifiers, currency and quota labels) are bounded to safe
 identifiers in exported reports; unsafe path/URL values are replaced with a deterministic
-non-sensitive pseudonym `redacted_reference_<digest>`. Distinct unsafe values receive
-distinct pseudonyms, so redaction never merges separate models, providers, currencies or
-quota units in accounting groups; the raw value is not present in the artifact.
+non-sensitive pseudonym `redacted_reference_<digest>`. The `redacted_reference_*` namespace
+is reserved: literal identifiers in it are pseudonymized too, so a literal identifier can
+never collide with a redacted identity. Distinct unsafe values receive distinct
+pseudonyms, so redaction never merges separate models, providers, currencies or quota
+units in accounting groups; the raw value is not present in the artifact.
 Unconverted token usage is always labelled `tokens`, never relabelled as a configured
 request quota unit.
 

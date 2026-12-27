@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from factory_harness.model.protocol import ModelUsage
+from factory_harness.model.protocol import TOKEN_INT_MAX, ModelUsage
 
 OPENAI_CHAT_SEMANTICS = "openai_chat_completions_v1"
 
@@ -13,15 +13,15 @@ def _optional_non_negative_int(value: Any) -> int | None:
     if isinstance(value, bool) or value is None:
         return None
     if isinstance(value, int):
-        return value if value >= 0 else None
-    if isinstance(value, float) and value.is_integer() and value >= 0:
+        return value if 0 <= value <= TOKEN_INT_MAX else None
+    if isinstance(value, float) and value.is_integer() and 0 <= value <= TOKEN_INT_MAX:
         return int(value)
     if isinstance(value, str):
         try:
             parsed = int(value)
         except ValueError:
             return None
-        return parsed if parsed >= 0 else None
+        return parsed if 0 <= parsed <= TOKEN_INT_MAX else None
     return None
 
 
@@ -89,7 +89,11 @@ def parse_openai_chat_usage(raw: Any) -> ModelUsage:
     if provider_total is not None:
         total_tokens = provider_total
         total_source = "provider_reported"
-    elif input_tokens is not None and output_tokens is not None:
+    elif (
+        input_tokens is not None
+        and output_tokens is not None
+        and input_tokens + output_tokens <= TOKEN_INT_MAX
+    ):
         total_tokens = input_tokens + output_tokens
         total_source = "derived"
     else:
@@ -163,6 +167,10 @@ def usage_from_scripted_response(
         )
         data["source"] = "scripted_fixture" if has_value else "unavailable"
         merged = ModelUsage.model_validate(data)
+        if merged.cached_input_tokens is not None and merged.input_tokens is None:
+            raise ValueError("cached_input_tokens requires input_tokens")
+        if merged.reasoning_tokens is not None and merged.output_tokens is None:
+            raise ValueError("reasoning_tokens requires output_tokens")
         return _with_derived_total(merged)
     if tokens_in is None and tokens_out is None:
         return ModelUsage(
@@ -184,9 +192,13 @@ def _with_derived_total(usage: ModelUsage) -> ModelUsage:
         return usage
     if usage.input_tokens is None or usage.output_tokens is None:
         return usage
-    return usage.model_copy(
-        update={
-            "total_tokens": usage.input_tokens + usage.output_tokens,
+    derived = usage.input_tokens + usage.output_tokens
+    if derived > TOKEN_INT_MAX:
+        raise ValueError("derived total_tokens exceeds signed 64-bit storage range")
+    return ModelUsage.model_validate(
+        {
+            **usage.model_dump(),
+            "total_tokens": derived,
             "total_tokens_source": "derived",
         }
     )

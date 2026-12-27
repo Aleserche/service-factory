@@ -18,7 +18,12 @@ def safe_reference(value: Any) -> str | None:
     """
     if value is None:
         return None
-    if isinstance(value, str) and SAFE_REFERENCE_PATTERN.fullmatch(value):
+    if (
+        isinstance(value, str)
+        and SAFE_REFERENCE_PATTERN.fullmatch(value)
+        and value != REDACTED_REFERENCE
+        and not value.startswith(f"{REDACTED_REFERENCE}_")
+    ):
         return value
     digest = hashlib.sha256(str(value).encode("utf-8", errors="replace")).hexdigest()[:12]
     return f"{REDACTED_REFERENCE}_{digest}"

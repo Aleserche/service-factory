@@ -279,6 +279,7 @@ CREATE INDEX IF NOT EXISTS idx_counter_events_run
 CREATE TABLE IF NOT EXISTS run_migration_state (
     run_id TEXT PRIMARY KEY REFERENCES runs(run_id) ON DELETE CASCADE,
     legacy_model_call_max_id INTEGER NOT NULL,
+    unrecoverable_legacy_attempts INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 
@@ -394,6 +395,14 @@ class RunStore:
                 # development revision before all ledger tables were finalized.
                 conn.executescript(_ECONOMICS_SCHEMA_SQL)
                 conn.commit()
+            migration_columns = {
+                row[1] for row in conn.execute("PRAGMA table_info(run_migration_state)").fetchall()
+            }
+            if "unrecoverable_legacy_attempts" not in migration_columns:
+                conn.execute(
+                    "ALTER TABLE run_migration_state ADD COLUMN "
+                    "unrecoverable_legacy_attempts INTEGER NOT NULL DEFAULT 0"
+                )
             # Backfill durable legacy boundaries for runs created before migration
             # state existed. Pre-upgrade logical rows predate linked v2 ledger rows;
             # unlinked rows after the first linked v2 call are replay artifacts and
@@ -417,7 +426,10 @@ class RunStore:
                     ).fetchall()
                 ]
                 ledger_rows = conn.execute(
-                    "SELECT logical_call_id FROM model_api_requests WHERE run_id = ?",
+                    """
+                    SELECT logical_call_id, reason FROM model_api_requests
+                    WHERE run_id = ? ORDER BY id
+                    """,
                     (target_run,),
                 ).fetchall()
                 linked = {
@@ -425,6 +437,19 @@ class RunStore:
                     for item in ledger_rows
                     if item["logical_call_id"] is not None
                 }
+                unrecoverable = 0
+                seen_logical_calls: set[int] = set()
+                for ledger in ledger_rows:
+                    logical = ledger["logical_call_id"]
+                    logical_id = int(logical) if logical is not None else None
+                    if (
+                        ledger["reason"] == "resume_recovery"
+                        and logical_id is not None
+                        and logical_id not in seen_logical_calls
+                    ):
+                        unrecoverable += 1
+                    if logical_id is not None:
+                        seen_logical_calls.add(logical_id)
                 if not call_ids:
                     boundary = 0
                 elif not ledger_rows:
@@ -443,9 +468,9 @@ class RunStore:
                     boundary = 0
                 conn.execute(
                     "INSERT OR IGNORE INTO run_migration_state ("
-                    "run_id, legacy_model_call_max_id, created_at"
-                    ") VALUES (?, ?, ?)",
-                    (target_run, boundary, now),
+                    "run_id, legacy_model_call_max_id, unrecoverable_legacy_attempts, created_at"
+                    ") VALUES (?, ?, ?, ?)",
+                    (target_run, boundary, unrecoverable, now),
                 )
             columns = {
                 row[1] for row in conn.execute("PRAGMA table_info(counter_events)").fetchall()
@@ -1586,6 +1611,21 @@ class RunStore:
                 .fetchone()
             )
         return int(row["legacy_model_call_max_id"]) if row is not None else None
+
+    def legacy_unrecoverable_attempts(self, run_id: str) -> int:
+        with self._lock:
+            row = (
+                self._connection()
+                .execute(
+                    """
+                    SELECT unrecoverable_legacy_attempts
+                    FROM run_migration_state WHERE run_id = ?
+                    """,
+                    (run_id,),
+                )
+                .fetchone()
+            )
+        return int(row["unrecoverable_legacy_attempts"]) if row is not None else 0
 
     def list_legacy_model_calls(self, run_id: str) -> list[dict[str, Any]]:
         with self._lock:

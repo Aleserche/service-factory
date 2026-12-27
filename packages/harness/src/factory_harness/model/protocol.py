@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal, Protocol, runtime_checkable
+from typing import Any, Literal, Protocol, Self, runtime_checkable
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+TOKEN_INT_MAX = (1 << 63) - 1
 
 
 class ModelAdapterError(RuntimeError):
@@ -73,17 +75,33 @@ class ModelUsage(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    input_tokens: int | None = Field(default=None, ge=0)
-    output_tokens: int | None = Field(default=None, ge=0)
-    cached_input_tokens: int | None = Field(default=None, ge=0)
-    cache_write_tokens: int | None = Field(default=None, ge=0)
-    reasoning_tokens: int | None = Field(default=None, ge=0)
-    total_tokens: int | None = Field(default=None, ge=0)
+    input_tokens: int | None = Field(default=None, ge=0, le=TOKEN_INT_MAX)
+    output_tokens: int | None = Field(default=None, ge=0, le=TOKEN_INT_MAX)
+    cached_input_tokens: int | None = Field(default=None, ge=0, le=TOKEN_INT_MAX)
+    cache_write_tokens: int | None = Field(default=None, ge=0, le=TOKEN_INT_MAX)
+    reasoning_tokens: int | None = Field(default=None, ge=0, le=TOKEN_INT_MAX)
+    total_tokens: int | None = Field(default=None, ge=0, le=TOKEN_INT_MAX)
     total_tokens_source: TotalTokensSource = "unavailable"
     provider_reported_cost: float | None = Field(default=None, ge=0)
     provider_cost_currency: str | None = None
     source: UsageSource = "unavailable"
     semantics: str = "unknown"
+
+    @model_validator(mode="after")
+    def _validate_token_subsets(self) -> Self:
+        if (
+            self.cached_input_tokens is not None
+            and self.input_tokens is not None
+            and self.cached_input_tokens > self.input_tokens
+        ):
+            raise ValueError("cached_input_tokens must not exceed input_tokens")
+        if (
+            self.reasoning_tokens is not None
+            and self.output_tokens is not None
+            and self.reasoning_tokens > self.output_tokens
+        ):
+            raise ValueError("reasoning_tokens must not exceed output_tokens")
+        return self
 
 
 class ModelResponse(BaseModel):

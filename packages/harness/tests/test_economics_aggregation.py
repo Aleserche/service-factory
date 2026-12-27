@@ -893,6 +893,90 @@ def test_existing_v2_pending_legacy_call_is_snapshotted_on_upgrade(tmp_path: Pat
         reopened.close()
 
 
+def test_existing_v2_recovered_pre_upgrade_pending_remains_unverified(
+    tmp_path: Path,
+) -> None:
+    store = _store(tmp_path / "recovered")
+    try:
+        _gates(store, {})
+        call_id, _ = store.start_model_call(
+            RUN_ID, "builder", "default", "sha256:" + "f" * 64, "opencode", attempt=1
+        )
+        store.complete_model_call(call_id, {"structured": {"ok": True}}, 10, 5, "stop", 100)
+        _request(
+            store,
+            call_id,
+            stage="builder",
+            index=1,
+            input_tokens=10,
+            output_tokens=5,
+            cached_input_tokens=0,
+            total_tokens=15,
+            reason="resume_recovery",
+        )
+    finally:
+        store.close()
+    with sqlite3.connect(tmp_path / "recovered" / RUN_ID / "state.sqlite3") as conn:
+        conn.execute("DELETE FROM run_migration_state")
+        conn.execute("DELETE FROM legacy_model_calls")
+    reopened = RunStore(tmp_path / "recovered" / RUN_ID / "state.sqlite3")
+    try:
+        assert reopened.legacy_unrecoverable_attempts(RUN_ID) == 1
+        doc = build_run_economics(
+            reopened,
+            RUN_ID,
+            pricing=_catalog(),
+            legacy_overrides={"model_id": "model-a", "provider": "opencode"},
+        )
+        assert doc["measurement"]["request_source"] == "mixed_ledger_and_legacy"
+        assert doc["measurement"]["legacy_proxy_requests"] == 1
+        assert doc["measurement"]["physical_request_count_status"] == "unverified"
+        assert "legacy_pre_upgrade_attempt_unrecoverable" in doc["measurement"]["warnings"]
+        statuses = [item["status"] for item in doc["requests"]]
+        assert statuses.count("interrupted") == 1
+        assert statuses.count("completed") == 1
+        legacy = next(
+            item for item in doc["requests"] if item["record_origin"] == "legacy_reconstruction"
+        )
+        assert legacy["billing_status"] == "unknown"
+        assert legacy["error_code"] == "interrupted_pre_upgrade_unrecoverable"
+        assert legacy["usage"]["input_tokens"] is None
+        assert doc["totals"]["usage"]["input_tokens"]["status"] == "partial"
+        assert doc["totals"]["cost"]["accounted"]["status"] == "partial"
+        assert doc["totals"]["cost"]["accounted"]["reason"] is not None
+    finally:
+        reopened.close()
+
+
+def test_fresh_v2_resume_recovery_request_is_not_marked_unrecoverable(
+    tmp_path: Path,
+) -> None:
+    store = _store(tmp_path)
+    try:
+        _gates(store, {})
+        call_id = _logical_call(store, "builder", 1)
+        _request(
+            store,
+            call_id,
+            stage="builder",
+            index=1,
+            input_tokens=10,
+            output_tokens=5,
+            cached_input_tokens=0,
+            total_tokens=15,
+            reason="resume_recovery",
+        )
+        assert store.legacy_unrecoverable_attempts(RUN_ID) == 0
+        doc = build_run_economics(store, RUN_ID)
+        assert doc["measurement"]["request_source"] == "ledger"
+        assert doc["measurement"]["legacy_proxy_requests"] == 0
+        assert doc["measurement"]["physical_request_count_status"] == "verified"
+        assert len(doc["requests"]) == 1
+        assert "legacy_pre_upgrade_attempt_unrecoverable" not in doc["measurement"]["warnings"]
+    finally:
+        store.close()
+
+
 def test_fresh_v2_logical_row_without_ledger_is_not_a_legacy_proxy(tmp_path: Path) -> None:
     store = _store(tmp_path)
     try:

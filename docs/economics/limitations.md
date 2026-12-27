@@ -53,6 +53,11 @@
 - A run migrated from schema v1 and resumed under v2 reconciles covered v2 ledger rows
   with uncovered pre-upgrade logical rows. Pre-upgrade usage is estimated proxy data, not
   provider-measured physical attempts; its cost coverage remains incomplete.
+- If a database was already recovered under an older v2 revision that overwrote a pre-v2
+  pending call, the original row cannot be reconstructed. Migration records the
+  unrecoverable attempt count and reporting adds a synthetic interrupted proxy with
+  unknown billing/tokens/time so coverage stays explicitly unverified and cost/usage stay
+  partial rather than falsely complete.
 - Pricing provenance (source/version), provider/model identifiers, currency/quota labels
   and independent reviewer identifiers are exported only as bounded safe identifiers;
   path/URL-like values are replaced with deterministic distinct pseudonyms

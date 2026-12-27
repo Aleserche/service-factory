@@ -12,6 +12,7 @@ from factory_harness.economics.cohort import (
     render_cohort_markdown,
 )
 from factory_harness.economics.pricing import PricingCatalog, PricingEntry
+from factory_harness.economics.provenance import safe_reference
 from factory_harness.state.store import RunStore
 
 
@@ -397,6 +398,52 @@ def test_unsafe_model_attribution_is_redacted_without_merging_distinct_groups() 
         assert "/home/alice" not in text
         assert "https://example.com" not in text
         assert "redacted_reference_" in text
+
+
+def test_reserved_pseudonym_literal_cannot_collide_with_redacted_identity() -> None:
+    pseudonym = safe_reference("/home/alice/model-a")
+    assert pseudonym is not None
+    assert pseudonym.startswith("redacted_reference_")
+    assert safe_reference(pseudonym) != pseudonym
+    assert safe_reference("redacted_reference") != "redacted_reference"
+
+    first = _doc(
+        "run-1",
+        created_at="2026-12-27T10:00:00Z",
+        success=True,
+        model_id="model-a",
+        cost=0.1,
+        tokens=100,
+        wall=10.0,
+    )
+    second = _doc(
+        "run-2",
+        created_at="2026-12-27T10:05:00Z",
+        success=True,
+        model_id="model-b",
+        cost=0.1,
+        tokens=100,
+        wall=10.0,
+    )
+    cohort = aggregate_cohort(
+        [first, second],
+        model_attribution={
+            "run-1": {
+                "model_id": "/home/alice/model-a",
+                "provider": "p",
+                "source": "documented",
+            },
+            "run-2": {
+                "model_id": pseudonym,
+                "provider": "p",
+                "source": "documented",
+            },
+        },
+    )
+    keys = [cohort["runs"][0]["model_ids"][0], cohort["runs"][1]["model_ids"][0]]
+    assert len(set(keys)) == 2
+    assert len(cohort["by_model"]) == 2
+    assert cohort["kpis"]["first_pass_success_rate"]["denominator"] == 2
 
 
 def test_unverified_legacy_physical_coverage_blocks_tokens_per_successful_service() -> None:

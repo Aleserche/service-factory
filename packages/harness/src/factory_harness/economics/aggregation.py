@@ -258,6 +258,80 @@ def _legacy_requests(
     return rows
 
 
+def _unrecoverable_legacy_requests(
+    store: Any,
+    run_id: str,
+    ledger_rows: Sequence[Mapping[str, Any]],
+    run: Mapping[str, Any],
+) -> list[dict[str, Any]]:
+    count = int(getattr(store, "legacy_unrecoverable_attempts", lambda _rid: 0)(run_id) or 0)
+    if count <= 0:
+        return []
+    sources: list[Mapping[str, Any]] = []
+    seen_logical: set[int] = set()
+    for row in ledger_rows:
+        logical = row.get("logical_call_id")
+        logical_id = (
+            int(logical)
+            if isinstance(logical, (int, float)) and not isinstance(logical, bool)
+            else None
+        )
+        if (
+            row.get("reason") == "resume_recovery"
+            and logical_id is not None
+            and logical_id not in seen_logical
+        ):
+            sources.append(row)
+        if logical_id is not None:
+            seen_logical.add(logical_id)
+    rows: list[dict[str, Any]] = []
+    for index in range(count):
+        source = sources[index] if index < len(sources) else {}
+        stage = _normalize_stage(source.get("stage"))
+        provider = source.get("provider")
+        model_id = source.get("model_id")
+        adapter = source.get("adapter")
+        rows.append(
+            {
+                "id": f"unrecoverable-legacy-{index + 1}",
+                "logical_call_id": source.get("logical_call_id"),
+                "stage": stage,
+                "model_call_index": source.get("model_call_index"),
+                "attempt": source.get("attempt"),
+                "scenario": source.get("scenario"),
+                "request_digest": source.get("request_digest"),
+                "provider": provider if isinstance(provider, str) and provider else "unknown",
+                "adapter": adapter if isinstance(adapter, str) and adapter else "unknown",
+                "model_id": model_id if isinstance(model_id, str) and model_id else "unknown",
+                "reason": "unknown",
+                "fallback_index": 0,
+                "repair_cycle": source.get("repair_cycle"),
+                "status": "interrupted",
+                "outcome": "interrupted",
+                "error_code": "interrupted_pre_upgrade_unrecoverable",
+                "finish_reason": None,
+                "billing_status": "unknown",
+                "started_at": run.get("created_at"),
+                "finished_at": None,
+                "duration_ms": None,
+                "input_tokens": None,
+                "output_tokens": None,
+                "cached_input_tokens": None,
+                "cache_write_tokens": None,
+                "reasoning_tokens": None,
+                "total_tokens": None,
+                "total_tokens_source": "unavailable",
+                "provider_reported_cost": None,
+                "provider_cost_currency": None,
+                "usage_source": "unavailable",
+                "usage_semantics": "legacy_unrecoverable_v1",
+                "record_origin": "legacy_reconstruction",
+                "created_at": run.get("created_at"),
+            }
+        )
+    return rows
+
+
 def _no_pricing_results(requests: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     for row in requests:
@@ -1479,6 +1553,9 @@ def build_run_economics(
         ]
     else:
         legacy_only = legacy_candidates
+    unrecoverable = _unrecoverable_legacy_requests(store, run_id, ledger_rows, run)
+    if unrecoverable:
+        legacy_only = [*legacy_only, *unrecoverable]
     used_legacy = bool(legacy_only)
     if ledger_requests and legacy_only:
         requests = sorted(
@@ -1634,6 +1711,8 @@ def build_run_economics(
         warnings.append("legacy_physical_attempts_unverified")
     if ledger_requests and legacy_only:
         warnings.append("mixed_pre_v2_and_v2_accounting")
+    if unrecoverable:
+        warnings.append("legacy_pre_upgrade_attempt_unrecoverable")
     if any(row.get("status") == "interrupted" for row in requests):
         warnings.append("interrupted_provider_request_billing_unknown")
     if any(row.get("billing_status") == "unknown" for row in requests):

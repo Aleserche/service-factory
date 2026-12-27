@@ -301,6 +301,81 @@ def test_scripted_fixture_invalid_negative_tokens_are_rejected(tmp_path: Path) -
         )
 
 
+def test_usage_rejects_invalid_subsets_and_storage_overflow() -> None:
+    from factory_harness.model.protocol import TOKEN_INT_MAX, ModelUsage
+    from factory_harness.model.usage import usage_from_scripted_response
+
+    with pytest.raises(ValueError):
+        ModelUsage(input_tokens=4, output_tokens=5, cached_input_tokens=40)
+    with pytest.raises(ValueError):
+        ModelUsage(input_tokens=5, output_tokens=3, reasoning_tokens=30)
+    with pytest.raises(ValueError):
+        ModelUsage(input_tokens=TOKEN_INT_MAX + 1)
+    with pytest.raises(ValueError):
+        ModelUsage(total_tokens=TOKEN_INT_MAX + 1)
+    with pytest.raises(ValueError):
+        usage_from_scripted_response(tokens_in=TOKEN_INT_MAX, tokens_out=1, explicit=None)
+
+
+def test_scripted_fixture_rejects_invalid_subset_and_overflow_after_merge(
+    tmp_path: Path,
+) -> None:
+    from factory_harness.model.protocol import TOKEN_INT_MAX
+
+    cases = [
+        {
+            "structured": {"findings": []},
+            "tokens_in": 4,
+            "tokens_out": 5,
+            "usage": {
+                "input_tokens": None,
+                "output_tokens": 5,
+                "cached_input_tokens": 40,
+                "source": "scripted_fixture",
+            },
+            "finish_reason": "stop",
+            "tool_calls": [],
+        },
+        {
+            "structured": {"findings": []},
+            "tokens_in": 5,
+            "tokens_out": 3,
+            "usage": {
+                "input_tokens": 5,
+                "output_tokens": 3,
+                "reasoning_tokens": 30,
+                "source": "scripted_fixture",
+            },
+            "finish_reason": "stop",
+            "tool_calls": [],
+        },
+        {
+            "structured": {"findings": []},
+            "tokens_in": TOKEN_INT_MAX,
+            "tokens_out": 1,
+            "finish_reason": "stop",
+            "tool_calls": [],
+        },
+    ]
+    adapter = ScriptedAdapter(tmp_path)
+    for index, payload in enumerate(cases, start=1):
+        scenario = f"invalid-{index}"
+        stage_dir = tmp_path / scenario / "spec_gate"
+        stage_dir.mkdir(parents=True)
+        (stage_dir / "1.json").write_text(json.dumps(payload), encoding="utf-8")
+        with pytest.raises(ModelAdapterError):
+            adapter.complete(
+                ModelRequest(
+                    messages=[ModelMessage(role="user", content="x")],
+                    metadata={
+                        "scenario": scenario,
+                        "stage": "spec_gate",
+                        "model_call_index": 1,
+                    },
+                )
+            )
+
+
 def test_model_response_defaults_are_backwards_compatible() -> None:
     response = ModelResponse()
     assert response.tokens_in == 0
