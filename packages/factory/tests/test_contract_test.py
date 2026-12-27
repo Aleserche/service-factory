@@ -865,7 +865,7 @@ def test_oracle_decodes_wire_event_type_independently_of_declaration_name(
 
 @pytest.mark.parametrize("second_request", [False, True], ids=["one-key", "two-keys"])
 @pytest.mark.parametrize("matching_record", ["keyed", "new", "missing"])
-@pytest.mark.parametrize("correlation", ["marker", "capture"])
+@pytest.mark.parametrize("correlation", ["marker", "capture", "marker-and-capture"])
 def test_consumer_dispatches_each_distinct_request_matching_keyed_and_unkeyed_checks_once(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -883,6 +883,7 @@ def test_consumer_dispatches_each_distinct_request_matching_keyed_and_unkeyed_ch
     result["match"] = {"data.echo_id": "${request_id}", "data.text": "${run_marker}"}
     second_key = "22222222-2222-4222-8222-222222222222"
     other_timestamp = "2026-12-27T10:01:00Z"
+    second_text = "${run_marker}" if correlation == "marker-and-capture" else "second ${run_marker}"
     request = {**result, "event": "echo.requested"}
     request_checks = [{**request, "id": "first-request"}]
     if second_request:
@@ -891,14 +892,14 @@ def test_consumer_dispatches_each_distinct_request_matching_keyed_and_unkeyed_ch
                 **request,
                 "id": "second-request",
                 "key": second_key,
-                "match": {"data.text": "second ${run_marker}"},
+                "match": {"data.text": second_text},
             }
         )
     unkeyed_match = {"data.requested_at": VALID_TIMESTAMP}
     captures = {"request_id": VALID_UUID}
-    if correlation == "marker":
+    if correlation != "capture":
         unkeyed_match["data.text"] = "${run_marker}"
-    else:
+    if correlation != "marker":
         smoke["capture"]["echo_id"] = "$.echo_id"
         captures["echo_id"] = VALID_UUID
     request_checks.append(
@@ -935,7 +936,12 @@ def test_consumer_dispatches_each_distinct_request_matching_keyed_and_unkeyed_ch
 
         requests = [request_message(5, VALID_UUID, marker, first_timestamp)]
         if second_request:
-            requests.append(request_message(6, second_key, f"second {marker}", VALID_TIMESTAMP))
+            # In the combined case, B matches the marker and timestamp but has the wrong key.
+            requests.append(
+                request_message(
+                    6, second_key, second_text.replace("${run_marker}", marker), VALID_TIMESTAMP
+                )
+            )
         if matching_record == "new":
             requests.append(request_message(7, VALID_UUID, marker, VALID_TIMESTAMP))
 
@@ -995,7 +1001,8 @@ def test_consumer_dispatches_each_distinct_request_matching_keyed_and_unkeyed_ch
         monkeypatch.setattr(module, "_post_smoke", lambda _: ({}, captures))
 
         if matching_record == "missing":
-            with pytest.raises(AssertionError, match="event not observed for key"):
+            key = None if correlation == "marker" else VALID_UUID
+            with pytest.raises(AssertionError, match=f"event not observed for key {key}"):
                 module.test_consumer_kafka_event_contract_schema("unused")
             assert dispatched == []
         else:
