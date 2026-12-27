@@ -120,6 +120,42 @@ def test_prepare_gate_room_removes_stale_room(tmp_path: Path) -> None:
     assert scan_gate_source(room) == snapshot
 
 
+def test_prepare_gate_room_closes_stale_gate_fd_when_listing_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = _make_workspace(tmp_path)
+    snapshot = scan_gate_source(workspace)
+    room = gate_room_path(tmp_path / "run", "G3", workspace)
+    room.mkdir(parents=True)
+    stale_file = room / "stale.txt"
+    stale_file.write_text("stale", encoding="utf-8")
+    outside_file = tmp_path / "outside.txt"
+    outside_file.write_text("keep", encoding="utf-8")
+    outside_link = room.parent / "outside-link"
+    outside_link.symlink_to(outside_file)
+    gate_stat = room.parent.stat()
+    real_listdir = os.listdir
+    stale_fd = None
+
+    def failing_listdir(path: str | bytes | int) -> list[str] | list[bytes]:
+        nonlocal stale_fd
+        if isinstance(path, int) and os.path.samestat(os.fstat(path), gate_stat):
+            stale_fd = path
+            raise OSError(errno.EMFILE, "Too many open files")
+        return real_listdir(path)
+
+    monkeypatch.setattr(isolation_module.os, "listdir", failing_listdir)
+
+    assert prepare_gate_room(workspace, snapshot, room) is False
+    assert stale_fd is not None
+    with pytest.raises(OSError) as error:
+        os.fstat(stale_fd)
+    assert error.value.errno == errno.EBADF
+    assert stale_file.read_text(encoding="utf-8") == "stale"
+    assert outside_link.is_symlink()
+    assert outside_file.read_text(encoding="utf-8") == "keep"
+
+
 def test_remove_gate_rooms_removes_tree_without_following_symlink(tmp_path: Path) -> None:
     rooms_root = tmp_path / "run" / ".gate-rooms"
     (rooms_root / "G3" / "demo").mkdir(parents=True)
@@ -461,16 +497,82 @@ def test_prepare_gate_room_rejects_room_path_replaced_during_preparation(
     assert not (tmp_path / "run" / ".gate-rooms" / "G3").exists()
 
 
-def test_prepare_gate_room_handles_deep_tree_iteratively(tmp_path: Path) -> None:
+@pytest.mark.parametrize("replacement", ["directory", "symlink", "ancestor-symlink"])
+def test_prepare_gate_room_rejects_rooms_root_replaced_during_revalidation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, replacement: str
+) -> None:
+    workspace = _make_workspace(tmp_path)
+    snapshot = scan_gate_source(workspace)
+    room = gate_room_path(tmp_path / "runs" / "run", "G3", workspace)
+    rooms_root = room.parent.parent
+    replaced_path = rooms_root if replacement != "ancestor-symlink" else tmp_path / "runs"
+    original_path = tmp_path / "detached"
+    outside_path = tmp_path / "outside"
+    relative_room = room.relative_to(replaced_path)
+    outside_room = outside_path / relative_room
+    outside_room.mkdir(parents=True)
+    (outside_room / "sentinel.txt").write_text("keep", encoding="utf-8")
+    real_scan = isolation_module._scan_fd
+    workspace_stat = workspace.stat()
+
+    def swapping_scan(fd: int) -> GateSourceSnapshot:
+        if os.path.samestat(os.fstat(fd), workspace_stat):
+            replaced_path.rename(original_path)
+            if replacement == "directory":
+                outside_path.rename(replaced_path)
+            else:
+                replaced_path.symlink_to(outside_path, target_is_directory=True)
+        return real_scan(fd)
+
+    monkeypatch.setattr(isolation_module, "_scan_fd", swapping_scan)
+
+    assert prepare_gate_room(workspace, snapshot, room) is False
+    assert (room / "sentinel.txt").read_text(encoding="utf-8") == "keep"
+    assert sorted(item.name for item in room.iterdir()) == ["sentinel.txt"]
+    assert original_path.is_dir()
+    assert not (original_path / relative_room.parent).exists()
+
+
+def _make_deep_workspace(tmp_path: Path) -> tuple[Path, Path]:
     workspace = tmp_path / "workspace" / "demo"
     workspace.mkdir(parents=True)
     current = workspace
     for _ in range(1100):
         current = current / "d"
         current.mkdir()
-    (current / "leaf.txt").write_text("leaf\n", encoding="utf-8")
+    leaf = current / "leaf.txt"
+    leaf.write_text("leaf\n", encoding="utf-8")
+    return workspace, leaf
+
+
+def test_prepare_gate_room_handles_deep_tree_iteratively(tmp_path: Path) -> None:
+    workspace, _ = _make_deep_workspace(tmp_path)
     snapshot = scan_gate_source(workspace)
     room = gate_room_path(tmp_path / "run", "G3", workspace)
 
     assert prepare_gate_room(workspace, snapshot, room) is True
     assert scan_gate_source(room) == snapshot
+
+
+def test_prepare_gate_room_cleans_partial_deep_tree_on_copy_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace, source_leaf = _make_deep_workspace(tmp_path)
+    snapshot = scan_gate_source(workspace)
+    room = gate_room_path(tmp_path / "run", "G3", workspace)
+    room_leaf = room / source_leaf.relative_to(workspace)
+    real_write = os.write
+    partial_leaf_written = False
+
+    def failing_write(fd: int, data: memoryview) -> int:
+        nonlocal partial_leaf_written
+        real_write(fd, data[:1])
+        partial_leaf_written = room_leaf.read_bytes() == b"l"
+        raise RuntimeError("injected failure after partial deep leaf write")
+
+    monkeypatch.setattr(isolation_module.os, "write", failing_write)
+
+    assert prepare_gate_room(workspace, snapshot, room) is False
+    assert partial_leaf_written
+    assert not room.exists()
+    assert not room.parent.exists()

@@ -346,9 +346,9 @@ def _remove_tree_at(parent_fd: int, name: str) -> None:
     except OSError:
         pass
     root_fd = os.open(name, _DIR_FLAGS, dir_fd=parent_fd)
-    stack = [_RemoveFrame(root_fd, parent_fd, name, sorted(os.listdir(root_fd)))]
     open_fds: set[int] = {root_fd}
     try:
+        stack = [_RemoveFrame(root_fd, parent_fd, name, sorted(os.listdir(root_fd)))]
         while stack:
             frame = stack[-1]
             if frame.index < len(frame.names):
@@ -638,6 +638,22 @@ def _verify_room_path(
         os.close(reopened_gate_fd)
 
 
+def _verify_rooms_root(rooms_root: Path, root_fd: int) -> None:
+    # O_NOFOLLOW applies to the final component of each open, so walk from
+    # the anchor. O_PATH allows traversal through search-only ancestors.
+    flags = getattr(os, "O_PATH", os.O_RDONLY) | os.O_DIRECTORY | os.O_NOFOLLOW
+    current_fd = os.open(rooms_root.anchor, flags)
+    try:
+        for component in rooms_root.parts[1:]:
+            child_fd = os.open(component, flags, dir_fd=current_fd)
+            os.close(current_fd)
+            current_fd = child_fd
+        if not _same_directory(root_fd, current_fd):
+            raise ValueError("gate rooms root replaced")
+    finally:
+        os.close(current_fd)
+
+
 def prepare_gate_room(workspace: Path, snapshot: GateSourceSnapshot, room: Path) -> bool:
     """Builds and verifies an isolated room from a cacheable gate snapshot."""
 
@@ -678,6 +694,7 @@ def prepare_gate_room(workspace: Path, snapshot: GateSourceSnapshot, room: Path)
         if build.gate_fd is None:
             raise ValueError("gate room descriptor missing")
         _verify_room_path(root_fd, build.gate_fd, gate_name, build.room_fd, room_name)
+        _verify_rooms_root(rooms_root, root_fd)
     except Exception:
         try:
             build.cleanup()
