@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import importlib
 import json
+import os
+import sqlite3
+import stat
 import subprocess
 import threading
 import time
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -19,11 +24,12 @@ from factory_harness.limits import LimitExceeded, LimitTracker, RunLimits, Stage
 from factory_harness.redaction import Redactor
 from factory_harness.state.store import RunStore
 from factory_harness.tools.policy import FileDigest
+from service_factory.gates import isolation as gate_isolation
 from service_factory.gates import runner as gate_runner
 from service_factory.gates.evidence import GateEvidence
 from service_factory.gates.identity import gate_input_digest
 from service_factory.gates.runner import CommandResult
-from service_factory.gates.source_manifest import scan_gate_source
+from service_factory.gates.source_manifest import GateSourceSnapshot, scan_gate_source
 
 RUN_ID = "parallel-run"
 GATE_IDS = ["G3", "G4", "G5"]
@@ -705,10 +711,17 @@ def test_parallel_gates_persist_earlier_gates_while_later_gate_runs(
         result = executor.submit(_run_gates, workspace, run_dir, store)
         try:
             assert g5_started.wait(WAIT_SECONDS)
-            deadline = time.monotonic() + WAIT_SECONDS
-            while _row_ids(store) != ["G3", "G4"] and time.monotonic() < deadline:
-                time.sleep(0.01)
-            assert _row_ids(store) == ["G3", "G4"]
+            with closing(sqlite3.connect(f"{store.path.as_uri()}?mode=ro", uri=True)) as reader:
+                deadline = time.monotonic() + WAIT_SECONDS
+                while True:
+                    rows = reader.execute(
+                        "SELECT gate_id FROM gate_evidence WHERE run_id = ? ORDER BY id",
+                        (RUN_ID,),
+                    ).fetchall()
+                    if rows == [("G3",), ("G4",)] or time.monotonic() >= deadline:
+                        break
+                    time.sleep(0.01)
+                assert rows == [("G3",), ("G4",)]
             assert not result.done()
             for gate_id in ("G3", "G4"):
                 assert (run_dir / "evidence" / "attempt-0" / f"{gate_id}.json").is_file()
@@ -803,23 +816,24 @@ def test_parallel_gates_fall_back_to_serial_when_room_preparation_fails_with_reu
     fake.failed.update(("G4", "G5"))
     first = _run_gates(workspace, run_dir, store, parallel_gates=False)
     fake.failed.clear()
-    prepare = gate_runner.prepare_gate_room
+    prepare = gate_isolation.GateRooms.prepare
     attempted: list[str] = []
 
-    def fail_second_room(*args: Any) -> bool:
-        room = args[2]
+    def fail_second_room(
+        rooms: gate_isolation.GateRooms, source: Path, snapshot: GateSourceSnapshot, room: Path
+    ) -> bool:
         gate_id = room.parent.name
         attempted.append(gate_id)
         if gate_id == "G5":
             assert (rooms_root / "G4" / workspace.name).is_dir()
             return False
-        return prepare(*args)
+        return prepare(rooms, source, snapshot, room)
 
     def check_cleanup(_gate_id: str, room: Path) -> None:
         assert room == workspace
         assert not rooms_root.exists()
 
-    monkeypatch.setattr(gate_runner, "prepare_gate_room", fail_second_room)
+    monkeypatch.setattr(gate_isolation.GateRooms, "prepare", fail_second_room)
     fake.before_return = check_cleanup
     second = _run_gates(workspace, run_dir, store, attempt=1)
 
@@ -858,6 +872,79 @@ def test_parallel_gates_fall_back_to_serial_for_symlinked_workspace(
     assert fake.counts() == {"G3": 2, "G4": 2, "G5": 2}
     assert _reuse_digests(store) == []
     assert not rooms_root.exists()
+
+
+@pytest.mark.parametrize("replacement", ["ancestor", "rooms-root"])
+def test_parallel_gates_cleanup_preserves_replacement_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: RunStore, replacement: str
+) -> None:
+    workspace = _make_canonical_workspace(tmp_path)
+    runs_dir = tmp_path / "runs"
+    run_dir = runs_dir / "run"
+    rooms_root = run_dir / ".gate-rooms"
+    replaced_path = runs_dir if replacement == "ancestor" else rooms_root
+    detached = tmp_path / "detached"
+    outside = tmp_path / "replacement"
+    relative_root = rooms_root.relative_to(replaced_path)
+    outside_root = outside / relative_root
+    outside_gate = outside_root / "G3"
+    outside_gate.mkdir(parents=True)
+    sentinel = outside_gate / "sentinel"
+    sentinel.write_text("keep", encoding="utf-8")
+    outside_root.chmod(0o750)
+    outside_gate.chmod(0o550)
+    sentinel.chmod(0o640)
+    fake = _FakeGateRuntime(monkeypatch)
+    scan = gate_isolation._scan_fd
+    workspace_stat = workspace.stat()
+
+    def replace_during_verification(fd: int) -> GateSourceSnapshot:
+        if not detached.exists() and os.path.samestat(os.fstat(fd), workspace_stat):
+            replaced_path.rename(detached)
+            if replacement == "ancestor":
+                replaced_path.symlink_to(outside, target_is_directory=True)
+            else:
+                outside.rename(replaced_path)
+        return scan(fd)
+
+    monkeypatch.setattr(gate_isolation, "_scan_fd", replace_during_verification)
+    _run_gates(workspace, run_dir, store)
+
+    assert (rooms_root / "G3" / "sentinel").read_text(encoding="utf-8") == "keep"
+    assert [path.name for path in rooms_root.iterdir()] == ["G3"]
+    assert [path.name for path in (rooms_root / "G3").iterdir()] == ["sentinel"]
+    assert stat.S_IMODE(rooms_root.stat().st_mode) == 0o750
+    assert stat.S_IMODE((rooms_root / "G3").stat().st_mode) == 0o550
+    assert stat.S_IMODE((rooms_root / "G3" / "sentinel").stat().st_mode) == 0o640
+    detached_root = detached / relative_root
+    assert not (detached_root / "G3").exists()
+    assert detached_root.exists() == (replacement == "rooms-root")
+    assert all([call.workspace for call in calls] == [workspace] for calls in fake.calls.values())
+    assert _row_ids(store) == GATE_IDS
+    assert _reuse_digests(store) == []
+
+
+@pytest.mark.parametrize("missing_flag", ["O_DIRECTORY", "O_NOFOLLOW"])
+def test_missing_room_flags_allow_import_and_serial_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: RunStore, missing_flag: str
+) -> None:
+    workspace = _make_canonical_workspace(tmp_path)
+    run_dir = tmp_path / "run"
+    stale_room = _make_workspace_at(run_dir / ".gate-rooms" / "G3" / workspace.name)
+    fake = _FakeGateRuntime(monkeypatch)
+
+    try:
+        with monkeypatch.context() as platform:
+            platform.delattr(os, missing_flag, raising=False)
+            importlib.reload(gate_isolation)
+        assert [gate.gate_id for gate in _run_gates(workspace, run_dir, store)] == GATE_IDS
+    finally:
+        importlib.reload(gate_isolation)
+
+    assert (stale_room / "src" / "app.py").read_text(encoding="utf-8") == "VALUE = 1\n"
+    assert all([call.workspace for call in calls] == [workspace] for calls in fake.calls.values())
+    assert _row_ids(store) == GATE_IDS
+    assert _reuse_digests(store) == []
 
 
 def test_parallel_gates_wall_clock_exhausted_raises_before_commands(

@@ -25,7 +25,7 @@ from factory_harness.trace import record_trace_event
 
 from service_factory.gates.evidence import GateEvidence, write_gate_evidence_file
 from service_factory.gates.identity import gate_input_digest
-from service_factory.gates.isolation import gate_room_path, prepare_gate_room, remove_gate_rooms
+from service_factory.gates.isolation import GateRooms, gate_room_lifecycle, gate_room_path
 from service_factory.gates.reuse import find_reusable_gate
 from service_factory.gates.source_manifest import scan_gate_source
 
@@ -794,11 +794,39 @@ def run_verifier_gates(
     if not parallel_gates:
         return run_serial()
 
-    rooms_root = run_dir / ".gate-rooms"
-    remove_gate_rooms(rooms_root)
+    with gate_room_lifecycle(run_dir) as gate_rooms:
+        if gate_rooms is not None:
+            gates = _run_verifier_gates_parallel(
+                gate_rooms=gate_rooms,
+                workspace=workspace,
+                run_dir=run_dir,
+                store=store,
+                run_id=run_id,
+                limits=limits,
+                redactor=redactor,
+                attempt=attempt,
+            )
+            if gates is not None:
+                return gates
+
+    # Parallel setup failed before any gate ran or reuse was recorded.
+    return run_serial()
+
+
+def _run_verifier_gates_parallel(
+    *,
+    gate_rooms: GateRooms,
+    workspace: Path,
+    run_dir: Path,
+    store: RunStore,
+    run_id: str,
+    limits: LimitTracker,
+    redactor: Redactor,
+    attempt: int,
+) -> list[GateEvidence] | None:
     snapshot = scan_gate_source(workspace)
     if not snapshot.cacheable:
-        return run_serial()
+        return None
 
     definitions = _gate_definitions()
     environment = _environment(workspace)
@@ -818,65 +846,59 @@ def run_verifier_gates(
         )
 
     rooms: dict[str, Path] = {}
+    for gate_id, stored_gate in reusable.items():
+        if stored_gate is not None:
+            continue
+        room = gate_room_path(run_dir, gate_id, workspace)
+        if not gate_rooms.prepare(workspace, snapshot, room):
+            return None
+        rooms[gate_id] = room
+
     executor: ThreadPoolExecutor | None = None
     try:
-        for gate_id, stored_gate in reusable.items():
-            if stored_gate is not None:
-                continue
-            room = gate_room_path(run_dir, gate_id, workspace)
-            if not prepare_gate_room(workspace, snapshot, room):
-                break
-            rooms[gate_id] = room
-        else:
-            futures: dict[str, Future[GateEvidence]] = {}
-            if rooms:
-                executor = ThreadPoolExecutor(max_workers=len(rooms))
-                for gate_id, room in rooms.items():
-                    futures[gate_id] = executor.submit(
-                        _execute_gate,
-                        gate_id,
-                        definition=definitions[gate_id],
-                        workspace=room,
-                        run_dir=run_dir,
-                        limits=limits,
-                        redactor=redactor,
-                        attempt=attempt,
-                        input_digest=input_digests[gate_id],
-                        canonical_workspace=workspace,
-                    )
+        futures: dict[str, Future[GateEvidence]] = {}
+        if rooms:
+            executor = ThreadPoolExecutor(max_workers=len(rooms))
+            for gate_id, room in rooms.items():
+                futures[gate_id] = executor.submit(
+                    _execute_gate,
+                    gate_id,
+                    definition=definitions[gate_id],
+                    workspace=room,
+                    run_dir=run_dir,
+                    limits=limits,
+                    redactor=redactor,
+                    attempt=attempt,
+                    input_digest=input_digests[gate_id],
+                    canonical_workspace=workspace,
+                )
 
-            gates: list[GateEvidence] = []
-            # Persist each ordered result before waiting for a later gate.
-            for gate_id, gate in reusable.items():
-                if gate is not None:
-                    _trace_gate_reuse(
-                        store,
-                        run_id,
-                        redactor=redactor,
-                        attempt=attempt,
-                        input_digest=input_digests[gate_id],
-                    )
-                else:
-                    gate = futures[gate_id].result()
-                    _persist_gate(
-                        gate,
-                        run_dir=run_dir,
-                        store=store,
-                        run_id=run_id,
-                        redactor=redactor,
-                        attempt=attempt,
-                    )
-                gates.append(gate)
-            return gates
+        gates: list[GateEvidence] = []
+        # Persist each ordered result before waiting for a later gate.
+        for gate_id, gate in reusable.items():
+            if gate is not None:
+                _trace_gate_reuse(
+                    store,
+                    run_id,
+                    redactor=redactor,
+                    attempt=attempt,
+                    input_digest=input_digests[gate_id],
+                )
+            else:
+                gate = futures[gate_id].result()
+                _persist_gate(
+                    gate,
+                    run_dir=run_dir,
+                    store=store,
+                    run_id=run_id,
+                    redactor=redactor,
+                    attempt=attempt,
+                )
+            gates.append(gate)
+        return gates
     finally:
-        try:
-            if executor is not None:
-                executor.shutdown(wait=True, cancel_futures=True)
-        finally:
-            remove_gate_rooms(rooms_root)
-
-    # Room preparation failed before any gate ran or reuse was recorded.
-    return run_serial()
+        if executor is not None:
+            executor.shutdown(wait=True, cancel_futures=True)
 
 
 __all__ = ["CommandResult", "run_verifier_gates"]

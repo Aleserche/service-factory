@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import os
-import shutil
 import stat
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
 from factory_harness.digests import sha256_bytes
@@ -18,8 +19,17 @@ _ROOMS_DIR = ".gate-rooms"
 _MAX_MODE = 0o7777
 _SCAN_RELATIVE_SKIPS = frozenset({".factory", ".venv", ".coverage", "build", "dist", "htmlcov"})
 _SCAN_CACHE_DIRS = frozenset({"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"})
-_SOURCE_FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
-_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+_DIRECTORY = getattr(os, "O_DIRECTORY", 0)
+_SOURCE_FILE_FLAGS = os.O_RDONLY | _NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
+_DIR_FLAGS = os.O_RDONLY | _DIRECTORY | _NOFOLLOW
+_ANCESTOR_FLAGS = getattr(os, "O_PATH", os.O_RDONLY) | _DIR_FLAGS
+_ROOMS_SUPPORTED = (
+    bool(_NOFOLLOW and _DIRECTORY)
+    and {os.open, os.mkdir, os.lstat, os.unlink, os.rmdir} <= os.supports_dir_fd
+    and os.listdir in os.supports_fd
+    and hasattr(os, "fchmod")
+)
 
 
 class _ManifestDir:
@@ -105,7 +115,7 @@ class _RoomCreation:
         self.created_room = False
         self.created_dir_entries: list[tuple[int, str, int | None]] = []
         self.created_files: list[tuple[int, str]] = []
-        self.owned_fds: set[int] = {root_fd}
+        self.owned_fds: set[int] = set()
 
     def open_dir(self, name: str, *, dir_fd: int) -> int:
         fd = os.open(name, _DIR_FLAGS, dir_fd=dir_fd)
@@ -162,51 +172,13 @@ def gate_room_path(run_dir: Path, gate_id: str, workspace: Path) -> Path:
     return run_dir / _ROOMS_DIR / gate_id / workspace.name
 
 
-def _make_tree_writable(path: Path) -> None:
-    stack = [path]
-    while stack:
-        current = stack.pop()
-        try:
-            mode = current.lstat().st_mode
-        except OSError:
-            continue
-        if not stat.S_ISDIR(mode):
-            continue
-        try:
-            current.chmod(0o700)
-        except OSError:
-            pass
-        try:
-            with os.scandir(current) as entries:
-                for entry in entries:
-                    try:
-                        if entry.is_dir(follow_symlinks=False):
-                            stack.append(Path(entry.path))
-                    except OSError:
-                        continue
-        except OSError:
-            continue
-
-
-def _remove_path(path: Path) -> None:
-    try:
-        mode = path.lstat().st_mode
-    except OSError:
-        return
-    try:
-        if stat.S_ISDIR(mode):
-            _make_tree_writable(path)
-            shutil.rmtree(path, ignore_errors=True)
-        else:
-            path.unlink(missing_ok=True)
-    except OSError:
-        pass
-
-
 def remove_gate_rooms(rooms_root: Path) -> None:
     """Removes the rooms tree best-effort without following symlinks."""
 
-    _remove_path(rooms_root)
+    if rooms_root.name != _ROOMS_DIR:
+        return
+    with gate_room_lifecycle(rooms_root.parent, create=False):
+        pass
 
 
 def _is_valid_mode(value: object) -> bool:
@@ -289,29 +261,13 @@ def _validate_room_path(room: Path) -> tuple[Path, str, str] | None:
     return rooms_root, gate_name, room_name
 
 
-def _open_rooms_root(rooms_root: Path) -> int | None:
-    run_dir = rooms_root.parent
+def _open_rooms_root(run_fd: int, *, exist_ok: bool) -> int:
     try:
-        run_dir.mkdir(parents=True, exist_ok=True)
-        run_dir_fd = os.open(run_dir, _DIR_FLAGS)
-    except OSError:
-        return None
-    try:
-        try:
-            os.lstat(_ROOMS_DIR, dir_fd=run_dir_fd)
-        except FileNotFoundError:
-            try:
-                os.mkdir(_ROOMS_DIR, 0o700, dir_fd=run_dir_fd)
-            except OSError:
-                return None
-        except OSError:
-            return None
-        try:
-            return os.open(_ROOMS_DIR, _DIR_FLAGS, dir_fd=run_dir_fd)
-        except OSError:
-            return None
-    finally:
-        os.close(run_dir_fd)
+        os.mkdir(_ROOMS_DIR, 0o700, dir_fd=run_fd)
+    except FileExistsError:
+        if not exist_ok:
+            raise
+    return os.open(_ROOMS_DIR, _DIR_FLAGS, dir_fd=run_fd)
 
 
 def _remove_created_dir_entry(parent_fd: int, name: str) -> None:
@@ -331,61 +287,64 @@ def _remove_created_dir_entry(parent_fd: int, name: str) -> None:
             pass
 
 
-def _remove_tree_at(parent_fd: int, name: str) -> None:
-    """Removes one entry below a directory descriptor without following symlinks."""
+def _remove_frame_at(parent_fd: int, name: str) -> _RemoveFrame | None:
+    """Unlinks a leaf or opens and checks a directory before changing its mode."""
 
     try:
-        st = os.lstat(name, dir_fd=parent_fd)
+        entry = os.lstat(name, dir_fd=parent_fd)
     except FileNotFoundError:
-        return
-    if not stat.S_ISDIR(st.st_mode):
+        return None
+    if not stat.S_ISDIR(entry.st_mode):
         os.unlink(name, dir_fd=parent_fd)
-        return
+        return None
+    fd = os.open(name, _DIR_FLAGS, dir_fd=parent_fd)
     try:
-        os.chmod(name, 0o700, dir_fd=parent_fd, follow_symlinks=False)
-    except OSError:
-        pass
-    root_fd = os.open(name, _DIR_FLAGS, dir_fd=parent_fd)
-    open_fds: set[int] = {root_fd}
+        if not os.path.samestat(entry, os.fstat(fd)):
+            raise OSError("gate room entry replaced during cleanup")
+        return _remove_frame(fd, parent_fd, name)
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _remove_frame(fd: int, parent_fd: int, name: str) -> _RemoveFrame:
+    os.fchmod(fd, 0o700)
+    return _RemoveFrame(fd, parent_fd, name, os.listdir(fd))
+
+
+def _remove_open_tree(root: _RemoveFrame) -> None:
+    stack = [root]
     try:
-        stack = [_RemoveFrame(root_fd, parent_fd, name, sorted(os.listdir(root_fd)))]
         while stack:
             frame = stack[-1]
             if frame.index < len(frame.names):
                 child_name = frame.names[frame.index]
                 frame.index += 1
-                try:
-                    child_mode = os.lstat(child_name, dir_fd=frame.fd).st_mode
-                except FileNotFoundError:
-                    continue
-                if stat.S_ISDIR(child_mode):
-                    try:
-                        os.chmod(child_name, 0o700, dir_fd=frame.fd, follow_symlinks=False)
-                    except OSError:
-                        pass
-                    child_fd = os.open(child_name, _DIR_FLAGS, dir_fd=frame.fd)
-                    open_fds.add(child_fd)
-                    try:
-                        os.fchmod(child_fd, 0o700)
-                        child_names = sorted(os.listdir(child_fd))
-                    except BaseException:
-                        os.close(child_fd)
-                        open_fds.discard(child_fd)
-                        raise
-                    stack.append(_RemoveFrame(child_fd, frame.fd, child_name, child_names))
-                else:
-                    os.unlink(child_name, dir_fd=frame.fd)
+                child = _remove_frame_at(frame.fd, child_name)
+                if child is not None:
+                    stack.append(child)
                 continue
-            stack.pop()
-            os.close(frame.fd)
-            open_fds.discard(frame.fd)
-            os.rmdir(frame.name, dir_fd=frame.parent_fd)
-    finally:
-        for fd in list(open_fds):
+            # The opened tree may have been detached; never remove its replacement.
             try:
-                os.close(fd)
-            except OSError:
+                if _directory_entry_matches(frame.parent_fd, frame.name, frame.fd):
+                    os.rmdir(frame.name, dir_fd=frame.parent_fd)
+            except FileNotFoundError:
                 pass
+            stack.pop()
+            if frame is not root:
+                os.close(frame.fd)
+    finally:
+        for frame in reversed(stack[1:]):
+            os.close(frame.fd)
+
+
+def _remove_tree_at(parent_fd: int, name: str) -> None:
+    root = _remove_frame_at(parent_fd, name)
+    if root is not None:
+        try:
+            _remove_open_tree(root)
+        finally:
+            os.close(root.fd)
 
 
 def _read_all(fd: int) -> bytes:
@@ -467,7 +426,7 @@ def _copy_workspace_tree(
                     raise ValueError("source file content changed since snapshot")
                 target_fd = os.open(
                     name,
-                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW,
                     0o600,
                     dir_fd=frame.room_fd,
                 )
@@ -638,47 +597,148 @@ def _verify_room_path(
         os.close(reopened_gate_fd)
 
 
-def _verify_rooms_root(rooms_root: Path, root_fd: int) -> None:
-    # O_NOFOLLOW applies to the final component of each open, so walk from
-    # the anchor. O_PATH allows traversal through search-only ancestors.
-    flags = getattr(os, "O_PATH", os.O_RDONLY) | os.O_DIRECTORY | os.O_NOFOLLOW
-    components = rooms_root.parts[1:]
-    chain_fds = [os.open(rooms_root.anchor, flags)]
+def _directory_entry_matches(parent_fd: int, name: str, fd: int) -> bool:
+    entry = os.lstat(name, dir_fd=parent_fd)
+    return stat.S_ISDIR(entry.st_mode) and os.path.samestat(entry, os.fstat(fd))
+
+
+def _open_verified_directory(path: Path, *, create: bool = False) -> int:
+    if not _ROOMS_SUPPORTED or not path.is_absolute() or ".." in path.parts:
+        raise ValueError("unsupported gate rooms path or filesystem")
+
+    # Open each component without following links. O_PATH permits search-only
+    # ancestors on platforms that provide it.
+    components = path.parts[1:]
+    chain_fds = [os.open(path.anchor, _ANCESTOR_FLAGS)]
     try:
         for component in components:
-            chain_fds.append(os.open(component, flags, dir_fd=chain_fds[-1]))
-        if not _same_directory(root_fd, chain_fds[-1]):
-            raise ValueError("gate rooms root replaced")
+            parent_fd = chain_fds[-1]
+            try:
+                fd = os.open(component, _ANCESTOR_FLAGS, dir_fd=parent_fd)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                try:
+                    os.mkdir(component, dir_fd=parent_fd)
+                except FileExistsError:
+                    pass
+                fd = os.open(component, _ANCESTOR_FLAGS, dir_fd=parent_fd)
+            chain_fds.append(fd)
 
         # A descriptor can still point into an ancestor detached during the
         # walk. Recheck each link in its opened parent, ending at the anchor.
         for index in reversed(range(len(components))):
-            entry = os.stat(components[index], dir_fd=chain_fds[index], follow_symlinks=False)
-            child = os.fstat(chain_fds[index + 1])
-            if not stat.S_ISDIR(entry.st_mode) or not os.path.samestat(entry, child):
-                raise ValueError("gate rooms root path replaced")
+            if not _directory_entry_matches(
+                chain_fds[index], components[index], chain_fds[index + 1]
+            ):
+                raise ValueError("gate rooms path replaced")
+        return chain_fds.pop()
     finally:
         for fd in reversed(chain_fds):
             os.close(fd)
 
 
-def prepare_gate_room(workspace: Path, snapshot: GateSourceSnapshot, room: Path) -> bool:
-    """Builds and verifies an isolated room from a cacheable gate snapshot."""
+def _verify_rooms_root(rooms_root: Path, root_fd: int) -> None:
+    reopened_fd = _open_verified_directory(rooms_root)
+    try:
+        if not _same_directory(root_fd, reopened_fd):
+            raise ValueError("gate rooms root replaced")
+    finally:
+        os.close(reopened_fd)
 
-    if not snapshot.cacheable:
+
+class GateRooms:
+    """Keeps the verified run directory and its rooms root pinned for one run."""
+
+    def __init__(self, run_dir: Path, run_fd: int) -> None:
+        self.run_dir = run_dir
+        self.run_fd = run_fd
+        self.root_fd: int | None = None
+
+    def prepare(self, workspace: Path, snapshot: GateSourceSnapshot, room: Path) -> bool:
+        parsed = _validate_room_path(room)
+        if parsed is None or parsed[0] != self.run_dir / _ROOMS_DIR or not snapshot.cacheable:
+            return False
+        tree = _validate_manifest(snapshot.manifest)
+        if tree is None:
+            return False
+        if self.root_fd is None:
+            try:
+                self.root_fd = _open_rooms_root(self.run_fd, exist_ok=False)
+            except OSError, NotImplementedError:
+                return False
+        return _prepare_gate_room(workspace, snapshot, tree, *parsed, self.root_fd)
+
+    def cleanup(self) -> None:
+        if self.root_fd is None:
+            return
+        try:
+            _remove_open_tree(_remove_frame(self.root_fd, self.run_fd, _ROOMS_DIR))
+        except OSError, NotImplementedError:
+            pass
+        finally:
+            os.close(self.root_fd)
+
+
+@contextmanager
+def gate_room_lifecycle(run_dir: Path, *, create: bool = True) -> Generator[GateRooms | None]:
+    """Clears stale rooms and owns any new rooms until the worker group stops."""
+
+    try:
+        run_fd = _open_verified_directory(run_dir, create=create)
+    except OSError, ValueError, NotImplementedError:
+        yield None
+        return
+    rooms = GateRooms(run_dir, run_fd)
+    try:
+        try:
+            _remove_tree_at(run_fd, _ROOMS_DIR)
+        except OSError, NotImplementedError:
+            yield None
+        else:
+            yield rooms
+    finally:
+        try:
+            rooms.cleanup()
+        finally:
+            os.close(run_fd)
+
+
+def prepare_gate_room(workspace: Path, snapshot: GateSourceSnapshot, room: Path) -> bool:
+    """Builds and verifies a single room, leaving it in place on success."""
+
+    parsed = _validate_room_path(room)
+    if parsed is None or not snapshot.cacheable:
         return False
     tree = _validate_manifest(snapshot.manifest)
     if tree is None:
         return False
-    parsed = _validate_room_path(room)
-    if parsed is None:
+    try:
+        run_fd = _open_verified_directory(parsed[0].parent, create=True)
+        try:
+            root_fd = _open_rooms_root(run_fd, exist_ok=True)
+            try:
+                return _prepare_gate_room(workspace, snapshot, tree, *parsed, root_fd)
+            finally:
+                os.close(root_fd)
+        finally:
+            os.close(run_fd)
+    except OSError, ValueError, NotImplementedError:
         return False
-    rooms_root, gate_name, room_name = parsed
-    root_fd = _open_rooms_root(rooms_root)
-    if root_fd is None:
-        return False
+
+
+def _prepare_gate_room(
+    workspace: Path,
+    snapshot: GateSourceSnapshot,
+    tree: _ManifestDir,
+    rooms_root: Path,
+    gate_name: str,
+    room_name: str,
+    root_fd: int,
+) -> bool:
     build = _RoomCreation(root_fd, gate_name, room_name)
     try:
+        _verify_rooms_root(rooms_root, root_fd)
         _remove_tree_at(root_fd, gate_name)
         os.mkdir(gate_name, 0o700, dir_fd=root_fd)
         build.created_gate = True
@@ -715,6 +775,8 @@ def prepare_gate_room(workspace: Path, snapshot: GateSourceSnapshot, room: Path)
 
 
 __all__ = [
+    "GateRooms",
+    "gate_room_lifecycle",
     "gate_room_path",
     "prepare_gate_room",
     "remove_gate_rooms",

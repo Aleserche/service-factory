@@ -168,6 +168,21 @@ def test_remove_gate_rooms_removes_tree_without_following_symlink(tmp_path: Path
     remove_gate_rooms(rooms_root)
 
 
+def test_remove_gate_rooms_refuses_symlinked_run_ancestor(tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    outside_rooms = outside / "run" / ".gate-rooms"
+    outside_rooms.mkdir(parents=True, mode=0o750)
+    sentinel = outside_rooms / "sentinel"
+    sentinel.write_text("keep", encoding="utf-8")
+    runs = tmp_path / "runs"
+    runs.symlink_to(outside, target_is_directory=True)
+
+    remove_gate_rooms(runs / "run" / ".gate-rooms")
+
+    assert sentinel.read_text(encoding="utf-8") == "keep"
+    assert outside_rooms.stat().st_mode & 0o777 == 0o750
+
+
 def test_prepare_gate_room_unlinks_symlinked_gate_parent(tmp_path: Path) -> None:
     workspace = _make_workspace(tmp_path)
     snapshot = scan_gate_source(workspace)
@@ -570,9 +585,8 @@ def test_prepare_gate_room_rejects_ancestor_replaced_during_path_walk(
     assert prepare_gate_room(workspace, snapshot, room) is False
     assert (room / "sentinel.txt").read_text(encoding="utf-8") == "keep"
     assert sorted(item.name for item in room.iterdir()) == ["sentinel.txt"]
-    assert (detached_runs / relative_room.parent.parent).is_dir()
-    assert not (detached_runs / relative_room).exists()
-    assert not (detached_runs / relative_room.parent).exists()
+    assert detached_runs.is_dir()
+    assert not (detached_runs / relative_room.parent.parent).exists()
 
 
 def _make_deep_workspace(tmp_path: Path) -> tuple[Path, Path]:
