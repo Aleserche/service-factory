@@ -632,6 +632,35 @@ class _FakeGateRuntime:
         return gate
 
 
+def test_parallel_gates_record_spans_and_expose_overlap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: RunStore
+) -> None:
+    workspace = _make_canonical_workspace(tmp_path)
+    run_dir = tmp_path / "run"
+    fake = _FakeGateRuntime(monkeypatch)
+
+    def pause_before_return(gate_id: str, _room: Path) -> None:
+        del gate_id
+        time.sleep(0.04)
+
+    fake.before_return = pause_before_return
+    gates = _run_gates(workspace, run_dir, store)
+    assert [gate.gate_id for gate in gates] == GATE_IDS
+
+    spans = store.list_operation_spans(RUN_ID)
+    gate_spans = [span for span in spans if span["operation"] == "gate"]
+    group_spans = [span for span in spans if span["operation"] == "gate_group"]
+    assert {span["name"] for span in gate_spans} == set(GATE_IDS)
+    assert all(span["stage"] == "verifier_repair" for span in gate_spans)
+    assert all(span["duration_ms"] is not None for span in gate_spans)
+    assert all(span["parallel_group"] == "verifier-attempt-0" for span in gate_spans)
+    assert len(group_spans) == 1
+    assert group_spans[0]["parallel_group"] == "verifier-attempt-0"
+    assert group_spans[0]["duration_ms"] is not None
+    gate_total = sum(int(span["duration_ms"]) for span in gate_spans)
+    assert gate_total > int(group_spans[0]["duration_ms"])
+
+
 def test_parallel_gates_overlap_and_finalize_in_gate_order(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: RunStore
 ) -> None:

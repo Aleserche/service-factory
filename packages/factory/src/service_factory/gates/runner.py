@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
@@ -713,6 +714,56 @@ def _trace_gate_reuse(
     )
 
 
+def _execute_gate_with_span(
+    gate_id: str,
+    *,
+    store: RunStore,
+    run_id: str,
+    parallel_group: str,
+    definition: dict[str, Any],
+    workspace: Path,
+    run_dir: Path,
+    limits: LimitTracker,
+    redactor: Redactor,
+    attempt: int,
+    input_digest: str,
+    canonical_workspace: Path | None = None,
+) -> GateEvidence:
+    span_id = store.start_operation_span(
+        run_id,
+        stage="verifier_repair",
+        operation="gate",
+        name=gate_id,
+        parallel_group=parallel_group,
+    )
+    started = time.monotonic()
+    try:
+        gate = _execute_gate(
+            gate_id,
+            definition=definition,
+            workspace=workspace,
+            run_dir=run_dir,
+            limits=limits,
+            redactor=redactor,
+            attempt=attempt,
+            input_digest=input_digest,
+            canonical_workspace=canonical_workspace,
+        )
+    except BaseException:
+        store.finish_operation_span(
+            span_id,
+            status="error",
+            duration_ms=max(0, int(round((time.monotonic() - started) * 1000))),
+        )
+        raise
+    store.finish_operation_span(
+        span_id,
+        status=gate.status,
+        duration_ms=max(0, int(round((time.monotonic() - started) * 1000))),
+    )
+    return gate
+
+
 def _run_verifier_gates_serial(
     *,
     workspace: Path,
@@ -725,47 +776,75 @@ def _run_verifier_gates_serial(
 ) -> list[GateEvidence]:
     definitions = _gate_definitions()
     gates: list[GateEvidence] = []
-    for gate_id in ("G3", "G4", "G5"):
-        source = scan_gate_source(workspace)
-        input_digest = gate_input_digest(
-            workspace=workspace,
-            gate_id=gate_id,
-            gate_definition=definitions[gate_id],
-            environment=_environment(workspace),
-            source_snapshot=source,
-        )
-        reusable = (
-            find_reusable_gate(
-                store=store,
-                run_dir=run_dir,
-                run_id=run_id,
+    parallel_group = f"verifier-attempt-{attempt}"
+    group_span_id = store.start_operation_span(
+        run_id,
+        stage="verifier_repair",
+        operation="gate_group",
+        name=f"attempt-{attempt}",
+        parallel_group=parallel_group,
+    )
+    group_started = time.monotonic()
+    group_status = "ok"
+    try:
+        for gate_id in ("G3", "G4", "G5"):
+            source = scan_gate_source(workspace)
+            input_digest = gate_input_digest(
+                workspace=workspace,
                 gate_id=gate_id,
+                gate_definition=definitions[gate_id],
+                environment=_environment(workspace),
+                source_snapshot=source,
+            )
+            reusable = (
+                find_reusable_gate(
+                    store=store,
+                    run_dir=run_dir,
+                    run_id=run_id,
+                    gate_id=gate_id,
+                    input_digest=input_digest,
+                )
+                if source.cacheable
+                else None
+            )
+            if reusable is not None:
+                gates.append(reusable)
+                _trace_gate_reuse(
+                    store, run_id, redactor=redactor, attempt=attempt, input_digest=input_digest
+                )
+                continue
+            gate = _execute_gate_with_span(
+                gate_id,
+                store=store,
+                run_id=run_id,
+                parallel_group=parallel_group,
+                definition=definitions[gate_id],
+                workspace=workspace,
+                run_dir=run_dir,
+                limits=limits,
+                redactor=redactor,
+                attempt=attempt,
                 input_digest=input_digest,
             )
-            if source.cacheable
-            else None
-        )
-        if reusable is not None:
-            gates.append(reusable)
-            _trace_gate_reuse(
-                store, run_id, redactor=redactor, attempt=attempt, input_digest=input_digest
+            _persist_gate(
+                gate,
+                run_dir=run_dir,
+                store=store,
+                run_id=run_id,
+                redactor=redactor,
+                attempt=attempt,
             )
-            continue
-        gate = _execute_gate(
-            gate_id,
-            definition=definitions[gate_id],
-            workspace=workspace,
-            run_dir=run_dir,
-            limits=limits,
-            redactor=redactor,
-            attempt=attempt,
-            input_digest=input_digest,
+            gates.append(gate)
+        return gates
+    except BaseException:
+        group_status = "error"
+        raise
+    finally:
+        store.finish_operation_span(
+            group_span_id,
+            status=group_status,
+            duration_ms=max(0, int(round((time.monotonic() - group_started) * 1000))),
         )
-        _persist_gate(
-            gate, run_dir=run_dir, store=store, run_id=run_id, redactor=redactor, attempt=attempt
-        )
-        gates.append(gate)
-    return gates
 
 
 def run_verifier_gates(
@@ -855,14 +934,29 @@ def _run_verifier_gates_parallel(
         rooms[gate_id] = room
 
     executor: ThreadPoolExecutor | None = None
+    parallel_group = f"verifier-attempt-{attempt}"
+    group_span_id: int | None = None
+    group_started = time.monotonic()
+    group_status = "ok"
+    if rooms:
+        group_span_id = store.start_operation_span(
+            run_id,
+            stage="verifier_repair",
+            operation="gate_group",
+            name=f"attempt-{attempt}",
+            parallel_group=parallel_group,
+        )
     try:
         futures: dict[str, Future[GateEvidence]] = {}
         if rooms:
             executor = ThreadPoolExecutor(max_workers=len(rooms))
             for gate_id, room in rooms.items():
                 futures[gate_id] = executor.submit(
-                    _execute_gate,
+                    _execute_gate_with_span,
                     gate_id,
+                    store=store,
+                    run_id=run_id,
+                    parallel_group=parallel_group,
                     definition=definitions[gate_id],
                     workspace=room,
                     run_dir=run_dir,
@@ -896,9 +990,18 @@ def _run_verifier_gates_parallel(
                 )
             gates.append(gate)
         return gates
+    except BaseException:
+        group_status = "error"
+        raise
     finally:
         if executor is not None:
             executor.shutdown(wait=True, cancel_futures=True)
+        if group_span_id is not None:
+            store.finish_operation_span(
+                group_span_id,
+                status=group_status,
+                duration_ms=max(0, int(round((time.monotonic() - group_started) * 1000))),
+            )
 
 
 __all__ = ["CommandResult", "run_verifier_gates"]

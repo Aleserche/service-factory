@@ -35,11 +35,15 @@ class BaselineRunner:
         self.limits = limits
         self.redactor = redactor
         self.run_id = run_id
+        self._stage_spans: dict[str, int] = {}
 
     def start_stage(self, config: StageConfig, *, model_stage: bool = True) -> None:
         """Begins stage limit tracking and records the stage_started trace/metrics."""
         stage = config.limits.stage
         self.limits.begin_stage(stage, config.limits.resolve(self.limits.limits.stages))
+        self._stage_spans[stage] = self.store.start_operation_span(
+            self.run_id, stage=stage, operation="stage", name=stage
+        )
         self.metrics.record_stage_started(stage, model_stage=model_stage)
         record_trace_event(
             self.store,
@@ -79,6 +83,13 @@ class BaselineRunner:
 
     def finish_stage(self, stage: str, outcome: str, duration_s: float) -> None:
         """Ends stage tracking and records the stage run metric and gate_result trace."""
+        span_id = self._stage_spans.pop(stage, None)
+        if span_id is not None:
+            self.store.finish_operation_span(
+                span_id,
+                status=outcome,
+                duration_ms=max(0, int(round(duration_s * 1000))),
+            )
         self.limits.end_stage(stage)
         self.metrics.record_stage_run(stage, outcome, duration_s)
         record_trace_event(
