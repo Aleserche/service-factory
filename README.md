@@ -191,7 +191,7 @@ evidence the same way with `uv run python scripts/scan_published.py docs/live-ru
 | `make scan-published` | Deterministic secret/private-address/kubeconfig/machine-path scan of `docs/runs/` |
 | `make check` | Format, lint, type check, import-architecture boundary, rejection corpus, service-agnostic scans, static ratchet check and non-Docker tests (no Docker required) |
 | `make ratchet` | Validate the ratchet ledger and boundary anchors, then run every referenced regression node and verify its JUnit result |
-| `make eval-ratchet` | Docker-backed 3-sample held-out ratchet evaluation over scripted fixtures, checking deterministic outcomes and wall time against a 2σ noise floor |
+| `make eval-ratchet` | Docker-backed N-sample held-out ratchet evaluation over scripted fixtures (3 by default), checking deterministic outcomes across samples and reporting wall time with a 2σ noise floor; optional `--baseline` compares against a saved run (matching environment metadata required; slower above the 2σ floor fails) |
 | `make eval` | Docker-backed evaluation gate: `make demo`, full Docker-marked suite (echo-chain end-to-end, fault suite 3/3 + aggregate, metrics coverage, five consecutive runs, release/report/target tests) and published-tree scan |
 | `make bench-gates` | Paired serial vs parallel verifier-gate benchmark on rendered `specs/pingpong` (Docker required; 3 samples by default) |
 | `make test` | Run the full pytest suite (including Docker-marked tests) |
@@ -373,9 +373,12 @@ check` runs the static check, which validates the schema, required lesson IDs an
 classifications, coverage of all four layers, importable production enforcement symbols
 and regression nodes that exist, are not Docker-marked and are not skipped or xfailed.
 Hard-coded anchors in package source (`REQUIRED_LESSONS`, `REQUIRED_BOUNDARY_CANARIES`
-and `REQUIRED_BOUNDARY_ENFORCEMENT`) require every required lesson and each
-verifier/evidence/approval boundary's canaries and enforcement symbols, so trimming or
-reclassifying a ledger entry fails the check. `make ratchet` additionally runs every
+and `REQUIRED_BOUNDARY_ENFORCEMENT`) pin every required lesson's ID, failure class and
+layer, and require each verifier/evidence/approval boundary's canary regression nodes
+and enforcement symbols to appear across lessons tagged with that boundary; every lesson
+must still have valid non-empty enforcement and regression lists. Removing or
+reclassifying a required lesson, dropping a required canary or enforcement symbol, or
+emptying a list fails the check. `make ratchet` additionally runs every
 unique regression node through pytest with a temporary JUnit XML file and fails unless
 each requested node executed and passed.
 
