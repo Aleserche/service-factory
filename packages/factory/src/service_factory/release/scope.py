@@ -1,0 +1,88 @@
+"""Canonical release-target action scope documents and digests for approvals."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from factory_harness.digests import canonical_sha256
+
+if TYPE_CHECKING:
+    from service_factory.config import FactoryConfig
+
+SCOPE_SCHEMA_VERSION = "1"
+
+LOCAL_TARGET_ACTIONS: tuple[str, ...] = (
+    "build_image",
+    "deploy_local_compose",
+    "wait_ready",
+    "smoke",
+    "observability_check",
+)
+KUBERNETES_TARGET_ACTIONS: tuple[str, ...] = (
+    "build_and_push_image",
+    "commit_gitops",
+    "sync_argocd",
+    "wait_ready",
+    "smoke",
+    "observability_check",
+)
+
+
+def _optional_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return value if value != "" else None
+
+
+def _resolved_path(value: Path | None) -> str | None:
+    if value is None or str(value) == "":
+        return None
+    return str(Path(value).resolve())
+
+
+def _kubernetes_parameters(config: FactoryConfig) -> dict[str, str | None]:
+    registry = _optional_text(config.registry)
+    return {
+        "registry": registry.rstrip("/") if registry is not None else None,
+        "buildkit_addr": _optional_text(config.buildkit_addr),
+        "gitops_repo": _resolved_path(config.gitops_repo),
+        "gitops_branch": _optional_text(config.gitops_branch),
+        "gitops_remote": _optional_text(config.gitops_remote),
+        "argocd_url": _optional_text(config.argocd_url),
+        "argocd_app": _optional_text(config.argocd_app),
+        "kubeconfig": _resolved_path(config.kubeconfig),
+    }
+
+
+def target_scope_document(config: FactoryConfig) -> dict[str, Any]:
+    """Returns the canonical approval scope document for the configured release target."""
+
+    if config.target_kind == "kubernetes":
+        return {
+            "schema_version": SCOPE_SCHEMA_VERSION,
+            "target_kind": "kubernetes",
+            "actions": list(KUBERNETES_TARGET_ACTIONS),
+            "parameters": _kubernetes_parameters(config),
+        }
+    return {
+        "schema_version": SCOPE_SCHEMA_VERSION,
+        "target_kind": "local",
+        "actions": list(LOCAL_TARGET_ACTIONS),
+        "parameters": {},
+    }
+
+
+def target_scope_digest(config: FactoryConfig) -> str:
+    """Returns the canonical SHA-256 digest of the configured target action scope."""
+
+    return canonical_sha256(target_scope_document(config))
+
+
+__all__ = [
+    "KUBERNETES_TARGET_ACTIONS",
+    "LOCAL_TARGET_ACTIONS",
+    "SCOPE_SCHEMA_VERSION",
+    "target_scope_digest",
+    "target_scope_document",
+]

@@ -17,11 +17,14 @@ from prometheus_client.parser import text_string_to_metric_families
 from service_factory import config as config_module
 from service_factory.approvals import ApprovalArtifact, compute_run_digests
 from service_factory.cli import main
+from service_factory.config import FactoryConfig
 from service_factory.pipeline import stages
+from service_factory.release.scope import target_scope_digest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PINGPONG_DIR = REPO_ROOT / "specs" / "pingpong"
 PINGPONG_SPEC_DIGEST = "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8"
+LOCAL_SCOPE_DIGEST = target_scope_digest(FactoryConfig())
 _ENV_KEYS = (
     "FACTORY_CONFIG",
     "FACTORY_MODEL_MODE",
@@ -195,7 +198,8 @@ def _write_replay_artifact(
     with RunStore(run_dir / "state.sqlite3") as store:
         digests = compute_run_digests(store, run_dir, run_id)
     values: dict[str, Any] = {
-        "schema_version": "1",
+        "schema_version": "2",
+        "target_scope_digest": LOCAL_SCOPE_DIGEST,
         "decision": "yes",
         **digests.model_dump(mode="json"),
         "approver": approver,

@@ -1,5 +1,6 @@
 {
-  "schema_version": "1",
+  "schema_version": "2",
+  "target_scope_digest": "sha256:21e08eeab6a37918aa99418c34789c1d2bcfe9c0b022c3ccae63e5ea9a85a9e2",
   "decision": "yes",
   "spec_digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8",
   "plan_digest": "sha256:a92abef9ef573360aa6e62ff759c733ba9a5574b23f08482ced969173f84fd0a",

@@ -77,6 +77,7 @@ from service_factory.pipeline.transitions import (
     transition_after_verifier,
 )
 from service_factory.planner.models import Plan
+from service_factory.release.scope import target_scope_digest
 from service_factory.render import render_workspace
 from service_factory.spec.models import NormalizedSpec
 
@@ -200,6 +201,7 @@ def validate_resume_inputs(
     *,
     manifest: GoldenPathManifest,
     configured_mode: str,
+    target_scope_digest: str,
 ) -> tuple[NormalizedSpec, Plan]:
     """Validates run state, required artifacts and approval without mutating state."""
 
@@ -212,6 +214,7 @@ def validate_resume_inputs(
         gate_results=gate_results,
         manifest=manifest,
         configured_mode=configured_mode,
+        target_scope_digest=target_scope_digest,
     )
     return spec, plan
 
@@ -225,6 +228,7 @@ def _validate_resume_inputs(
     gate_results: list[dict[str, Any]],
     manifest: GoldenPathManifest,
     configured_mode: str,
+    target_scope_digest: str,
 ) -> tuple[NormalizedSpec, Plan, str]:
     resume_stage = str(run_row.get("next_stage"))
     allowed_states = {
@@ -267,7 +271,13 @@ def _validate_resume_inputs(
         missing_is_mismatch=False,
     )
     _validate_approval_artifact(store, run_dir, run_id)
-    verify_recorded_approval(store, run_dir, run_id, manifest=manifest)
+    verify_recorded_approval(
+        store,
+        run_dir,
+        run_id,
+        manifest=manifest,
+        target_scope_digest=target_scope_digest,
+    )
     try:
         spec = NormalizedSpec.model_validate(spec_payload)
         plan = Plan.model_validate(plan_payload)
@@ -352,6 +362,7 @@ def resume_run(
         try:
             manifest = load_template_manifest()
             existing_gate_results, base_wall = _read_metrics_context(run_dir)
+            resume_scope_digest = target_scope_digest(config)
             spec, plan, resume_stage = _validate_resume_inputs(
                 store,
                 run_dir,
@@ -360,6 +371,7 @@ def resume_run(
                 gate_results=existing_gate_results,
                 manifest=manifest,
                 configured_mode=config.model_mode,
+                target_scope_digest=resume_scope_digest,
             )
             workspace = run_dir / "workspace" / spec.service_name
             policy = None

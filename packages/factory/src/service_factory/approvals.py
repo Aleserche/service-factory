@@ -31,6 +31,7 @@ from service_factory.pipeline.artifacts import (
 )
 
 _RFC3339_Z_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$")
+_TARGET_SCOPE_DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 
 class ApprovalError(RuntimeError):
@@ -65,7 +66,8 @@ class ApprovalArtifact(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: Literal["1"] = "1"
+    schema_version: Literal["2"] = "2"
+    target_scope_digest: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
     decision: Literal["yes"] = "yes"
     spec_digest: str = Field(min_length=1)
     plan_digest: str = Field(min_length=1)
@@ -120,6 +122,10 @@ class ApprovalOutcome:
     pause_duration_s: float
     active_wall_s: float
     mode: str
+
+
+def _is_scope_digest(value: Any) -> bool:
+    return isinstance(value, str) and bool(_TARGET_SCOPE_DIGEST_RE.fullmatch(value))
 
 
 def _parse_timestamp(value: str) -> datetime:
@@ -229,13 +235,14 @@ def _approval_payload(
     run_id: str,
     decision: str,
     digests: RunDigests,
+    target_scope_digest: str | None,
     approver: str,
     decided_at: str,
     note: str,
     source_artifact_digest: str | None,
 ) -> dict[str, Any]:
     return {
-        "schema_version": "1",
+        "schema_version": "2",
         "run_id": run_id,
         "decision": decision,
         "spec_digest": digests.spec_digest,
@@ -243,6 +250,7 @@ def _approval_payload(
         "dod_digest": digests.dod_digest,
         "template_manifest_digest": digests.template_manifest_digest,
         "factory_version": digests.factory_version,
+        "target_scope_digest": target_scope_digest,
         "approver": approver,
         "decided_at": decided_at,
         "note": note,
@@ -275,9 +283,12 @@ def _decide_run(
     note: str,
     redactor: Redactor,
     decided_at: str | None,
+    target_scope_digest: str | None = None,
 ) -> ApprovalOutcome:
     if not approver.strip():
         raise ApprovalError("approver must be a non-empty name")
+    if decision == "yes" and not _is_scope_digest(target_scope_digest):
+        raise ApprovalError("target_scope_digest must match sha256:<64 hex>")
     run_row = run_store.get_run(run_id)
     allowed_statuses = {"paused_for_approval", "approved_pending_builder"}
     if run_row["status"] not in allowed_statuses:
@@ -291,6 +302,7 @@ def _decide_run(
     active_s = active_wall_seconds(run_row, decided)
     safe_approver = redactor.redact_text(approver)
     safe_note = redactor.redact_text(note)
+    scope_digest = target_scope_digest if decision == "yes" else None
     run_store.record_approval(
         run_id,
         decision=decision,
@@ -308,6 +320,7 @@ def _decide_run(
         run_id=run_id,
         decision=decision,
         digests=digests,
+        target_scope_digest=scope_digest,
         approver=safe_approver,
         decided_at=decided,
         note=safe_note,
@@ -343,6 +356,20 @@ def _decide_run(
         },
         redactor=redactor,
     )
+    if scope_digest is not None:
+        record_trace_event(
+            run_store,
+            run_id,
+            {
+                "ts": decided,
+                "stage": "human_gate",
+                "attempt": 1,
+                "event": "approval_scope",
+                "status": decision,
+                "payload_digest": scope_digest,
+            },
+            redactor=redactor,
+        )
     record = run_store.latest_approval(run_id)
     assert record is not None
     return ApprovalOutcome(
@@ -362,6 +389,7 @@ def approve_run(
     run_id: str,
     *,
     approver: str,
+    target_scope_digest: str,
     note: str = "",
     redactor: Redactor | None = None,
     decided_at: str | None = None,
@@ -376,6 +404,7 @@ def approve_run(
         note=note,
         redactor=redactor or Redactor(),
         decided_at=decided_at,
+        target_scope_digest=target_scope_digest,
     )
 
 
@@ -402,17 +431,95 @@ def reject_run(
     )
 
 
+def _load_approval_artifact_payload(
+    run_store: RunStore,
+    run_dir: str | Path,
+    run_id: str,
+) -> dict[str, Any]:
+    artifact_row = next(
+        (
+            row
+            for row in run_store.list_artifacts(run_id)
+            if row.get("stage") == "human_gate"
+            and row.get("artifact_type") == ARTIFACT_APPROVAL_RECORD
+        ),
+        None,
+    )
+    if artifact_row is None:
+        raise ApprovalDigestMismatchError("missing committed human_gate/approval_record artifact")
+    artifact_path = Path(str(artifact_row["path"]))
+    if not artifact_path.is_absolute():
+        artifact_path = Path(run_dir) / artifact_path
+    try:
+        raw = artifact_path.read_bytes()
+    except OSError as exc:
+        raise ApprovalDigestMismatchError(
+            "missing committed human_gate/approval_record artifact file"
+        ) from exc
+    if sha256_bytes(raw) != artifact_row.get("sha256"):
+        raise ApprovalDigestMismatchError("artifact digest mismatch for human_gate/approval_record")
+    try:
+        document = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ApprovalDigestMismatchError(
+            "artifact human_gate/approval_record is not valid JSON"
+        ) from exc
+    if not isinstance(document, dict) or not isinstance(document.get("payload"), dict):
+        raise ApprovalDigestMismatchError(
+            "artifact human_gate/approval_record has no object payload"
+        )
+    if (
+        document.get("run_id") != run_id
+        or document.get("stage") != "human_gate"
+        or document.get("artifact_type") != ARTIFACT_APPROVAL_RECORD
+    ):
+        raise ApprovalDigestMismatchError("approval artifact envelope does not match run binding")
+    return document["payload"]
+
+
 def verify_recorded_approval(
     run_store: RunStore,
     run_dir: str | Path,
     run_id: str,
     *,
+    target_scope_digest: str,
     manifest: GoldenPathManifest | None = None,
 ) -> dict[str, Any]:
     """Verifies the latest approval record against current artifacts without mutation."""
     latest = run_store.latest_approval(run_id)
     if latest is None or latest.get("decision") != "yes":
         raise ApprovalDigestMismatchError("no approved approval record for run")
+    payload = _load_approval_artifact_payload(run_store, run_dir, run_id)
+    binding_fields = (
+        "run_id",
+        "decision",
+        "spec_digest",
+        "plan_digest",
+        "dod_digest",
+        "template_manifest_digest",
+        "factory_version",
+        "approver",
+        "decided_at",
+        "note",
+        "source_artifact_digest",
+    )
+    mismatched = [field for field in binding_fields if payload.get(field) != latest.get(field)]
+    if mismatched:
+        raise ApprovalDigestMismatchError(
+            "approval artifact mismatch for fields: " + ", ".join(mismatched)
+        )
+    if payload.get("schema_version") != "2":
+        raise ApprovalDigestMismatchError("approval artifact schema_version must be '2'")
+    recorded_scope = payload.get("target_scope_digest")
+    if not _is_scope_digest(recorded_scope):
+        raise ApprovalDigestMismatchError(
+            "approval artifact target_scope_digest is missing or invalid"
+        )
+    if recorded_scope != target_scope_digest:
+        raise ApprovalDigestMismatchError(
+            "approval target scope digest mismatch: "
+            f"recorded {recorded_scope} expected {target_scope_digest}"
+        )
     current = compute_run_digests(run_store, run_dir, run_id, manifest=manifest)
     checks = {
         "spec_digest": current.spec_digest,
@@ -435,6 +542,7 @@ def import_recorded_approval(
     run_id: str,
     artifact_path: str | Path,
     *,
+    target_scope_digest: str,
     redactor: Redactor | None = None,
 ) -> ApprovalOutcome:
     """Imports a pre-recorded replay approval artifact bound to the current run."""
@@ -470,6 +578,11 @@ def import_recorded_approval(
         raise ApprovalDigestMismatchError(
             "replay approval mismatch for fields: " + ", ".join(mismatched)
         )
+    if artifact.target_scope_digest != target_scope_digest:
+        raise ApprovalDigestMismatchError(
+            "replay approval target scope digest mismatch: "
+            f"recorded {artifact.target_scope_digest} expected {target_scope_digest}"
+        )
 
     source_digest = sha256_bytes(raw)
     safe_approver = redact.redact_text(artifact.approver)
@@ -491,6 +604,7 @@ def import_recorded_approval(
         run_id=run_id,
         decision="yes",
         digests=current,
+        target_scope_digest=artifact.target_scope_digest,
         approver=safe_approver,
         decided_at=artifact.decided_at,
         note=safe_note,
@@ -518,6 +632,19 @@ def import_recorded_approval(
             "status": "yes",
             "duration_ms": int(round(pause_s * 1000)),
             "payload_digest": meta.sha256,
+        },
+        redactor=redact,
+    )
+    record_trace_event(
+        run_store,
+        run_id,
+        {
+            "ts": artifact.decided_at,
+            "stage": "human_gate",
+            "attempt": 1,
+            "event": "approval_scope",
+            "status": "yes",
+            "payload_digest": artifact.target_scope_digest,
         },
         redactor=redact,
     )

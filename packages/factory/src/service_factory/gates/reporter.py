@@ -295,6 +295,14 @@ def build_g2_evidence(
     elif approval_payload is None and latest is None:
         errors.append("no approval artifact or recorded approval")
         digests_match = False
+    if approval_payload is not None:
+        if approval_payload.get("schema_version") != "2":
+            errors.append("approval artifact schema_version must be '2'")
+            digests_match = False
+        scope_digest = approval_payload.get("target_scope_digest")
+        if not isinstance(scope_digest, str) or not _SHA256_RE.fullmatch(scope_digest):
+            errors.append("approval artifact target_scope_digest is missing or invalid")
+            digests_match = False
 
     passed = bool(
         not errors

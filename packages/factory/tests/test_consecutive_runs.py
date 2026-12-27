@@ -18,8 +18,11 @@ from factory_harness.redaction import scan_sensitive_text
 from factory_harness.state.store import RunStore
 from service_factory.approvals import ApprovalArtifact, compute_run_digests
 from service_factory.cli import main
+from service_factory.config import FactoryConfig
+from service_factory.release.scope import target_scope_digest
 
 pytestmark = pytest.mark.docker
+LOCAL_SCOPE_DIGEST = target_scope_digest(FactoryConfig())
 
 
 @pytest.fixture(autouse=True)
@@ -45,7 +48,8 @@ def test_five_consecutive_scripted_local_target_runs_are_green(
                 digests = compute_run_digests(store, run_dir, run_id)
             artifact = ApprovalArtifact.model_validate(
                 {
-                    "schema_version": "1",
+                    "schema_version": "2",
+                    "target_scope_digest": LOCAL_SCOPE_DIGEST,
                     "decision": "yes",
                     **digests.model_dump(mode="json"),
                     "approver": "DemoApprover",

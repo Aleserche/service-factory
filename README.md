@@ -141,9 +141,9 @@ report, trace and metrics under `runs/<run_id>/`. It does not modify committed f
 tree. `make publish-pingpong` runs only the PingPong demo publication.
 
 - The demo imports the committed replay approval `approvals/pingpong-demo.json`, which is
-  bound to the deterministic spec, plan, DoD preview, template manifest and factory
-  version. If any of these drift, the demo exits non-zero until the fixture is refreshed
-  with `make record-demo-approval`.
+  bound to the deterministic spec, plan, DoD preview, template manifest, factory version
+  and local release-action scope digest. If any of these drift, the demo exits non-zero
+  until the fixture is refreshed with `make record-demo-approval`.
 - The demo fixture is rejected for live-mode runs; live runs always need a fresh human
   approval.
 - A run that fails any gate or records manual edits exits non-zero; publication also
@@ -263,7 +263,14 @@ offline/CI target; the live Kubernetes path is optional and lab-specific.
 
 The pipeline stops at the human gate with status `paused_for_approval` after spec
 validation and planning. The approval binds the normalized spec, plan, DoD preview,
-template manifest digest and factory version.
+template manifest digest, factory version and release-action scope digest. The scope
+digest covers the target kind, the actions that target will take and the
+action-relevant target parameters (local target has none; Kubernetes covers registry,
+BuildKit, GitOps, Argo CD and kubeconfig settings). Only the canonical scope digest is
+stored, never raw target parameters or secrets. Changing the target kind or any scoped
+Kubernetes parameter after approval requires a fresh human approval; replay, verification
+and resume reject the stale approval with `approval_digest_mismatch` before mutating the
+workspace or releasing anything.
 
 ```bash
 uv run factory run specs/pingpong
@@ -280,7 +287,11 @@ approvals/pingpong-demo.json` for recorded replay approvals, and
 
 The harness supports durable resume, pending tool-call reconciliation, duplicate tool
 call suppression, bounded repair loops, context-budget selection and compaction, and
-offline fault injection. Every allowed run writes `metrics.json` and `metrics.prom` with
+offline fault injection. Green G3–G5 verifier evidence is reused only when the latest
+stored result matches the current gate input identity (gate definition, workspace source
+manifest, gate environment and runtime tool versions) and its evidence artifacts still
+match; changed inputs, failed gates or missing/tampered evidence force a rerun. Every
+allowed run writes `metrics.json` and `metrics.prom` with
 bounded-label families covering stages, model calls, tools, checkpoints/resumes, context,
 limits, repairs, human-gate pause/decisions, fault injections and run outcomes. Cross-run
 aggregates (`aggregate.json`, `aggregate.prom`, `trace_summary.json`) keep bounded labels

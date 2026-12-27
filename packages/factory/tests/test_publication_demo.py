@@ -29,6 +29,7 @@ from service_factory.approvals import (
     import_recorded_approval,
 )
 from service_factory.cli import main
+from service_factory.config import FactoryConfig
 from service_factory.publication import (
     PUBLISHED_RUN_FILES,
     PublicationError,
@@ -37,9 +38,11 @@ from service_factory.publication import (
     require_clean_published_tree,
     scan_published_tree,
 )
+from service_factory.release.scope import target_scope_digest
 
 APPROVAL_FIXTURE = REPO_ROOT / "approvals" / "pingpong-demo.json"
 PUBLISHED_PINGPONG = REPO_ROOT / "docs" / "runs" / "pingpong"
+LOCAL_SCOPE_DIGEST = target_scope_digest(FactoryConfig())
 
 
 @pytest.fixture(autouse=True)
@@ -101,6 +104,8 @@ def test_committed_demo_approval_matches_digests_and_drift_is_rejected(
     artifact = ApprovalArtifact.model_validate(
         json.loads(APPROVAL_FIXTURE.read_text(encoding="utf-8"))
     )
+    assert artifact.schema_version == "2"
+    assert artifact.target_scope_digest == LOCAL_SCOPE_DIGEST
     assert artifact.decision == "yes"
     assert artifact.approver == "DemoApproval"
     with RunStore(run_dir / "state.sqlite3") as store:
@@ -545,6 +550,12 @@ def test_committed_demo_approval_fixture_is_rejected_for_live_runs(tmp_path: Pat
             config={},
         )
         with pytest.raises(ApprovalReplayError, match="live runs require fresh"):
-            import_recorded_approval(store, run_dir, run_id, APPROVAL_FIXTURE)
+            import_recorded_approval(
+                store,
+                run_dir,
+                run_id,
+                APPROVAL_FIXTURE,
+                target_scope_digest=LOCAL_SCOPE_DIGEST,
+            )
         assert store.latest_approval(run_id) is None
         assert store.get_run(run_id)["status"] == "paused_for_approval"

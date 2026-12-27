@@ -28,6 +28,7 @@ from service_factory.approvals import (
     reject_run,
     verify_recorded_approval,
 )
+from service_factory.config import FactoryConfig
 from service_factory.golden_path.manifest import load_template_manifest
 from service_factory.pipeline.artifacts import (
     ARTIFACT_APPROVAL_RECORD,
@@ -36,12 +37,14 @@ from service_factory.pipeline.artifacts import (
     ARTIFACT_PLAN,
     ARTIFACT_TYPES,
 )
+from service_factory.release.scope import target_scope_digest
 from service_factory.spec.deterministic import run_deterministic_validation
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PINGPONG_DIR = REPO_ROOT / "specs" / "pingpong"
 PLANNER_FIXTURE = REPO_ROOT / "fixtures" / "scripted" / "default" / "planner" / "1.json"
 RUN_ID = "20261226T120000Z-pingpong-abc123"
+LOCAL_SCOPE_DIGEST = target_scope_digest(FactoryConfig())
 PINGPONG_SPEC_DIGEST = "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8"
 PINGPONG_PLAN_DIGEST = "sha256:a92abef9ef573360aa6e62ff759c733ba9a5574b23f08482ced969173f84fd0a"
 PINGPONG_DOD_DIGEST = "sha256:feffaaa402465c4ec657112c021a71a6860f3aa5747c4093650be995688b6c29"
@@ -110,6 +113,8 @@ def _build_run(
 
 def _artifact_file(tmp_path: Path, **overrides: Any) -> Path:
     values: dict[str, Any] = {
+        "schema_version": "2",
+        "target_scope_digest": LOCAL_SCOPE_DIGEST,
         "spec_digest": PINGPONG_SPEC_DIGEST,
         "plan_digest": PINGPONG_PLAN_DIGEST,
         "dod_digest": PINGPONG_DOD_DIGEST,
@@ -208,6 +213,7 @@ def test_approve_run_records_digest_bound_approval_and_advances(tmp_path: Path) 
             run_dir,
             RUN_ID,
             approver="alice",
+            target_scope_digest=LOCAL_SCOPE_DIGEST,
             note="looks good",
             redactor=Redactor(),
             decided_at="2026-12-26T12:02:00Z",
@@ -257,6 +263,8 @@ def test_approve_run_records_digest_bound_approval_and_advances(tmp_path: Path) 
         assert envelope["stage"] == "human_gate"
         assert envelope["artifact_type"] == ARTIFACT_APPROVAL_RECORD
         payload = envelope["payload"]
+        assert payload["schema_version"] == "2"
+        assert payload["target_scope_digest"] == LOCAL_SCOPE_DIGEST
         assert payload["run_id"] == RUN_ID
         assert payload["decision"] == "yes"
         assert payload["spec_digest"] == PINGPONG_SPEC_DIGEST
@@ -302,6 +310,7 @@ def test_repeated_approve_keeps_approved_pending_builder(tmp_path: Path) -> None
             run_dir,
             RUN_ID,
             approver="alice",
+            target_scope_digest=LOCAL_SCOPE_DIGEST,
             redactor=Redactor(),
             decided_at="2026-12-26T12:02:00Z",
         )
@@ -310,6 +319,7 @@ def test_repeated_approve_keeps_approved_pending_builder(tmp_path: Path) -> None
             run_dir,
             RUN_ID,
             approver="bob",
+            target_scope_digest=LOCAL_SCOPE_DIGEST,
             note="second approval",
             redactor=Redactor(),
             decided_at="2026-12-26T12:05:00Z",
@@ -372,6 +382,8 @@ def test_reject_run_records_no_and_ends_rejected_by_human(tmp_path: Path) -> Non
         assert events[0]["status"] == "no"
         approval_path = run_dir / "artifacts" / "human_gate" / "approval_record.json"
         payload = json.loads(approval_path.read_text(encoding="utf-8"))["payload"]
+        assert payload["schema_version"] == "2"
+        assert payload["target_scope_digest"] is None
         assert payload["decision"] == "no"
         assert payload["note"] == "no go"
         with pytest.raises(ApprovalStateError):
@@ -380,6 +392,7 @@ def test_reject_run_records_no_and_ends_rejected_by_human(tmp_path: Path) -> Non
                 run_dir,
                 RUN_ID,
                 approver="alice",
+                target_scope_digest=LOCAL_SCOPE_DIGEST,
                 redactor=Redactor(),
             )
         with pytest.raises(ApprovalStateError):
@@ -404,6 +417,7 @@ def test_approve_then_reject_ends_rejected_and_blocks_later_approval(tmp_path: P
             run_dir,
             RUN_ID,
             approver="alice",
+            target_scope_digest=LOCAL_SCOPE_DIGEST,
             redactor=Redactor(),
             decided_at="2026-12-26T12:02:00Z",
         )
@@ -425,12 +439,18 @@ def test_approve_then_reject_ends_rejected_and_blocks_later_approval(tmp_path: P
                 run_dir,
                 RUN_ID,
                 approver="alice",
+                target_scope_digest=LOCAL_SCOPE_DIGEST,
                 redactor=Redactor(),
             )
         assert store.get_run(RUN_ID)["status"] == "rejected_by_human"
         assert len(store.list_approvals(RUN_ID)) == 2
         with pytest.raises(ApprovalDigestMismatchError):
-            verify_recorded_approval(store, run_dir, RUN_ID)
+            verify_recorded_approval(
+                store,
+                run_dir,
+                RUN_ID,
+                target_scope_digest=LOCAL_SCOPE_DIGEST,
+            )
     finally:
         store.close()
 
@@ -448,6 +468,7 @@ def test_approve_and_reject_refuse_invalid_states(tmp_path: Path, status: str) -
                 run_dir,
                 RUN_ID,
                 approver="alice",
+                target_scope_digest=LOCAL_SCOPE_DIGEST,
                 redactor=Redactor(),
             )
         assert approve_exc.value.error_code == "approval_state_error"
@@ -509,6 +530,7 @@ def test_verify_recorded_approval_success_returns_row_without_mutation(tmp_path:
             run_dir,
             RUN_ID,
             approver="alice",
+            target_scope_digest=LOCAL_SCOPE_DIGEST,
             note="verified",
             redactor=Redactor(),
             decided_at="2026-12-26T12:02:00Z",
@@ -519,7 +541,12 @@ def test_verify_recorded_approval_success_returns_row_without_mutation(tmp_path:
         before_trace = store.list_trace_events(RUN_ID)
         before_checkpoint = store.latest_checkpoint(RUN_ID)
 
-        verified = verify_recorded_approval(store, run_dir, RUN_ID)
+        verified = verify_recorded_approval(
+            store,
+            run_dir,
+            RUN_ID,
+            target_scope_digest=LOCAL_SCOPE_DIGEST,
+        )
         assert verified == outcome.record
         assert store.get_run(RUN_ID) == before_run
         assert store.list_approvals(RUN_ID) == before_approvals
@@ -534,6 +561,7 @@ def test_verify_recorded_approval_success_returns_row_without_mutation(tmp_path:
                 store,
                 run_dir,
                 RUN_ID,
+                target_scope_digest=LOCAL_SCOPE_DIGEST,
                 manifest=changed_manifest,
             )
     finally:
@@ -544,7 +572,12 @@ def test_verify_recorded_approval_rejects_missing_approval(tmp_path: Path) -> No
     store, run_dir = _build_run(tmp_path)
     try:
         with pytest.raises(ApprovalDigestMismatchError) as exc:
-            verify_recorded_approval(store, run_dir, RUN_ID)
+            verify_recorded_approval(
+                store,
+                run_dir,
+                RUN_ID,
+                target_scope_digest=LOCAL_SCOPE_DIGEST,
+            )
         assert exc.value.error_code == "approval_digest_mismatch"
         assert store.list_approvals(RUN_ID) == []
     finally:
@@ -565,6 +598,7 @@ def test_verify_recorded_approval_rejects_tampered_artifact(
             run_dir,
             RUN_ID,
             approver="alice",
+            target_scope_digest=LOCAL_SCOPE_DIGEST,
             redactor=Redactor(),
             decided_at="2026-12-26T12:02:00Z",
         )
@@ -576,7 +610,12 @@ def test_verify_recorded_approval_rejects_tampered_artifact(
         path = run_dir / row["path"]
         path.write_bytes(path.read_bytes() + b"\n")
         with pytest.raises(ApprovalDigestMismatchError):
-            verify_recorded_approval(store, run_dir, RUN_ID)
+            verify_recorded_approval(
+                store,
+                run_dir,
+                RUN_ID,
+                target_scope_digest=LOCAL_SCOPE_DIGEST,
+            )
     finally:
         store.close()
 
@@ -589,6 +628,7 @@ def test_verify_recorded_approval_rejects_tampered_approval_row(tmp_path: Path) 
             run_dir,
             RUN_ID,
             approver="alice",
+            target_scope_digest=LOCAL_SCOPE_DIGEST,
             redactor=Redactor(),
             decided_at="2026-12-26T12:02:00Z",
         )
@@ -599,14 +639,24 @@ def test_verify_recorded_approval_rejects_tampered_approval_row(tmp_path: Path) 
             ("sha256:" + "0" * 64, RUN_ID),
         )
         with pytest.raises(ApprovalDigestMismatchError):
-            verify_recorded_approval(store, run_dir, RUN_ID)
+            verify_recorded_approval(
+                store,
+                run_dir,
+                RUN_ID,
+                target_scope_digest=LOCAL_SCOPE_DIGEST,
+            )
         _sql(
             db_path,
             "UPDATE approvals SET plan_digest = ?, factory_version = ? WHERE run_id = ?",
             (PINGPONG_PLAN_DIGEST, "9.9.9", RUN_ID),
         )
         with pytest.raises(ApprovalDigestMismatchError):
-            verify_recorded_approval(store, run_dir, RUN_ID)
+            verify_recorded_approval(
+                store,
+                run_dir,
+                RUN_ID,
+                target_scope_digest=LOCAL_SCOPE_DIGEST,
+            )
     finally:
         store.close()
 
@@ -621,6 +671,7 @@ def test_import_recorded_approval_accepts_matching_and_rebinds_run_id(tmp_path: 
             run_dir,
             RUN_ID,
             artifact_path,
+            target_scope_digest=LOCAL_SCOPE_DIGEST,
             redactor=Redactor(),
         )
         assert outcome.run_id == RUN_ID
@@ -652,6 +703,8 @@ def test_import_recorded_approval_accepts_matching_and_rebinds_run_id(tmp_path: 
         assert len(approval_rows) == 1
         approval_path = run_dir / approval_rows[0]["path"]
         payload = json.loads(approval_path.read_text(encoding="utf-8"))["payload"]
+        assert payload["schema_version"] == "2"
+        assert payload["target_scope_digest"] == LOCAL_SCOPE_DIGEST
         assert payload["run_id"] == RUN_ID
         assert payload["decision"] == "yes"
         assert payload["source_artifact_digest"] == sha256_bytes(raw)
@@ -677,6 +730,7 @@ def test_import_recorded_approval_accepts_matching_and_rebinds_run_id(tmp_path: 
             run_dir2,
             second_run_id,
             artifact_path,
+            target_scope_digest=LOCAL_SCOPE_DIGEST,
             redactor=Redactor(),
         )
         assert outcome2.run_id == second_run_id
@@ -715,6 +769,7 @@ def test_import_recorded_approval_rejects_mismatch_and_version(
                 run_dir,
                 RUN_ID,
                 artifact_path,
+                target_scope_digest=LOCAL_SCOPE_DIGEST,
                 redactor=Redactor(),
             )
         assert exc.value.error_code == "approval_digest_mismatch"
@@ -734,6 +789,7 @@ def test_import_recorded_approval_rejects_live_runs(tmp_path: Path) -> None:
                 run_dir,
                 RUN_ID,
                 artifact_path,
+                target_scope_digest=LOCAL_SCOPE_DIGEST,
                 redactor=Redactor(),
             )
         assert exc.value.error_code == "approval_replay_rejected"
@@ -757,6 +813,7 @@ def test_import_recorded_approval_requires_paused_status(tmp_path: Path, status:
                 run_dir,
                 RUN_ID,
                 artifact_path,
+                target_scope_digest=LOCAL_SCOPE_DIGEST,
                 redactor=Redactor(),
             )
         assert store.list_approvals(RUN_ID) == []
@@ -776,6 +833,7 @@ def test_import_recorded_approval_rejects_invalid_artifact(tmp_path: Path) -> No
                 run_dir,
                 RUN_ID,
                 bad_json,
+                target_scope_digest=LOCAL_SCOPE_DIGEST,
                 redactor=Redactor(),
             )
         missing_field = tmp_path / "missing-field.json"
@@ -786,6 +844,7 @@ def test_import_recorded_approval_rejects_invalid_artifact(tmp_path: Path) -> No
                 run_dir,
                 RUN_ID,
                 missing_field,
+                target_scope_digest=LOCAL_SCOPE_DIGEST,
                 redactor=Redactor(),
             )
         with pytest.raises(ApprovalReplayError):
@@ -794,6 +853,7 @@ def test_import_recorded_approval_rejects_invalid_artifact(tmp_path: Path) -> No
                 run_dir,
                 RUN_ID,
                 tmp_path / "does-not-exist.json",
+                target_scope_digest=LOCAL_SCOPE_DIGEST,
                 redactor=Redactor(),
             )
         assert store.list_approvals(RUN_ID) == []
@@ -804,6 +864,8 @@ def test_import_recorded_approval_rejects_invalid_artifact(tmp_path: Path) -> No
 
 def test_approval_artifact_rejects_invalid_timestamp_and_blank_approver(tmp_path: Path) -> None:
     valid_values: dict[str, Any] = {
+        "schema_version": "2",
+        "target_scope_digest": LOCAL_SCOPE_DIGEST,
         "spec_digest": PINGPONG_SPEC_DIGEST,
         "plan_digest": PINGPONG_PLAN_DIGEST,
         "dod_digest": PINGPONG_DOD_DIGEST,
@@ -834,6 +896,7 @@ def test_approval_artifact_rejects_invalid_timestamp_and_blank_approver(tmp_path
                     run_dir,
                     RUN_ID,
                     bad_path,
+                    target_scope_digest=LOCAL_SCOPE_DIGEST,
                     redactor=Redactor(),
                 )
             assert exc.value.error_code == "approval_replay_rejected"
@@ -850,6 +913,7 @@ def test_approve_and_reject_require_non_blank_approver(
 ) -> None:
     store, run_dir = _build_run(tmp_path)
     try:
+        kwargs = {"target_scope_digest": LOCAL_SCOPE_DIGEST} if action is approve_run else {}
         with pytest.raises(ApprovalError) as exc:
             action(
                 store,
@@ -857,6 +921,7 @@ def test_approve_and_reject_require_non_blank_approver(
                 RUN_ID,
                 approver=approver,
                 redactor=Redactor(),
+                **kwargs,
             )
         assert exc.value.error_code == "approval_error"
         assert store.get_run(RUN_ID)["status"] == "paused_for_approval"
@@ -881,6 +946,7 @@ def test_approval_outputs_apply_redaction_boundary(tmp_path: Path) -> None:
             run_dir,
             RUN_ID,
             approver=f"alice {private_ip}",
+            target_scope_digest=LOCAL_SCOPE_DIGEST,
             note=f"ok with {secret} at {private_host}",
             redactor=redactor,
             decided_at="2026-12-26T12:02:00Z",
@@ -919,6 +985,7 @@ def test_approval_outputs_apply_redaction_boundary(tmp_path: Path) -> None:
             run_dir2,
             RUN_ID,
             artifact_path,
+            target_scope_digest=LOCAL_SCOPE_DIGEST,
             redactor=redactor,
         )
         assert REDACTED in outcome2.record["approver"]

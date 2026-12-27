@@ -26,6 +26,7 @@ from service_factory.publication import (
     publish_run_snapshot,
     require_clean_published_tree,
 )
+from service_factory.release.scope import target_scope_digest
 
 DEMO_SPEC = Path("specs") / "pingpong"
 DEMO_APPROVAL = Path("approvals") / "pingpong-demo.json"
@@ -203,7 +204,8 @@ def record_demo_approval(repo_root: Path, *, decided_at: str = DEFAULT_DECIDED_A
         digests = compute_run_digests(store, run_dir, run_id)
     artifact = ApprovalArtifact.model_validate(
         {
-            "schema_version": "1",
+            "schema_version": "2",
+            "target_scope_digest": target_scope_digest(load_config()),
             "decision": "yes",
             **digests.model_dump(mode="json"),
             "approver": "DemoApproval",

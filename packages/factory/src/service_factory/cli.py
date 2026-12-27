@@ -23,6 +23,7 @@ from service_factory.approvals import (
 from service_factory.config import FactoryConfig, load_config, make_config_redactor
 from service_factory.pipeline.resume import resume_run
 from service_factory.pipeline.stages import run_pipeline, run_validate
+from service_factory.release.scope import target_scope_digest
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -82,6 +83,7 @@ def _redactor_for(config: FactoryConfig) -> Redactor:
 def _run_approval_command(args: argparse.Namespace, *, config: FactoryConfig) -> int:
     """Handles approve/reject/verify-approval without constructing a model adapter."""
     redactor = _redactor_for(config)
+    target_digest = target_scope_digest(config)
     run_id = str(args.run_id)
     if args.command == "approve" and args.from_artifact and args.note:
         print(
@@ -106,7 +108,12 @@ def _run_approval_command(args: argparse.Namespace, *, config: FactoryConfig) ->
             return 2
         try:
             if args.command == "verify-approval":
-                verify_recorded_approval(store, run_dir, run_id)
+                verify_recorded_approval(
+                    store,
+                    run_dir,
+                    run_id,
+                    target_scope_digest=target_digest,
+                )
                 print(redactor.redact_text(f"run_id: {run_id}"), file=sys.stdout)
                 print(redactor.redact_text("status: verified"), file=sys.stdout)
                 return 0
@@ -118,6 +125,7 @@ def _run_approval_command(args: argparse.Namespace, *, config: FactoryConfig) ->
                         run_dir,
                         run_id,
                         args.from_artifact,
+                        target_scope_digest=target_digest,
                         redactor=redactor,
                     )
                 else:
@@ -126,6 +134,7 @@ def _run_approval_command(args: argparse.Namespace, *, config: FactoryConfig) ->
                         run_dir,
                         run_id,
                         approver=args.approver,
+                        target_scope_digest=target_digest,
                         note=args.note,
                         redactor=redactor,
                     )
