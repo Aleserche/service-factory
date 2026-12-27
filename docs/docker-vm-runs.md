@@ -18,10 +18,11 @@ visible in the home-lab Prometheus/Grafana stack.
   `/srv/factory/config:/factory-config`. Containers set `FACTORY_RUNS_DIR=/runs` and
   run the existing CLI with `LocalTarget`; no pipeline or gate semantics change.
 - **Per-run isolation:** `LocalTarget` derives the run workspace, SQLite state,
-  Compose project `sf-<service>-<hash>`, image tag and random localhost ports from
-  the run id, so concurrent runs do not share service containers, Kafka or ports. No
-  release lock is needed. Runner containers are named `sf-run-<model-slug>-<hex>` for
-  phase 1, `sf-approve-<run_id>` for approval, and `sf-resume-<run_id>` for resume.
+  Compose project `sf-<service>-<hash>` and image tag from the run id, and allocates
+  localhost ports by ephemeral free-port selection. Concurrent runs therefore do not
+  share service containers, Kafka or ports. No release lock is needed. Runner
+  containers are named `sf-run-<model-slug>-<hex>` for phase 1,
+  `sf-approve-<run_id>` for approval, and `sf-resume-<run_id>` for resume.
 - **Human approval stays explicit:** `run` stops at the human gate
   (`paused_for_approval`). A person then runs `approve <run_id> --by <name>`; the
   wrapper records the digest-bound approval in a short container without the Docker
@@ -68,16 +69,29 @@ Directory layout on the VM:
 | `/srv/factory/runs` | bind-mounted at `/runs`; run artifacts, state and workspaces persist here |
 | `/srv/factory/config` | optional non-secret `pricing.json` and `acceptance.json`, bind-mounted read-only at `/factory-config` |
 | `/srv/factory/meta` | per-run JSON metadata (`<run_id>.json`) |
-| `/etc/factory` | owner-only (`0700`) directory for the secrets env file |
+| `/etc/factory` | secrets directory, owned by the SSH login user with mode `0700` |
 
 ### Secrets contract
 
-The owner creates `/etc/factory/secrets.env` on the VM as the SSH login user, with
-mode `0600`, containing only secret variables: `OPENCODE_API_KEY` and optionally
-`FACTORY_LLM_API_KEY`. Docker CLI reads the file on the VM and passes it with
-`--env-file`; it is never bind-mounted, and the wrapper never reads or prints it.
-The wrapper refuses run/approve/resume if the file is missing. Keep
-`/etc/factory` readable/executable by that login user so Docker can read the file
+The owner creates `/etc/factory/secrets.env` on the VM with mode `0600`, owned by the
+SSH login user (e.g. `ubuntu`), containing only secret variables:
+`OPENCODE_API_KEY` and optionally `FACTORY_LLM_API_KEY`. Docker CLI runs as that login
+user over SSH and reads the file on the VM to pass it with `--env-file`; it is never
+bind-mounted, and the wrapper never reads or prints it. The wrapper refuses
+run/approve/resume if the file is missing.
+
+Because a non-root login user cannot create `/etc/factory` under root-owned `/etc`,
+create the directory and file with privileged setup that preserves confidentiality
+and makes them readable by the login user:
+
+```bash
+sudo install -d -m 0700 -o ubuntu -g ubuntu /etc/factory
+sudo install -m 0600 -o ubuntu -g ubuntu /dev/null /etc/factory/secrets.env
+sudo -u ubuntu "${EDITOR:-vi}" /etc/factory/secrets.env
+```
+
+Substitute the actual SSH login user if it is not `ubuntu`. The directory stays
+`0700` and the file `0600`, both owned by that user, so Docker CLI can read the file
 while other users cannot.
 
 Optional non-secret catalogs live in `/srv/factory/config/`:
@@ -88,14 +102,22 @@ Optional non-secret catalogs live in `/srv/factory/config/`:
 - `acceptance.json` — when present, sets
   `FACTORY_ACCEPTANCE_FILE=/factory-config/acceptance.json`.
 
-Each phase reads the current files and records their versions in the existing
-economics artifacts.
+Each phase reads the current files. Economics artifacts record the pricing catalog's
+version/source; the acceptance file has no version or hash recorded.
 
 ### Runner image build notes
 
-The first build on a fresh VM may need to pull `python:3.14-slim` and the `uv` base
-image (`ghcr.io/astral-sh/uv:python3.14-bookworm-slim`). If ghcr.io or the mirror is
-slow or times out, retry the deploy or pre-pull those images on the VM.
+The runner image (`deploy/docker-vm/Dockerfile`) uses `FROM python:3.14-slim`,
+installs the Docker CLI and Compose plugin from Docker's Debian apt repository, then
+pip-installs `uv==0.14.0` and runs `uv sync --locked` against PyPI. The first build on
+a fresh VM therefore needs network access to Docker Hub (for `python:3.14-slim`),
+Docker's apt repository and PyPI; it does not clone from GitHub. If a pull or package
+download times out transiently, retry `deploy` (or pre-pull `python:3.14-slim` on the
+VM).
+
+When a pipeline later builds the generated service itself, that service's template
+uses `ghcr.io/astral-sh/uv:python3.14-bookworm-slim`; if ghcr.io is slow, retry or
+pre-pull that base image on the VM.
 
 ## Workstation wrapper
 
@@ -247,8 +269,9 @@ a full Helm apply of `kube-prometheus-stack-values.yaml`; never read `secrets/` 
 `secrets.local.md`.
 
 Verify Prometheus targets `prometheus-pushgateway`, `factory-vm-cadvisor` and
-`factory-vm-node` are up, run a scripted run with `FACTORY_PUSHGATEWAY_URL` set, and
-query `factory_run_info`, `factory_run_tokens`, `factory_run_gate_status`,
+`factory-vm-node` are up, run a scripted `LocalTarget` run (manual `docker run` with
+scripted env, see below) with `FACTORY_PUSHGATEWAY_URL` set, and query
+`factory_run_info`, `factory_run_tokens`, `factory_run_gate_status`,
 `container_cpu_usage_seconds_total` and `node_*` series. The Grafana sidecar should
 load the dashboard ConfigMap.
 
@@ -278,12 +301,14 @@ uv run pytest -q packages/harness/tests/test_run_metrics_export.py \
 ```
 
 End-to-end verification on the VM uses only scripted mode (no paid calls): deploy
-the runner image, run a scripted full `LocalTarget` pipeline inside a runner
-container, and confirm G1–G9 pass, artifacts persist under `/srv/factory/runs`, and
-(with `FACTORY_PUSHGATEWAY_URL` set) `factory_run_info`, token and gate series and
-`sf-*` cAdvisor series appear in Prometheus. Live runs are launched only by the owner
-after creating `/etc/factory/secrets.env`, for example three concurrent models of
-one spec via repeated `--model` arguments.
+the runner image, then invoke the runner container with a manual `docker run` using
+scripted-mode env and fixtures (the wrapper's `run` hardcodes live mode and requires
+`/etc/factory/secrets.env`, so it is not used for scripted checks). Confirm G1–G9
+pass, artifacts persist under `/srv/factory/runs`, and (with
+`FACTORY_PUSHGATEWAY_URL` set) `factory_run_info`, token and gate series and `sf-*`
+cAdvisor series appear in Prometheus. Live runs are launched only by the owner after
+creating `/etc/factory/secrets.env`, for example three concurrent models of one spec
+via repeated `--model` arguments.
 
 To check a live VM without paid calls, use read-only SSH (`docker ps`, `docker logs
 sf-resume-<run_id>`, `curl` against `:8080`/`:9100` and Pushgateway `/-/metrics`).
