@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import os
 import shutil
 from pathlib import Path
@@ -222,3 +223,113 @@ def test_prepare_gate_room_rejects_volatile_manifest_entries(
 
     assert prepare_gate_room(workspace, snapshot, room) is False
     assert not room.exists()
+
+
+def test_prepare_gate_room_rejects_wrong_rooms_root_without_touching_outside(
+    tmp_path: Path,
+) -> None:
+    workspace = _make_workspace(tmp_path)
+    snapshot = scan_gate_source(workspace)
+    outside_root = tmp_path / "outside-root"
+    outside_demo = outside_root / "G3" / workspace.name
+    outside_demo.mkdir(parents=True)
+    sentinel = outside_demo / "sentinel.txt"
+    sentinel.write_text("keep", encoding="utf-8")
+    room = outside_root / "G3" / workspace.name
+
+    assert prepare_gate_room(workspace, snapshot, room) is False
+    assert sentinel.read_text(encoding="utf-8") == "keep"
+    assert sorted(item.name for item in outside_demo.iterdir()) == ["sentinel.txt"]
+
+
+def test_prepare_gate_room_rejects_dotdot_room_path_without_touching_outside(
+    tmp_path: Path,
+) -> None:
+    workspace = _make_workspace(tmp_path)
+    snapshot = scan_gate_source(workspace)
+    run_dir = tmp_path / "run"
+    (run_dir / ".gate-rooms").mkdir(parents=True)
+    sentinel = run_dir / "sentinel.txt"
+    sentinel.write_text("keep", encoding="utf-8")
+    room = run_dir / ".gate-rooms" / ".." / "demo"
+    assert ".." in room.parts
+
+    assert prepare_gate_room(workspace, snapshot, room) is False
+    assert sentinel.read_text(encoding="utf-8") == "keep"
+
+
+def test_prepare_gate_room_rejects_symlink_swap_during_canonical_revalidation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = _make_workspace(tmp_path)
+    snapshot = scan_gate_source(workspace)
+    room = gate_room_path(tmp_path / "run", "G3", workspace)
+    outside_file = tmp_path / "outside_app.py"
+    outside_file.write_text("VALUE = 1\n", encoding="utf-8")
+    outside_resolved = outside_file.resolve()
+    real_open = os.open
+    app_opens = 0
+
+    def swapping_open(
+        path: str | bytes,
+        flags: int,
+        mode: int = 0o777,
+        *,
+        dir_fd: int | None = None,
+    ) -> int:
+        nonlocal app_opens
+        if path == "app.py" and dir_fd is not None and (flags & os.O_ACCMODE) == os.O_RDONLY:
+            app_opens += 1
+            if app_opens == 2:
+                source = workspace / "src" / "app.py"
+                source.unlink()
+                source.symlink_to(outside_file)
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+
+    real_read_bytes = Path.read_bytes
+
+    def guarded_read_bytes(self: Path) -> bytes:
+        if self.resolve() == outside_resolved:
+            raise AssertionError("outside file read through symlink")
+        return real_read_bytes(self)
+
+    monkeypatch.setattr(isolation_module.os, "open", swapping_open)
+    monkeypatch.setattr(Path, "read_bytes", guarded_read_bytes)
+
+    assert prepare_gate_room(workspace, snapshot, room) is False
+    assert app_opens == 2
+    assert not room.exists()
+    assert not room.parent.exists()
+    assert outside_file.read_text(encoding="utf-8") == "VALUE = 1\n"
+
+
+def test_prepare_gate_room_cleans_partial_room_when_open_fails_midway(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = _make_workspace(tmp_path)
+    snapshot = scan_gate_source(workspace)
+    room = gate_room_path(tmp_path / "run", "G3", workspace)
+    real_open = os.open
+    exhausted = False
+
+    def failing_open(
+        path: str | bytes,
+        flags: int,
+        mode: int = 0o777,
+        *,
+        dir_fd: int | None = None,
+    ) -> int:
+        nonlocal exhausted
+        if exhausted or (
+            path == "app.py" and dir_fd is not None and (flags & os.O_ACCMODE) == os.O_RDONLY
+        ):
+            exhausted = True
+            raise OSError(errno.EMFILE, "Too many open files")
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(isolation_module.os, "open", failing_open)
+
+    assert prepare_gate_room(workspace, snapshot, room) is False
+    assert exhausted is True
+    assert not room.exists()
+    assert not room.parent.exists()
