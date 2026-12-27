@@ -116,6 +116,49 @@ def _environment(workspace: Path) -> dict[str, str]:
     return env
 
 
+def _static_quality_specs() -> list[tuple[list[str], str]]:
+    """Ordered G3 command specification shared by execution and input identity."""
+
+    return [
+        (
+            [sys.executable, "-m", "ruff", "format", "--check", "--no-cache", "."],
+            "python -m ruff format --check --no-cache .",
+        ),
+        (
+            [sys.executable, "-m", "ruff", "check", "--no-cache", "."],
+            "python -m ruff check --no-cache .",
+        ),
+        (
+            [sys.executable, "-m", "ty", "check", "--python", sys.executable, "src", "tests"],
+            "python -m ty check src tests",
+        ),
+    ]
+
+
+def _gate_definitions() -> dict[str, dict[str, Any]]:
+    """Gate definitions whose G3 command list comes from the executed specification."""
+
+    return {
+        "G3": {
+            "gate_id": "G3",
+            "name": "static_quality",
+            "commands": [display for _argv, display in _static_quality_specs()],
+        },
+        "G4": {
+            "gate_id": "G4",
+            "name": "unit_tests",
+            "target": "tests/unit",
+            "require_contract": False,
+        },
+        "G5": {
+            "gate_id": "G5",
+            "name": "integration_tests",
+            "target": "tests/integration",
+            "require_contract": True,
+        },
+    }
+
+
 def _run_command(
     argv: list[str],
     *,
@@ -280,20 +323,7 @@ def _gate_static_quality(
     stage = "verifier_repair"
     started_at = utc_now()
     env = _environment(workspace)
-    specs: list[tuple[list[str], str]] = [
-        (
-            [sys.executable, "-m", "ruff", "format", "--check", "--no-cache", "."],
-            "python -m ruff format --check --no-cache .",
-        ),
-        (
-            [sys.executable, "-m", "ruff", "check", "--no-cache", "."],
-            "python -m ruff check --no-cache .",
-        ),
-        (
-            [sys.executable, "-m", "ty", "check", "--python", sys.executable, "src", "tests"],
-            "python -m ty check src tests",
-        ),
-    ]
+    specs = _static_quality_specs()
     results: list[CommandResult] = []
     for argv, display in specs:
         timeout_s = _timeout_for_gate(limits, stage)
@@ -542,29 +572,7 @@ def run_verifier_gates(
 ) -> list[GateEvidence]:
     """Runs G3 static quality, G4 unit tests and G5 integration tests in order."""
 
-    definitions: dict[str, dict[str, Any]] = {
-        "G3": {
-            "gate_id": "G3",
-            "name": "static_quality",
-            "commands": [
-                "ruff format --check --no-cache .",
-                "ruff check --no-cache .",
-                "ty check src tests",
-            ],
-        },
-        "G4": {
-            "gate_id": "G4",
-            "name": "unit_tests",
-            "target": "tests/unit",
-            "require_contract": False,
-        },
-        "G5": {
-            "gate_id": "G5",
-            "name": "integration_tests",
-            "target": "tests/integration",
-            "require_contract": True,
-        },
-    }
+    definitions = _gate_definitions()
     gates: list[GateEvidence] = []
     for gate_id in ("G3", "G4", "G5"):
         input_digest = gate_input_digest(

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import sys
 from contextlib import closing
 from pathlib import Path
 from typing import Any, Literal
@@ -32,6 +33,7 @@ from service_factory.gates import identity as identity_module
 from service_factory.gates import runner as gate_runner
 from service_factory.gates.evidence import GateEvidence
 from service_factory.gates.identity import gate_input_digest
+from service_factory.gates.reporter import gate_evidence_is_valid
 from service_factory.gates.reuse import find_reusable_gate
 from service_factory.gates.runner import run_verifier_gates
 from service_factory.gates.source_manifest import (
@@ -523,6 +525,173 @@ def test_run_verifier_gates_reuses_only_latest_valid_pass_for_same_inputs(
         store.close()
 
 
+def test_run_verifier_gates_reruns_when_linked_source_changes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, run_dir, store, fake = _setup_case(tmp_path, "symlink-source", monkeypatch)
+    try:
+        outside = tmp_path / "outside_module.py"
+        outside.write_text("VALUE = 1\n", encoding="utf-8")
+        linked = workspace / "src" / "linked.py"
+        linked.symlink_to(outside)
+        assert "src/linked.py" not in canonical_source_manifest(workspace)
+
+        first = _run_gates(workspace, run_dir, store)
+        first_digests = {gate.gate_id: gate.facts["input_digest"] for gate in first}
+        assert fake.counts() == {"G3": 1, "G4": 1, "G5": 1}
+
+        # Unchanged symlink inputs remain reusable.
+        _run_gates(workspace, run_dir, store)
+        assert fake.counts() == {"G3": 1, "G4": 1, "G5": 1}
+
+        # Editing the linked target outside the workspace changes the digest and reruns.
+        outside.write_text("VALUE = 2\n", encoding="utf-8")
+        second = _run_gates(workspace, run_dir, store)
+        assert fake.counts() == {"G3": 2, "G4": 2, "G5": 2}
+        for gate in second:
+            assert gate.facts["input_digest"] != first_digests[gate.gate_id]
+
+        # Retargeting the symlink to another file also changes the digest and reruns.
+        replacement = tmp_path / "replacement_module.py"
+        replacement.write_text("VALUE = 2\n", encoding="utf-8")
+        linked.unlink()
+        linked.symlink_to(replacement)
+        second_digests = {gate.gate_id: gate.facts["input_digest"] for gate in second}
+        third = _run_gates(workspace, run_dir, store)
+        assert fake.counts() == {"G3": 3, "G4": 3, "G5": 3}
+        for gate in third:
+            assert gate.facts["input_digest"] != second_digests[gate.gate_id]
+    finally:
+        store.close()
+
+
+def test_run_verifier_gates_reruns_only_gate_with_unreadable_artifact(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, run_dir, store, fake = _setup_case(tmp_path, "unreadable-artifact", monkeypatch)
+    try:
+        _run_gates(workspace, run_dir, store)
+        assert fake.counts() == {"G3": 1, "G4": 1, "G5": 1}
+        blocked = (run_dir / "evidence" / "attempt-0" / "G4-fake.log").resolve()
+        original_read_bytes = Path.read_bytes
+        raised = {"done": False}
+
+        def read_bytes(path: Path) -> bytes:
+            try:
+                is_blocked = path.resolve() == blocked
+            except OSError:
+                is_blocked = False
+            if is_blocked and not raised["done"]:
+                raised["done"] = True
+                raise PermissionError("simulated unreadable artifact")
+            return original_read_bytes(path)
+
+        monkeypatch.setattr(Path, "read_bytes", read_bytes)
+        _run_gates(workspace, run_dir, store)
+        assert raised["done"] is True
+        assert fake.counts() == {"G3": 1, "G4": 2, "G5": 1}
+        assert len(store.list_gate_evidence(RUN_ID)) == 4
+    finally:
+        store.close()
+
+
+def test_run_verifier_gates_reruns_g3_when_static_definition_changes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, run_dir, store, fake = _setup_case(tmp_path, "g3-definition", monkeypatch)
+    try:
+        first = _run_gates(workspace, run_dir, store)
+        first_digests = {gate.gate_id: gate.facts["input_digest"] for gate in first}
+        original_specs = gate_runner._static_quality_specs()
+        changed_specs = [
+            *original_specs,
+            (
+                [sys.executable, "-m", "ruff", "check", "--no-cache", "extra"],
+                "python -m ruff check --no-cache extra",
+            ),
+        ]
+        monkeypatch.setattr(gate_runner, "_static_quality_specs", lambda: changed_specs)
+        assert gate_runner._gate_definitions()["G3"]["commands"] == [
+            display for _argv, display in changed_specs
+        ]
+
+        second = _run_gates(workspace, run_dir, store)
+        assert fake.counts() == {"G3": 2, "G4": 1, "G5": 1}
+        assert second[0].facts["input_digest"] != first_digests["G3"]
+        assert second[1].facts["input_digest"] == first_digests["G4"]
+        assert second[2].facts["input_digest"] == first_digests["G5"]
+        assert len(store.list_gate_evidence(RUN_ID)) == 4
+        reuse_events = [
+            event for event in store.list_trace_events(RUN_ID) if event["event"] == "gate_reused"
+        ]
+        assert {event["payload_digest"] for event in reuse_events} == {
+            first_digests["G4"],
+            first_digests["G5"],
+        }
+    finally:
+        store.close()
+
+
+def test_find_reusable_gate_enforces_g3_g5_allowlist(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _workspace, run_dir, store, _fake = _setup_case(tmp_path, "allowlist", monkeypatch)
+    try:
+        artifact_rel = "evidence/attempt-0/G6-fake.log"
+        artifact_path = run_dir / artifact_rel
+        artifact_path.parent.mkdir(parents=True, exist_ok=True)
+        artifact_path.write_text("G6 pass\n", encoding="utf-8")
+        digest = "sha256:" + "2" * 64
+        facts = {
+            "build_ok": True,
+            "image_digest": "sha256:" + "a" * 64,
+            "input_digest": digest,
+        }
+        artifacts = [{"path": artifact_rel, "sha256": sha256_bytes(artifact_path.read_bytes())}]
+        store.record_gate_evidence(
+            RUN_ID,
+            gate_id="G6",
+            name="container_build",
+            status="pass",
+            required=True,
+            started_at="2026-12-27T00:00:00Z",
+            finished_at="2026-12-27T00:00:00Z",
+            command="fake G6",
+            exit_code=0,
+            facts=facts,
+            artifacts=artifacts,
+        )
+        candidate = GateEvidence(
+            gate_id="G6",
+            name="container_build",
+            status="pass",
+            required=True,
+            started_at="2026-12-27T00:00:00Z",
+            finished_at="2026-12-27T00:00:00Z",
+            command="fake G6",
+            exit_code=0,
+            facts=facts,
+            artifacts=[FileDigest.model_validate(artifacts[0])],
+        )
+        assert gate_evidence_is_valid(candidate) is True
+        assert (
+            find_reusable_gate(
+                store=store,
+                run_dir=run_dir,
+                run_id=RUN_ID,
+                gate_id="G6",
+                input_digest=digest,
+            )
+            is None
+        )
+    finally:
+        store.close()
+
+
 def test_find_reusable_gate_rejects_corrupt_rows_and_unsafe_artifacts(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -622,6 +791,24 @@ def test_find_reusable_gate_rejects_corrupt_rows_and_unsafe_artifacts(
             artifacts_payload=[
                 {"path": "evidence/attempt-0/missing.log", "sha256": artifact_digest}
             ],
+        )
+        assert (
+            find_reusable_gate(
+                store=store,
+                run_dir=run_dir,
+                run_id=RUN_ID,
+                gate_id="G3",
+                input_digest=facts["input_digest"],
+            )
+            is None
+        )
+
+        # Artifact resolution errors (symlink loop) are treated as not reusable.
+        loop = run_dir / "evidence" / "attempt-0" / "loop.log"
+        loop.symlink_to(loop)
+        insert_row(
+            facts_payload=facts,
+            artifacts_payload=[{"path": "evidence/attempt-0/loop.log", "sha256": artifact_digest}],
         )
         assert (
             find_reusable_gate(

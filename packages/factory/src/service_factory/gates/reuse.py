@@ -12,6 +12,8 @@ from factory_harness.state.store import RunStore
 from service_factory.gates.evidence import GateEvidence
 from service_factory.gates.reporter import gate_evidence_is_valid
 
+_REUSABLE_GATE_IDS = frozenset({"G3", "G4", "G5"})
+
 
 def _load_json_text(raw: Any) -> Any:
     if not isinstance(raw, str) or not raw:
@@ -25,7 +27,10 @@ def _load_json_text(raw: Any) -> Any:
 def _artifacts_are_intact(run_dir: Path, raw_artifacts: Any) -> bool:
     if not isinstance(raw_artifacts, list) or not raw_artifacts:
         return False
-    root = run_dir.resolve()
+    try:
+        root = run_dir.resolve()
+    except OSError, RuntimeError, ValueError:
+        return False
     for item in raw_artifacts:
         if not isinstance(item, dict):
             return False
@@ -35,15 +40,22 @@ def _artifacts_are_intact(run_dir: Path, raw_artifacts: Any) -> bool:
             return False
         if not isinstance(expected_sha, str) or not expected_sha:
             return False
-        candidate = Path(raw_path)
-        resolved = (
-            (root / candidate).resolve() if not candidate.is_absolute() else candidate.resolve()
-        )
+        try:
+            candidate = Path(raw_path)
+            resolved = (
+                (root / candidate).resolve() if not candidate.is_absolute() else candidate.resolve()
+            )
+        except OSError, RuntimeError, ValueError:
+            return False
         if resolved == root or not resolved.is_relative_to(root):
             return False
-        if not resolved.is_file():
+        try:
+            if not resolved.is_file():
+                return False
+            data = resolved.read_bytes()
+        except OSError, RuntimeError, ValueError:
             return False
-        if sha256_bytes(resolved.read_bytes()) != expected_sha:
+        if sha256_bytes(data) != expected_sha:
             return False
     return True
 
@@ -58,6 +70,8 @@ def find_reusable_gate(
 ) -> GateEvidence | None:
     """Returns the latest green evidence for a gate only when identity and artifacts match."""
 
+    if gate_id not in _REUSABLE_GATE_IDS:
+        return None
     latest_row: dict[str, Any] | None = None
     latest_id = -1
     for row in store.list_gate_evidence(run_id):
