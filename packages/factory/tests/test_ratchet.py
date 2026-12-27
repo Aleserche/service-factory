@@ -414,6 +414,96 @@ def test_pytest_param_marks_docker_is_rejected(tmp_path: Path) -> None:
     assert any("docker" in finding and "mark" in finding for finding in findings), findings
 
 
+def test_class_body_pytest_skip_is_rejected(tmp_path: Path) -> None:
+    source = (
+        "import pytest\n\n\n"
+        "def helper():\n"
+        "    from pytest import mark as pytest\n"
+        "    return pytest\n\n\n"
+        "class TestGroup:\n"
+        "    pytest.skip('class body skip')\n\n\n"
+        "def test_after_class_skip():\n"
+        "    assert True\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_after_class_skip")
+
+    assert any("calls pytest.skip" in finding for finding in findings), findings
+
+
+def test_function_default_pytest_xfail_is_rejected(tmp_path: Path) -> None:
+    source = (
+        "import pytest\n\n\n"
+        "def test_default_xfail(value=pytest.xfail('expected')):\n"
+        "    assert value\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_default_xfail")
+
+    assert any("calls pytest.xfail" in finding for finding in findings), findings
+
+
+def test_pytest_param_unpacked_literal_marks_docker_is_rejected(tmp_path: Path) -> None:
+    source = (
+        "import pytest\n\n\n"
+        "@pytest.mark.parametrize(\n"
+        "    'value',\n"
+        "    [pytest.param(1, **{'marks': pytest.mark.docker}), pytest.param(2)],\n"
+        ")\n"
+        "def test_unpacked_marks_docker(value):\n"
+        "    assert value\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_unpacked_marks_docker")
+
+    assert any("docker" in finding and "mark" in finding for finding in findings), findings
+
+
+def test_aliased_pytest_param_unpacked_literal_marks_docker_is_rejected(
+    tmp_path: Path,
+) -> None:
+    source = (
+        "import pytest as pt\n"
+        "from pytest import mark as m\n\n\n"
+        "@pt.mark.parametrize(\n"
+        "    'value',\n"
+        "    [pt.param(1, **{'marks': m.docker})],\n"
+        ")\n"
+        "def test_aliased_unpacked_marks_docker(value):\n"
+        "    assert value\n"
+    )
+
+    findings = _node_findings_for_source(
+        tmp_path,
+        source,
+        "test_aliased_unpacked_marks_docker",
+    )
+
+    assert any("docker" in finding and "mark" in finding for finding in findings), findings
+
+
+def test_pytest_param_non_literal_unpacking_is_safe(tmp_path: Path) -> None:
+    source = (
+        "import pytest\n\n"
+        "EXTRA = {'marks': pytest.mark.docker}\n\n\n"
+        "@pytest.mark.parametrize('value', [pytest.param(1, **EXTRA)])\n"
+        "def test_non_literal_unpacking(value):\n"
+        "    assert value\n"
+    )
+    tests_dir = tmp_path / "packages" / "factory" / "tests"
+    tests_dir.mkdir(parents=True)
+    (tests_dir / "test_bad.py").write_text(source, encoding="utf-8")
+    node = "packages/factory/tests/test_bad.py::test_non_literal_unpacking"
+    data = copy.deepcopy(_ledger_data())
+    data["lessons"][0]["regression"] = [node]
+    _write_ledger(tmp_path / "ratchet" / "lessons.yaml", data)
+
+    report = check_ratchet(tmp_path)
+
+    node_findings = [finding for finding in report.findings if node in finding]
+    assert node_findings == []
+
+
 def test_module_level_parametrize_cases_docker_is_rejected(tmp_path: Path) -> None:
     source = (
         "import pytest\n\n"
@@ -444,6 +534,46 @@ def test_aliased_module_level_parametrize_cases_docker_is_rejected(tmp_path: Pat
     )
 
     findings = _node_findings_for_source(tmp_path, source, "test_aliased_module_cases_docker")
+
+    assert any("docker" in finding and "mark" in finding for finding in findings), findings
+
+
+def test_decorator_ignores_later_cases_reassignment(tmp_path: Path) -> None:
+    source = (
+        "import pytest\n\n"
+        "CASES = [1]\n\n\n"
+        "@pytest.mark.parametrize('value', CASES)\n"
+        "def test_clean_cases(value):\n"
+        "    assert value\n\n\n"
+        "CASES = [pytest.param(1, marks=pytest.mark.docker)]\n"
+    )
+    tests_dir = tmp_path / "packages" / "factory" / "tests"
+    tests_dir.mkdir(parents=True)
+    (tests_dir / "test_bad.py").write_text(source, encoding="utf-8")
+    node = "packages/factory/tests/test_bad.py::test_clean_cases"
+    data = copy.deepcopy(_ledger_data())
+    data["lessons"][0]["regression"] = [node]
+    _write_ledger(tmp_path / "ratchet" / "lessons.yaml", data)
+
+    report = check_ratchet(tmp_path)
+
+    node_findings = [finding for finding in report.findings if node in finding]
+    assert node_findings == []
+
+
+def test_decorator_detects_earlier_cases_assignment_with_later_clean_reassignment(
+    tmp_path: Path,
+) -> None:
+    source = (
+        "import pytest\n\n"
+        "CASES = [pytest.param(1, marks=pytest.mark.docker)]\n\n\n"
+        "@pytest.mark.parametrize('value', CASES)\n"
+        "def test_early_docker_cases(value):\n"
+        "    assert value\n\n\n"
+        "CASES = [1]\n"
+    )
+
+    findings = _node_findings_for_source(tmp_path, source, "test_early_docker_cases")
 
     assert any("docker" in finding and "mark" in finding for finding in findings), findings
 
@@ -616,6 +746,14 @@ def test_compare_metric_samples_exact_noise_boundary_is_within_noise() -> None:
     assert result.delta == 8.0
     assert result.noise_floor == 8.0
     assert result.verdict == "within_noise"
+
+
+def test_compare_metric_samples_tiny_variance_does_not_underflow() -> None:
+    result = compare_metric_samples([0.0, 2e-200], [2e-200, 2e-200])
+
+    assert result.verdict == "within_noise"
+    assert result.pooled_sigma == pytest.approx(1e-200)
+    assert result.noise_floor == pytest.approx(2e-200)
 
 
 @pytest.mark.parametrize(
