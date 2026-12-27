@@ -23,7 +23,7 @@ from factory_harness.trace import record_trace_event
 from service_factory.gates.evidence import GateEvidence
 from service_factory.gates.identity import gate_input_digest
 from service_factory.gates.reuse import find_reusable_gate
-from service_factory.gates.source_manifest import non_volatile_source_symlink_paths
+from service_factory.gates.source_manifest import scan_non_volatile_source_symlinks
 
 _CITED_FILE_RE = re.compile(r"(?:src|tests)/[A-Za-z0-9_./-]+\.py")
 _OUTPUT_EXCERPT_CHARS = 4000
@@ -577,15 +577,17 @@ def run_verifier_gates(
     """Runs G3 static quality, G4 unit tests and G5 integration tests in order."""
 
     definitions = _gate_definitions()
-    allow_reuse = not non_volatile_source_symlink_paths(workspace)
     gates: list[GateEvidence] = []
     for gate_id in ("G3", "G4", "G5"):
+        symlink_paths, symlink_scan_complete = scan_non_volatile_source_symlinks(workspace)
         input_digest = gate_input_digest(
             workspace=workspace,
             gate_id=gate_id,
             gate_definition=definitions[gate_id],
             environment=_environment(workspace),
+            source_symlink_paths=symlink_paths,
         )
+        allow_reuse = symlink_scan_complete and not symlink_paths
         reusable = (
             find_reusable_gate(
                 store=store,

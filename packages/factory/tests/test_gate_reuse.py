@@ -31,6 +31,7 @@ from factory_harness.tools import WorkspacePolicy
 from factory_harness.tools.policy import FileDigest
 from service_factory.gates import identity as identity_module
 from service_factory.gates import runner as gate_runner
+from service_factory.gates import source_manifest as source_manifest_module
 from service_factory.gates.evidence import GateEvidence
 from service_factory.gates.identity import gate_input_digest
 from service_factory.gates.reporter import gate_evidence_is_valid
@@ -585,6 +586,90 @@ def test_run_verifier_gates_disables_reuse_when_non_volatile_symlink_present(
             event for event in store.list_trace_events(RUN_ID) if event["event"] == "gate_reused"
         ]
         assert len(store.list_gate_evidence(RUN_ID)) == 21
+    finally:
+        store.close()
+
+
+def test_run_verifier_gates_rescans_symlinks_before_each_gate_reuse(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, run_dir, store, fake = _setup_case(tmp_path, "per-gate-symlink", monkeypatch)
+    try:
+        link = workspace / "src" / "linked.py"
+        target_a = tmp_path / "target_a.py"
+        target_a.write_text("VALUE = 1\n", encoding="utf-8")
+        target_b = tmp_path / "target_b.py"
+        target_b.write_text("VALUE = 2\n", encoding="utf-8")
+
+        # Save an older green G5 pass with this link path pointing at target A.
+        link.symlink_to(target_a)
+        first = _run_gates(workspace, run_dir, store)
+        assert fake.counts() == {"G3": 1, "G4": 1, "G5": 1}
+
+        # Remove the link before the next call, then have G4 recreate it with target B.
+        link.unlink()
+        original_pytest_gate = fake.pytest_gate
+
+        def pytest_gate(**kwargs: Any) -> GateEvidence:
+            gate = original_pytest_gate(**kwargs)
+            if kwargs["gate_id"] == "G4":
+                if link.is_symlink() or link.exists():
+                    link.unlink()
+                link.symlink_to(target_b)
+            return gate
+
+        monkeypatch.setattr(gate_runner, "_gate_pytest", pytest_gate)
+        second = _run_gates(workspace, run_dir, store)
+
+        # The G5 digest matches the old symlink-path pass, but reuse must be skipped
+        # because the link exists again (with a different target) before G5's decision.
+        assert second[2].facts["input_digest"] == first[2].facts["input_digest"]
+        assert fake.counts() == {"G3": 2, "G4": 2, "G5": 2}
+        g5_rows = [row for row in store.list_gate_evidence(RUN_ID) if row["gate_id"] == "G5"]
+        assert len(g5_rows) == 2
+        assert not [
+            event for event in store.list_trace_events(RUN_ID) if event["event"] == "gate_reused"
+        ]
+    finally:
+        store.close()
+
+
+def test_incomplete_symlink_scan_disables_reuse(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from service_factory.gates.source_manifest import scan_non_volatile_source_symlinks
+
+    workspace, run_dir, store, fake = _setup_case(tmp_path, "incomplete-scan", monkeypatch)
+    try:
+        paths, complete = scan_non_volatile_source_symlinks(workspace)
+        assert paths == []
+        assert complete is True
+        _run_gates(workspace, run_dir, store)
+        assert fake.counts() == {"G3": 1, "G4": 1, "G5": 1}
+
+        real_os = os
+
+        class _FailingOs:
+            def scandir(self, path: Any) -> Any:
+                del path
+                raise PermissionError("simulated unreadable directory")
+
+            def __getattr__(self, name: str) -> Any:
+                return getattr(real_os, name)
+
+        monkeypatch.setattr(source_manifest_module, "os", _FailingOs())
+        blocked_paths, blocked_complete = scan_non_volatile_source_symlinks(workspace)
+        assert blocked_paths == []
+        assert blocked_complete is False
+
+        _run_gates(workspace, run_dir, store)
+        assert fake.counts() == {"G3": 2, "G4": 2, "G5": 2}
+        assert len(store.list_gate_evidence(RUN_ID)) == 6
+        assert not [
+            event for event in store.list_trace_events(RUN_ID) if event["event"] == "gate_reused"
+        ]
     finally:
         store.close()
 

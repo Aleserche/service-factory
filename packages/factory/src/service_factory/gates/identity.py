@@ -13,7 +13,7 @@ from factory_harness.version import FACTORY_VERSION
 
 from service_factory.gates.source_manifest import (
     canonical_source_digest,
-    non_volatile_source_symlink_paths,
+    scan_non_volatile_source_symlinks,
 )
 
 _INPUT_IDENTITY_SCHEMA_VERSION = "1"
@@ -42,6 +42,7 @@ def gate_input_digest(
     gate_id: str,
     gate_definition: dict[str, Any],
     environment: dict[str, str],
+    source_symlink_paths: list[str] | None = None,
 ) -> str:
     """Returns the prefixed canonical digest of one gate's complete input identity."""
 
@@ -53,9 +54,12 @@ def gate_input_digest(
         "environment_digest": canonical_sha256(environment),
         "runtime": _runtime_identity(),
     }
-    symlink_paths = non_volatile_source_symlink_paths(workspace)
+    if source_symlink_paths is None:
+        symlink_paths, _complete = scan_non_volatile_source_symlinks(workspace)
+    else:
+        symlink_paths = source_symlink_paths
     if symlink_paths:
-        document["source_symlink_paths"] = symlink_paths
+        document["source_symlink_paths"] = sorted(symlink_paths)
     return canonical_sha256(document)
 
 

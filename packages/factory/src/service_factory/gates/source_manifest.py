@@ -67,12 +67,20 @@ def canonical_source_manifest(workspace: Path) -> dict[str, str]:
     return manifest
 
 
-def non_volatile_source_symlink_paths(workspace: Path) -> list[str]:
-    """Lists non-volatile workspace symlink paths without following or reading targets."""
+def scan_non_volatile_source_symlinks(workspace: Path) -> tuple[list[str], bool]:
+    """Returns (sorted symlink paths, complete) without following/reading targets.
+
+    Any OSError from the root check, directory enumeration or entry inspection
+    marks the scan incomplete while preserving paths found before the error.
+    """
 
     found: list[str] = []
-    if not workspace.is_dir():
-        return found
+    complete = True
+    try:
+        if not workspace.is_dir():
+            return found, False
+    except OSError:
+        return found, False
     stack: list[tuple[Path, str]] = [(workspace, "")]
     while stack:
         directory, prefix = stack.pop()
@@ -80,12 +88,14 @@ def non_volatile_source_symlink_paths(workspace: Path) -> list[str]:
             with os.scandir(directory) as iterator:
                 entries = sorted(iterator, key=lambda entry: entry.name)
         except OSError:
+            complete = False
             continue
         for entry in entries:
             relative = f"{prefix}/{entry.name}" if prefix else entry.name
             try:
                 is_symlink = entry.is_symlink()
             except OSError:
+                complete = False
                 continue
             if is_symlink:
                 if not is_volatile_source_path(relative):
@@ -96,10 +106,18 @@ def non_volatile_source_symlink_paths(workspace: Path) -> list[str]:
             try:
                 is_directory = entry.is_dir(follow_symlinks=False)
             except OSError:
+                complete = False
                 is_directory = False
             if is_directory:
                 stack.append((Path(entry.path), relative))
-    return sorted(found)
+    return sorted(found), complete
+
+
+def non_volatile_source_symlink_paths(workspace: Path) -> list[str]:
+    """Lists non-volatile workspace symlink paths without following or reading targets."""
+
+    paths, _complete = scan_non_volatile_source_symlinks(workspace)
+    return paths
 
 
 def canonical_source_digest(workspace: Path) -> str:
@@ -113,4 +131,5 @@ __all__ = [
     "canonical_source_manifest",
     "is_volatile_source_path",
     "non_volatile_source_symlink_paths",
+    "scan_non_volatile_source_symlinks",
 ]
