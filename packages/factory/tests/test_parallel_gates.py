@@ -840,11 +840,13 @@ def test_parallel_gates_fall_back_to_serial_for_symlinked_workspace(
     workspace = _make_canonical_workspace(tmp_path)
     (workspace / "link.py").symlink_to(workspace / "src" / "app.py")
     run_dir = tmp_path / "run"
+    rooms_root = run_dir / ".gate-rooms"
+    _make_workspace_at(rooms_root / "G3" / workspace.name)
     fake = _FakeGateRuntime(monkeypatch)
 
     def check_workspace(_gate_id: str, cwd: Path) -> None:
         assert cwd == workspace
-        assert not (run_dir / ".gate-rooms").exists()
+        assert not rooms_root.exists()
 
     fake.before_return = check_workspace
     fallback = _run_gates(workspace, run_dir, store)
@@ -855,7 +857,7 @@ def test_parallel_gates_fall_back_to_serial_for_symlinked_workspace(
     assert _row_ids(store) == GATE_IDS + GATE_IDS
     assert fake.counts() == {"G3": 2, "G4": 2, "G5": 2}
     assert _reuse_digests(store) == []
-    assert not (run_dir / ".gate-rooms").exists()
+    assert not rooms_root.exists()
 
 
 def test_parallel_gates_wall_clock_exhausted_raises_before_commands(

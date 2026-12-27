@@ -793,6 +793,9 @@ def run_verifier_gates(
     )
     if not parallel_gates:
         return run_serial()
+
+    rooms_root = run_dir / ".gate-rooms"
+    remove_gate_rooms(rooms_root)
     snapshot = scan_gate_source(workspace)
     if not snapshot.cacheable:
         return run_serial()
@@ -814,11 +817,9 @@ def run_verifier_gates(
             store=store, run_dir=run_dir, run_id=run_id, gate_id=gate_id, input_digest=input_digest
         )
 
-    rooms_root = run_dir / ".gate-rooms"
     rooms: dict[str, Path] = {}
     executor: ThreadPoolExecutor | None = None
     try:
-        remove_gate_rooms(rooms_root)
         for gate_id, stored_gate in reusable.items():
             if stored_gate is not None:
                 continue
