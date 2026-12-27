@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -216,6 +216,14 @@ def _run_command(
         )
 
 
+def _normalize_workspace_text(text: str, workspace: Path, evidence_workspace: Path) -> str:
+    source = str(workspace)
+    target = str(evidence_workspace)
+    if source == target:
+        return text
+    return text.replace(source, target)
+
+
 def _cited_files(text: str, workspace: Path) -> list[str]:
     found: set[str] = set()
     for match in _CITED_FILE_RE.finditer(text):
@@ -315,22 +323,28 @@ def _gate_static_quality(
     redactor: Redactor,
     attempt: int,
     input_digest: str = "",
+    canonical_workspace: Path | None = None,
 ) -> GateEvidence:
     stage = "verifier_repair"
     started_at = utc_now()
+    evidence_workspace = canonical_workspace if canonical_workspace is not None else workspace
     env = _environment(workspace)
     specs = _static_quality_specs()
     results: list[CommandResult] = []
     for argv, display in specs:
         timeout_s = _timeout_for_gate(limits, stage)
+        result = _run_command(
+            argv,
+            display=display,
+            cwd=workspace,
+            env=env,
+            timeout_s=timeout_s,
+            redactor=redactor,
+        )
         results.append(
-            _run_command(
-                argv,
-                display=display,
-                cwd=workspace,
-                env=env,
-                timeout_s=timeout_s,
-                redactor=redactor,
+            replace(
+                result,
+                output=_normalize_workspace_text(result.output, workspace, evidence_workspace),
             )
         )
     combined_output = "\n".join(f"$ {result.display}\n{result.output}" for result in results)
@@ -348,7 +362,7 @@ def _gate_static_quality(
         ],
         "output_excerpt": combined_output[-_OUTPUT_EXCERPT_CHARS:],
         "diagnostics": _static_failure_diagnostics(results, redactor),
-        "cited_files": _cited_files(combined_output, workspace),
+        "cited_files": _cited_files(combined_output, evidence_workspace),
         "input_digest": input_digest,
     }
     finished_at = utc_now()
@@ -444,9 +458,11 @@ def _gate_pytest(
     redactor: Redactor,
     attempt: int,
     input_digest: str = "",
+    canonical_workspace: Path | None = None,
 ) -> GateEvidence:
     stage = "verifier_repair"
     started_at = utc_now()
+    evidence_workspace = canonical_workspace if canonical_workspace is not None else workspace
     evidence_dir = _attempt_evidence_dir(run_dir, attempt)
     junit_path = evidence_dir / f"{gate_id}-{name}.xml"
     if junit_path.exists():
@@ -474,6 +490,10 @@ def _gate_pytest(
         timeout_s=timeout_s,
         redactor=redactor,
     )
+    result = replace(
+        result,
+        output=_normalize_workspace_text(result.output, workspace, evidence_workspace),
+    )
     log_path = _write_log(
         run_dir,
         gate_id,
@@ -485,9 +505,12 @@ def _gate_pytest(
     artifacts: list[FileDigest] = [_artifact(run_dir, log_path)]
     junit_facts: dict[str, Any]
     if junit_path.is_file():
-        redacted_xml = redactor.redact_text(
-            junit_path.read_text(encoding="utf-8", errors="replace")
+        junit_text = _normalize_workspace_text(
+            junit_path.read_text(encoding="utf-8", errors="replace"),
+            workspace,
+            evidence_workspace,
         )
+        redacted_xml = redactor.redact_text(junit_text)
         junit_path.write_text(redacted_xml, encoding="utf-8")
         junit_facts = _parse_junit(junit_path)
         artifacts.append(_artifact(run_dir, junit_path))
@@ -555,7 +578,7 @@ def _gate_pytest(
         "junit": junit_relative if junit_path.is_file() else None,
         "output_excerpt": result.output[-_OUTPUT_EXCERPT_CHARS:],
         "diagnostics": diagnostics,
-        "cited_files": _cited_files(combined_text, workspace),
+        "cited_files": _cited_files(combined_text, evidence_workspace),
         "input_digest": input_digest,
     }
     if required_contract_test_nodes:
