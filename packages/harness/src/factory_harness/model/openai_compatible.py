@@ -13,6 +13,7 @@ from factory_harness.model.protocol import (
     ModelResponse,
     ModelUnavailableError,
 )
+from factory_harness.model.usage import parse_openai_chat_usage
 
 
 class OpenAICompatibleAdapter:
@@ -46,6 +47,10 @@ class OpenAICompatibleAdapter:
 
     def _resolve_model(self, request: ModelRequest) -> str:
         return request.model or self.model
+
+    def resolved_model_id(self, request: ModelRequest) -> str:
+        """Returns the upstream model id sent to the provider."""
+        return self._resolve_model(request)
 
     def _payload(self, request: ModelRequest) -> dict[str, Any]:
         messages: list[dict[str, Any]] = []
@@ -131,14 +136,12 @@ class OpenAICompatibleAdapter:
             raise ModelUnavailableError("model response tool_calls is invalid")
         tool_calls: list[dict[str, Any]] = list(raw_tool_calls)
 
-        usage = body.get("usage") or {}
-        if not isinstance(usage, dict):
+        raw_usage = body.get("usage")
+        if raw_usage is not None and not isinstance(raw_usage, dict):
             raise ModelUnavailableError("model response usage is invalid")
-        try:
-            tokens_in = int(usage.get("prompt_tokens") or 0)
-            tokens_out = int(usage.get("completion_tokens") or 0)
-        except (TypeError, ValueError) as exc:
-            raise ModelUnavailableError("model response usage is invalid") from exc
+        usage = parse_openai_chat_usage(raw_usage)
+        tokens_in = usage.input_tokens or 0
+        tokens_out = usage.output_tokens or 0
 
         finish_reason = choice.get("finish_reason")
         if finish_reason is None:
@@ -162,6 +165,7 @@ class OpenAICompatibleAdapter:
             tokens_in=tokens_in,
             tokens_out=tokens_out,
             finish_reason=finish_reason,
+            usage=usage,
         )
 
 

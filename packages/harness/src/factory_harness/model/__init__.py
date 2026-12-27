@@ -11,6 +11,7 @@ from factory_harness.model.protocol import (
     ModelRequest,
     ModelResponse,
     ModelUnavailableError,
+    ModelUsage,
     ScriptedFixtureMissing,
 )
 from factory_harness.model.routing import RoutingAdapter
@@ -24,6 +25,7 @@ __all__ = [
     "ModelRequest",
     "ModelResponse",
     "ModelUnavailableError",
+    "ModelUsage",
     "OpenAICompatibleAdapter",
     "OPENCODE_DEFAULT_BASE_URL",
     "OpenCodeAdapter",

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Literal, Protocol, runtime_checkable
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ModelAdapterError(RuntimeError):
@@ -60,6 +60,28 @@ class ModelRequest(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+UsageSource = Literal["provider_reported", "scripted_fixture", "unavailable"]
+TotalTokensSource = Literal["provider_reported", "derived", "unavailable"]
+
+
+class ModelUsage(BaseModel):
+    """Normalized token usage and cost reported or supplied by one response."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+    cached_input_tokens: int | None = Field(default=None, ge=0)
+    cache_write_tokens: int | None = Field(default=None, ge=0)
+    reasoning_tokens: int | None = Field(default=None, ge=0)
+    total_tokens: int | None = Field(default=None, ge=0)
+    total_tokens_source: TotalTokensSource = "unavailable"
+    provider_reported_cost: float | None = Field(default=None, ge=0)
+    provider_cost_currency: str | None = None
+    source: UsageSource = "unavailable"
+    semantics: str = "unknown"
+
+
 class ModelResponse(BaseModel):
     """Output from a model adapter call."""
 
@@ -69,6 +91,7 @@ class ModelResponse(BaseModel):
     tokens_in: int = 0
     tokens_out: int = 0
     finish_reason: str = "stop"
+    usage: ModelUsage | None = None
 
 
 @runtime_checkable
@@ -86,5 +109,8 @@ __all__ = [
     "ModelRequest",
     "ModelResponse",
     "ModelUnavailableError",
+    "ModelUsage",
     "ScriptedFixtureMissing",
+    "TotalTokensSource",
+    "UsageSource",
 ]

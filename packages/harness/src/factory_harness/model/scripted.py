@@ -13,6 +13,7 @@ from factory_harness.model.protocol import (
     ModelResponse,
     ScriptedFixtureMissing,
 )
+from factory_harness.model.usage import usage_from_scripted_response
 
 
 class ScriptedAdapter:
@@ -39,7 +40,13 @@ class ScriptedAdapter:
 
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
-            return ModelResponse.model_validate(payload)
+            response = ModelResponse.model_validate(payload)
+            usage = usage_from_scripted_response(
+                tokens_in=response.tokens_in,
+                tokens_out=response.tokens_out,
+                explicit=response.usage,
+            )
+            return response.model_copy(update={"usage": usage})
         except (OSError, ValueError, ValidationError) as exc:
             raise ModelAdapterError(f"scripted fixture invalid: {fixture_ref}") from exc
 

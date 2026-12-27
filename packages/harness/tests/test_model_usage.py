@@ -1,0 +1,195 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from factory_harness.economics.usage import parse_openai_chat_usage
+from factory_harness.model import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    ScriptedAdapter,
+)
+
+
+def test_parse_openai_usage_preserves_subsets_and_derives_missing_total() -> None:
+    usage = parse_openai_chat_usage(
+        {
+            "prompt_tokens": 100,
+            "completion_tokens": 40,
+            "prompt_tokens_details": {"cached_tokens": 60, "cache_write_tokens": 5},
+            "completion_tokens_details": {"reasoning_tokens": 12},
+        }
+    )
+    assert usage.source == "provider_reported"
+    assert usage.semantics == "openai_chat_completions_v1"
+    assert usage.input_tokens == 100
+    assert usage.output_tokens == 40
+    assert usage.cached_input_tokens == 60
+    assert usage.cache_write_tokens == 5
+    assert usage.reasoning_tokens == 12
+    assert usage.total_tokens == 140
+    assert usage.total_tokens_source == "derived"
+    assert usage.provider_reported_cost is None
+    assert usage.provider_cost_currency is None
+
+
+def test_parse_openai_usage_uses_provider_total_and_optional_provider_cost() -> None:
+    usage = parse_openai_chat_usage(
+        {
+            "prompt_tokens": 100,
+            "completion_tokens": 40,
+            "total_tokens": 141,
+            "provider_reported_cost": 0.25,
+            "provider_cost_currency": "USD",
+        }
+    )
+    assert usage.total_tokens == 141
+    assert usage.total_tokens_source == "provider_reported"
+    assert usage.provider_reported_cost == 0.25
+    assert usage.provider_cost_currency == "USD"
+
+
+def test_parse_openai_usage_missing_is_unavailable_not_zero() -> None:
+    usage = parse_openai_chat_usage(None)
+    assert usage.source == "unavailable"
+    assert usage.input_tokens is None
+    assert usage.output_tokens is None
+    assert usage.cached_input_tokens is None
+    assert usage.cache_write_tokens is None
+    assert usage.reasoning_tokens is None
+    assert usage.total_tokens is None
+    assert usage.total_tokens_source == "unavailable"
+    assert usage.provider_reported_cost is None
+
+
+def test_parse_openai_usage_rejects_invalid_subset_values() -> None:
+    usage = parse_openai_chat_usage(
+        {
+            "prompt_tokens": 10,
+            "completion_tokens": 5,
+            "prompt_tokens_details": {"cached_tokens": 11},
+            "completion_tokens_details": {"reasoning_tokens": 6},
+        }
+    )
+    assert usage.input_tokens == 10
+    assert usage.output_tokens == 5
+    assert usage.cached_input_tokens is None
+    assert usage.reasoning_tokens is None
+    assert usage.total_tokens == 15
+    assert usage.total_tokens_source == "derived"
+
+
+def test_openai_adapter_parses_usage_subsets_and_missing_usage(
+    monkeypatch: object | None = None,
+) -> None:
+    from factory_harness.model.openai_compatible import OpenAICompatibleAdapter
+
+    body = {
+        "choices": [{"message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}],
+        "usage": {
+            "prompt_tokens": 20,
+            "completion_tokens": 7,
+            "total_tokens": 27,
+            "prompt_tokens_details": {"cached_tokens": 5},
+            "completion_tokens_details": {"reasoning_tokens": 2},
+        },
+    }
+    request = ModelRequest(messages=[ModelMessage(role="user", content="hi")])
+    response = OpenAICompatibleAdapter._parse_body(body, request)
+    assert response.tokens_in == 20
+    assert response.tokens_out == 7
+    assert response.usage is not None
+    assert response.usage.source == "provider_reported"
+    assert response.usage.cached_input_tokens == 5
+    assert response.usage.reasoning_tokens == 2
+    assert response.usage.total_tokens == 27
+    assert response.usage.total_tokens_source == "provider_reported"
+
+    missing = OpenAICompatibleAdapter._parse_body(
+        {"choices": [{"message": {"role": "assistant", "content": "ok"}}]}, request
+    )
+    assert missing.tokens_in == 0
+    assert missing.tokens_out == 0
+    assert missing.usage is not None
+    assert missing.usage.source == "unavailable"
+    assert missing.usage.input_tokens is None
+    assert missing.usage.output_tokens is None
+
+
+def test_scripted_adapter_marks_fixture_usage_without_claiming_measurement(
+    tmp_path: Path,
+) -> None:
+    stage_dir = tmp_path / "scenario" / "spec_gate"
+    stage_dir.mkdir(parents=True)
+    (stage_dir / "1.json").write_text(
+        json.dumps(
+            {
+                "structured": {"findings": []},
+                "tokens_in": 10,
+                "tokens_out": 2,
+                "finish_reason": "stop",
+                "tool_calls": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (stage_dir / "2.json").write_text(
+        json.dumps(
+            {
+                "structured": {"findings": []},
+                "usage": {
+                    "input_tokens": 50,
+                    "output_tokens": 8,
+                    "cached_input_tokens": 20,
+                    "reasoning_tokens": 1,
+                    "total_tokens": 58,
+                    "source": "scripted_fixture",
+                },
+                "finish_reason": "stop",
+                "tool_calls": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    adapter = ScriptedAdapter(tmp_path)
+
+    first = adapter.complete(
+        ModelRequest(
+            messages=[ModelMessage(role="user", content="x")],
+            metadata={
+                "scenario": "scenario",
+                "stage": "spec_gate",
+                "model_call_index": 1,
+            },
+        )
+    )
+    assert first.usage is not None
+    assert first.usage.source == "scripted_fixture"
+    assert first.usage.input_tokens == 10
+    assert first.usage.output_tokens == 2
+    assert first.usage.total_tokens == 12
+    assert first.usage.total_tokens_source == "derived"
+
+    second = adapter.complete(
+        ModelRequest(
+            messages=[ModelMessage(role="user", content="x")],
+            metadata={
+                "scenario": "scenario",
+                "stage": "spec_gate",
+                "model_call_index": 2,
+            },
+        )
+    )
+    assert second.usage is not None
+    assert second.usage.source == "scripted_fixture"
+    assert second.usage.cached_input_tokens == 20
+    assert second.usage.reasoning_tokens == 1
+    assert second.usage.total_tokens == 58
+
+
+def test_model_response_defaults_are_backwards_compatible() -> None:
+    response = ModelResponse()
+    assert response.tokens_in == 0
+    assert response.tokens_out == 0
+    assert response.usage is None
