@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 import sys
+import threading
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, closing
 from pathlib import Path
@@ -178,6 +179,7 @@ class _FakeGateRuntime:
         self.statuses = dict(statuses or {})
         self.calls: dict[str, list[dict[str, Any]]] = {"G3": [], "G4": [], "G5": []}
         self.crash_gates: set[str] = set()
+        self.g5_started = threading.Event()
 
     def counts(self) -> dict[str, int]:
         return {gate_id: len(calls) for gate_id, calls in self.calls.items()}
@@ -229,7 +231,11 @@ class _FakeGateRuntime:
                 "input_digest": input_digest,
             }
         )
+        if gate_id == "G5":
+            self.g5_started.set()
         if gate_id in self.crash_gates:
+            if gate_id == "G4":
+                assert self.g5_started.wait(timeout=5)
             raise InjectedCrash()
         return _build_gate_evidence(
             gate_id=gate_id,
@@ -643,7 +649,7 @@ def test_run_verifier_gates_disables_reuse_when_non_volatile_symlink_present(
         store.close()
 
 
-def test_run_verifier_gates_rescans_symlinks_before_each_gate_reuse(
+def test_parallel_gates_take_snapshot_before_execution(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -675,9 +681,9 @@ def test_run_verifier_gates_rescans_symlinks_before_each_gate_reuse(
         monkeypatch.setattr(gate_runner, "_gate_pytest", pytest_gate)
         second = _run_gates(workspace, run_dir, store)
 
-        # The G5 digest matches the old symlink-path pass, but reuse must be skipped
-        # because the link exists again (with a different target) before G5's decision.
-        assert second[2].facts["input_digest"] == first[2].facts["input_digest"]
+        # G5 uses the unlinked snapshot taken before G4 recreated the canonical link.
+        assert second[2].facts["input_digest"] != first[2].facts["input_digest"]
+        assert link.is_symlink()
         assert fake.counts() == {"G3": 2, "G4": 2, "G5": 2}
         g5_rows = [row for row in store.list_gate_evidence(RUN_ID) if row["gate_id"] == "G5"]
         assert len(g5_rows) == 2
@@ -1208,11 +1214,11 @@ def test_run_verifier_gates_persists_green_gate_before_later_gate_crashes(
         assert crashed_rows[0]["status"] == "pass"
         assert (run_dir / "evidence" / "attempt-0" / "G3-fake.log").is_file()
         assert (run_dir / "evidence" / "attempt-0" / "G3.json").is_file()
-        assert fake.counts() == {"G3": 1, "G4": 1, "G5": 0}
+        assert fake.counts() == {"G3": 1, "G4": 1, "G5": 1}
 
         fake.crash_gates.clear()
         gates = _run_gates(workspace, run_dir, store)
-        assert fake.counts() == {"G3": 1, "G4": 2, "G5": 1}
+        assert fake.counts() == {"G3": 1, "G4": 2, "G5": 2}
         assert [gate.gate_id for gate in gates] == ["G3", "G4", "G5"]
         assert all(gate.status == "pass" for gate in gates)
         assert [row["gate_id"] for row in store.list_gate_evidence(RUN_ID)] == [
@@ -1331,7 +1337,7 @@ def test_resume_verifier_reuses_persisted_green_gate_after_crash(
     assert crashed_gates[0]["status"] == "pass"
     assert run_row(run_dir, run_id)["next_stage"] == "verifier_repair"
     assert (run_dir / "evidence" / "attempt-0" / "G3-fake.log").is_file()
-    assert fake.counts() == {"G3": 1, "G4": 1, "G5": 0}
+    assert fake.counts() == {"G3": 1, "G4": 1, "G5": 1}
     builder_before = _builder_rows(run_dir)
     assert builder_before["model_calls"]
     assert builder_before["tool_calls"]
@@ -1340,7 +1346,7 @@ def test_resume_verifier_reuses_persisted_green_gate_after_crash(
     code, out, err = resume(run_id, capsys)
     assert code == 0, (out, err)
     assert "status: completed" in out
-    assert fake.counts() == {"G3": 1, "G4": 2, "G5": 1}
+    assert fake.counts() == {"G3": 1, "G4": 2, "G5": 2}
     assert _builder_rows(run_dir) == builder_before
 
     report = json.loads((run_dir / "report.json").read_text(encoding="utf-8"))

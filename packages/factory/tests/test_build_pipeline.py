@@ -1944,6 +1944,7 @@ def test_repeated_verifier_failure_stops_before_next_repair(
         monkeypatch, tmp_path, capsys, scenario="exhausted", config_path=config
     )
     subprocess_calls = {"count": 0}
+    calls_lock = threading.Lock()
 
     def fake_command(
         argv: list[str],
@@ -1953,10 +1954,12 @@ def test_repeated_verifier_failure_stops_before_next_repair(
         env: dict[str, str],
         timeout_s: float,
         redactor: Redactor,
+        canonical_workspace: Path | None = None,
     ) -> gate_runner.CommandResult:
-        del cwd, env, timeout_s
-        subprocess_calls["count"] += 1
-        call_number = subprocess_calls["count"]
+        del cwd, env, timeout_s, canonical_workspace
+        with calls_lock:
+            subprocess_calls["count"] += 1
+            call_number = subprocess_calls["count"]
         argv_list = [str(item) for item in argv]
         if "pytest" in argv_list:
             target = argv_list[argv_list.index("pytest") + 1]

@@ -8,7 +8,9 @@ import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape as xml_escape
@@ -23,6 +25,7 @@ from factory_harness.trace import record_trace_event
 
 from service_factory.gates.evidence import GateEvidence, write_gate_evidence_file
 from service_factory.gates.identity import gate_input_digest
+from service_factory.gates.isolation import gate_room_path, prepare_gate_room, remove_gate_rooms
 from service_factory.gates.reuse import find_reusable_gate
 from service_factory.gates.source_manifest import scan_gate_source
 
@@ -629,7 +632,88 @@ def _gate_pytest(
     )
 
 
-def run_verifier_gates(
+def _execute_gate(
+    gate_id: str,
+    *,
+    definition: dict[str, Any],
+    workspace: Path,
+    run_dir: Path,
+    limits: LimitTracker,
+    redactor: Redactor,
+    attempt: int,
+    input_digest: str,
+    canonical_workspace: Path | None = None,
+) -> GateEvidence:
+    kwargs: dict[str, Any] = {
+        "workspace": workspace,
+        "run_dir": run_dir,
+        "limits": limits,
+        "redactor": redactor,
+        "attempt": attempt,
+        "input_digest": input_digest,
+    }
+    if canonical_workspace is not None:
+        kwargs["canonical_workspace"] = canonical_workspace
+    if gate_id == "G3":
+        return _gate_static_quality(**kwargs)
+    return _gate_pytest(
+        gate_id=gate_id,
+        name=definition["name"],
+        target=definition["target"],
+        require_contract=definition["require_contract"],
+        required_contract_test_nodes=tuple(definition.get("required_contract_test_nodes", ())),
+        **kwargs,
+    )
+
+
+def _persist_gate(
+    gate: GateEvidence,
+    *,
+    run_dir: Path,
+    store: RunStore,
+    run_id: str,
+    redactor: Redactor,
+    attempt: int,
+) -> None:
+    write_gate_evidence_file(run_dir, gate, redactor, attempt=attempt)
+    store.record_gate_evidence(
+        run_id,
+        gate_id=gate.gate_id,
+        name=gate.name,
+        status=gate.status,
+        required=gate.required,
+        started_at=gate.started_at,
+        finished_at=gate.finished_at,
+        command=gate.command,
+        exit_code=gate.exit_code,
+        facts=gate.facts,
+        artifacts=[artifact.model_dump(mode="json") for artifact in gate.artifacts],
+    )
+
+
+def _trace_gate_reuse(
+    store: RunStore,
+    run_id: str,
+    *,
+    redactor: Redactor,
+    attempt: int,
+    input_digest: str,
+) -> None:
+    record_trace_event(
+        store,
+        run_id,
+        {
+            "stage": "verifier_repair",
+            "attempt": attempt + 1,
+            "event": "gate_reused",
+            "status": "pass",
+            "payload_digest": input_digest,
+        },
+        redactor=redactor,
+    )
+
+
+def _run_verifier_gates_serial(
     *,
     workspace: Path,
     run_dir: Path,
@@ -637,10 +721,8 @@ def run_verifier_gates(
     run_id: str,
     limits: LimitTracker,
     redactor: Redactor,
-    attempt: int = 0,
+    attempt: int,
 ) -> list[GateEvidence]:
-    """Runs G3 static quality, G4 unit tests and G5 integration tests in order."""
-
     definitions = _gate_definitions()
     gates: list[GateEvidence] = []
     for gate_id in ("G3", "G4", "G5"):
@@ -665,60 +747,135 @@ def run_verifier_gates(
         )
         if reusable is not None:
             gates.append(reusable)
-            record_trace_event(
-                store,
-                run_id,
-                {
-                    "stage": "verifier_repair",
-                    "attempt": attempt + 1,
-                    "event": "gate_reused",
-                    "status": "pass",
-                    "payload_digest": input_digest,
-                },
-                redactor=redactor,
+            _trace_gate_reuse(
+                store, run_id, redactor=redactor, attempt=attempt, input_digest=input_digest
             )
             continue
-        if gate_id == "G3":
-            gate = _gate_static_quality(
-                workspace=workspace,
-                run_dir=run_dir,
-                limits=limits,
-                redactor=redactor,
-                attempt=attempt,
-                input_digest=input_digest,
-            )
-        else:
-            gate = _gate_pytest(
-                gate_id=gate_id,
-                name=definitions[gate_id]["name"],
-                target=definitions[gate_id]["target"],
-                require_contract=definitions[gate_id]["require_contract"],
-                required_contract_test_nodes=tuple(
-                    definitions[gate_id].get("required_contract_test_nodes", ())
-                ),
-                workspace=workspace,
-                run_dir=run_dir,
-                limits=limits,
-                redactor=redactor,
-                attempt=attempt,
-                input_digest=input_digest,
-            )
-        write_gate_evidence_file(run_dir, gate, redactor, attempt=attempt)
-        store.record_gate_evidence(
-            run_id,
-            gate_id=gate.gate_id,
-            name=gate.name,
-            status=gate.status,
-            required=gate.required,
-            started_at=gate.started_at,
-            finished_at=gate.finished_at,
-            command=gate.command,
-            exit_code=gate.exit_code,
-            facts=gate.facts,
-            artifacts=[artifact.model_dump(mode="json") for artifact in gate.artifacts],
+        gate = _execute_gate(
+            gate_id,
+            definition=definitions[gate_id],
+            workspace=workspace,
+            run_dir=run_dir,
+            limits=limits,
+            redactor=redactor,
+            attempt=attempt,
+            input_digest=input_digest,
+        )
+        _persist_gate(
+            gate, run_dir=run_dir, store=store, run_id=run_id, redactor=redactor, attempt=attempt
         )
         gates.append(gate)
     return gates
+
+
+def run_verifier_gates(
+    *,
+    workspace: Path,
+    run_dir: Path,
+    store: RunStore,
+    run_id: str,
+    limits: LimitTracker,
+    redactor: Redactor,
+    attempt: int = 0,
+    parallel_gates: bool = True,
+) -> list[GateEvidence]:
+    """Runs independent verifier gates and finalizes evidence in G3–G5 order."""
+
+    run_serial = partial(
+        _run_verifier_gates_serial,
+        workspace=workspace,
+        run_dir=run_dir,
+        store=store,
+        run_id=run_id,
+        limits=limits,
+        redactor=redactor,
+        attempt=attempt,
+    )
+    if not parallel_gates:
+        return run_serial()
+    snapshot = scan_gate_source(workspace)
+    if not snapshot.cacheable:
+        return run_serial()
+
+    definitions = _gate_definitions()
+    environment = _environment(workspace)
+    input_digests: dict[str, str] = {}
+    reusable: dict[str, GateEvidence | None] = {}
+    for gate_id, definition in definitions.items():
+        input_digest = gate_input_digest(
+            workspace=workspace,
+            gate_id=gate_id,
+            gate_definition=definition,
+            environment=environment,
+            source_snapshot=snapshot,
+        )
+        input_digests[gate_id] = input_digest
+        reusable[gate_id] = find_reusable_gate(
+            store=store, run_dir=run_dir, run_id=run_id, gate_id=gate_id, input_digest=input_digest
+        )
+
+    rooms_root = run_dir / ".gate-rooms"
+    rooms: dict[str, Path] = {}
+    executor: ThreadPoolExecutor | None = None
+    try:
+        remove_gate_rooms(rooms_root)
+        for gate_id, stored_gate in reusable.items():
+            if stored_gate is not None:
+                continue
+            room = gate_room_path(run_dir, gate_id, workspace)
+            if not prepare_gate_room(workspace, snapshot, room):
+                break
+            rooms[gate_id] = room
+        else:
+            futures: dict[str, Future[GateEvidence]] = {}
+            if rooms:
+                executor = ThreadPoolExecutor(max_workers=len(rooms))
+                for gate_id, room in rooms.items():
+                    futures[gate_id] = executor.submit(
+                        _execute_gate,
+                        gate_id,
+                        definition=definitions[gate_id],
+                        workspace=room,
+                        run_dir=run_dir,
+                        limits=limits,
+                        redactor=redactor,
+                        attempt=attempt,
+                        input_digest=input_digests[gate_id],
+                        canonical_workspace=workspace,
+                    )
+
+            gates: list[GateEvidence] = []
+            # Persist each ordered result before waiting for a later gate.
+            for gate_id, gate in reusable.items():
+                if gate is not None:
+                    _trace_gate_reuse(
+                        store,
+                        run_id,
+                        redactor=redactor,
+                        attempt=attempt,
+                        input_digest=input_digests[gate_id],
+                    )
+                else:
+                    gate = futures[gate_id].result()
+                    _persist_gate(
+                        gate,
+                        run_dir=run_dir,
+                        store=store,
+                        run_id=run_id,
+                        redactor=redactor,
+                        attempt=attempt,
+                    )
+                gates.append(gate)
+            return gates
+    finally:
+        try:
+            if executor is not None:
+                executor.shutdown(wait=True, cancel_futures=True)
+        finally:
+            remove_gate_rooms(rooms_root)
+
+    # Room preparation failed before any gate ran or reuse was recorded.
+    return run_serial()
 
 
 __all__ = ["CommandResult", "run_verifier_gates"]

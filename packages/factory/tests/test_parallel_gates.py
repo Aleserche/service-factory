@@ -2,16 +2,32 @@ from __future__ import annotations
 
 import json
 import subprocess
+import threading
+import time
 import xml.etree.ElementTree as ET
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from xml.sax.saxutils import escape as xml_escape
 
 import pytest
-from factory_harness.limits import LimitTracker, RunLimits
+from factory_harness.digests import sha256_bytes
+from factory_harness.faults import InjectedCrash
+from factory_harness.limits import LimitExceeded, LimitTracker, RunLimits, StageLimits
 from factory_harness.redaction import Redactor
+from factory_harness.state.store import RunStore
+from factory_harness.tools.policy import FileDigest
 from service_factory.gates import runner as gate_runner
+from service_factory.gates.evidence import GateEvidence
+from service_factory.gates.identity import gate_input_digest
 from service_factory.gates.runner import CommandResult
+from service_factory.gates.source_manifest import scan_gate_source
+
+RUN_ID = "parallel-run"
+GATE_IDS = ["G3", "G4", "G5"]
+WAIT_SECONDS = 5
 
 
 def _make_workspace_at(workspace: Path) -> Path:
@@ -465,3 +481,452 @@ def test_pytest_gate_handles_unknown_junit_encoding_declaration(
     assert str(room) not in log_text
     assert str(room) not in junit_text
     assert str(canonical) in junit_text
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> Iterator[RunStore]:
+    with RunStore(tmp_path / "state.sqlite3") as run_store:
+        run_store.create_run(RUN_ID, "demo", "scripted", "0.1.0")
+        yield run_store
+
+
+def _run_gates(
+    workspace: Path,
+    run_dir: Path,
+    store: RunStore,
+    *,
+    limits: LimitTracker | None = None,
+    **options: Any,
+) -> list[GateEvidence]:
+    if limits is None:
+        limits = LimitTracker(RunLimits())
+        limits.begin_stage("verifier_repair")
+    return gate_runner.run_verifier_gates(
+        workspace=workspace,
+        run_dir=run_dir,
+        store=store,
+        run_id=RUN_ID,
+        limits=limits,
+        redactor=Redactor(),
+        **options,
+    )
+
+
+def _row_ids(store: RunStore) -> list[str]:
+    return [row["gate_id"] for row in store.list_gate_evidence(RUN_ID)]
+
+
+def _reuse_digests(store: RunStore) -> list[str]:
+    return [
+        event["payload_digest"]
+        for event in store.list_trace_events(RUN_ID)
+        if event["event"] == "gate_reused"
+    ]
+
+
+def _canonical_digests(workspace: Path) -> list[str]:
+    snapshot = scan_gate_source(workspace)
+    environment = gate_runner._environment(workspace)
+    return [
+        gate_input_digest(
+            workspace=workspace,
+            gate_id=gate_id,
+            gate_definition=definition,
+            environment=environment,
+            source_snapshot=snapshot,
+        )
+        for gate_id, definition in gate_runner._gate_definitions().items()
+    ]
+
+
+@dataclass(frozen=True)
+class _GateCall:
+    workspace: Path
+    attempt: int
+    input_digest: str
+
+
+class _FakeGateRuntime:
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.calls: dict[str, list[_GateCall]] = {gate_id: [] for gate_id in GATE_IDS}
+        self.failed: set[str] = set()
+        self.before_return: Callable[[str, Path], None] | None = None
+        monkeypatch.setattr(gate_runner, "_gate_static_quality", self.static_quality)
+        monkeypatch.setattr(gate_runner, "_gate_pytest", self.pytest_gate)
+
+    def counts(self) -> dict[str, int]:
+        return {gate_id: len(calls) for gate_id, calls in self.calls.items()}
+
+    def static_quality(self, **kwargs: Any) -> GateEvidence:
+        return self._gate("G3", "static_quality", **kwargs)
+
+    def pytest_gate(self, **kwargs: Any) -> GateEvidence:
+        gate_id = kwargs.pop("gate_id")
+        name = kwargs.pop("name")
+        return self._gate(gate_id, name, **kwargs)
+
+    def _gate(
+        self,
+        gate_id: str,
+        name: str,
+        *,
+        workspace: Path,
+        run_dir: Path,
+        attempt: int,
+        input_digest: str,
+        **_: Any,
+    ) -> GateEvidence:
+        self.calls[gate_id].append(_GateCall(workspace, attempt, input_digest))
+        status: Literal["pass", "fail"] = "fail" if gate_id in self.failed else "pass"
+        exit_code = int(status == "fail")
+        directory = run_dir / "evidence" / f"attempt-{attempt}"
+        directory.mkdir(parents=True, exist_ok=True)
+        artifact = directory / f"{gate_id}.{'log' if gate_id == 'G3' else 'xml'}"
+        relative = artifact.relative_to(run_dir).as_posix()
+        facts: dict[str, Any] = {"input_digest": input_digest}
+        if gate_id == "G3":
+            artifact.write_text(f"{gate_id} {status}\n", encoding="utf-8")
+            facts["commands"] = [{"command": "fake check", "exit_code": exit_code}]
+        else:
+            failure = "<failure/>" if exit_code else ""
+            artifact.write_text(
+                f'<testsuite tests="1" failures="{exit_code}" errors="0" skipped="0">'
+                f'<testcase name="test_http_kafka_contract">{failure}</testcase></testsuite>',
+                encoding="utf-8",
+            )
+            facts.update(
+                tests=1,
+                passed=1 - exit_code,
+                failed=exit_code,
+                errors=0,
+                skipped=0,
+                parse_ok=True,
+                junit=relative,
+                http_tests=1,
+                kafka_tests=1,
+                contract_schema_tests=1,
+            )
+        gate = GateEvidence(
+            gate_id=gate_id,
+            name=name,
+            status=status,
+            required=True,
+            started_at="2026-12-27T00:00:00Z",
+            finished_at="2026-12-27T00:00:00Z",
+            command=f"fake {gate_id}",
+            exit_code=exit_code,
+            facts=facts,
+            artifacts=[FileDigest(path=relative, sha256=sha256_bytes(artifact.read_bytes()))],
+        )
+        if self.before_return is not None:
+            self.before_return(gate_id, workspace)
+        return gate
+
+
+def test_parallel_gates_overlap_and_finalize_in_gate_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: RunStore
+) -> None:
+    workspace = _make_canonical_workspace(tmp_path)
+    run_dir = tmp_path / "run"
+    fake = _FakeGateRuntime(monkeypatch)
+    barrier = threading.Barrier(3, timeout=WAIT_SECONDS)
+    g5_done, g4_done = threading.Event(), threading.Event()
+    completions: list[str] = []
+
+    def complete_in_reverse(gate_id: str, _room: Path) -> None:
+        barrier.wait()
+        if gate_id == "G4":
+            assert g5_done.wait(WAIT_SECONDS)
+        if gate_id == "G3":
+            assert g4_done.wait(WAIT_SECONDS)
+        completions.append(gate_id)
+        if gate_id == "G5":
+            g5_done.set()
+        if gate_id == "G4":
+            g4_done.set()
+
+    fake.before_return = complete_in_reverse
+    gates = _run_gates(workspace, run_dir, store)
+
+    assert completions == ["G5", "G4", "G3"]
+    assert [gate.gate_id for gate in gates] == GATE_IDS
+    assert fake.counts() == {"G3": 1, "G4": 1, "G5": 1}
+    assert _row_ids(store) == GATE_IDS
+    for gate_id in GATE_IDS:
+        assert (run_dir / "evidence" / "attempt-0" / f"{gate_id}.json").is_file()
+
+
+def test_parallel_gates_use_distinct_isolated_rooms_and_clean_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: RunStore
+) -> None:
+    workspace = _make_canonical_workspace(tmp_path)
+    snapshot = scan_gate_source(workspace)
+    run_dir = tmp_path / "run"
+    rooms_root = run_dir / ".gate-rooms"
+    stale = rooms_root / "stale"
+    stale.mkdir(parents=True)
+    fake = _FakeGateRuntime(monkeypatch)
+    barrier = threading.Barrier(3, timeout=WAIT_SECONDS)
+
+    def mutate_room(gate_id: str, room: Path) -> None:
+        assert room == rooms_root / gate_id / workspace.name
+        assert not stale.exists()
+        assert scan_gate_source(room) == snapshot
+        barrier.wait()
+        (room / "src" / "app.py").write_text(gate_id, encoding="utf-8")
+        (room / "link.py").symlink_to(workspace / "src" / "app.py")
+
+    fake.before_return = mutate_room
+    _run_gates(workspace, run_dir, store)
+
+    rooms = {calls[0].workspace for calls in fake.calls.values()}
+    assert len(rooms) == 3 and workspace not in rooms
+    assert scan_gate_source(workspace) == snapshot
+    assert not rooms_root.exists()
+
+
+def test_parallel_gates_persist_earlier_gates_while_later_gate_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: RunStore
+) -> None:
+    workspace = _make_canonical_workspace(tmp_path)
+    run_dir = tmp_path / "run"
+    fake = _FakeGateRuntime(monkeypatch)
+    g5_started, release_g5 = threading.Event(), threading.Event()
+
+    def block_g5(gate_id: str, _room: Path) -> None:
+        if gate_id == "G3":
+            assert g5_started.wait(WAIT_SECONDS)
+        if gate_id == "G5":
+            g5_started.set()
+            assert release_g5.wait(WAIT_SECONDS)
+
+    fake.before_return = block_g5
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        result = executor.submit(_run_gates, workspace, run_dir, store)
+        try:
+            assert g5_started.wait(WAIT_SECONDS)
+            deadline = time.monotonic() + WAIT_SECONDS
+            while _row_ids(store) != ["G3", "G4"] and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert _row_ids(store) == ["G3", "G4"]
+            assert not result.done()
+            for gate_id in ("G3", "G4"):
+                assert (run_dir / "evidence" / "attempt-0" / f"{gate_id}.json").is_file()
+            assert not (run_dir / "evidence" / "attempt-0" / "G5.json").exists()
+        finally:
+            release_g5.set()
+        result.result(timeout=WAIT_SECONDS)
+
+    assert _row_ids(store) == GATE_IDS
+    assert not (run_dir / ".gate-rooms").exists()
+
+
+def test_parallel_gates_keep_earlier_gates_and_wait_for_workers_on_crash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: RunStore
+) -> None:
+    workspace = _make_canonical_workspace(tmp_path)
+    run_dir = tmp_path / "run"
+    fake = _FakeGateRuntime(monkeypatch)
+    g5_started, g4_crashing, release_g5 = threading.Event(), threading.Event(), threading.Event()
+    g5_room_intact = threading.Event()
+    crash = InjectedCrash()
+
+    def crash_g4_and_block_g5(gate_id: str, room: Path) -> None:
+        if gate_id == "G4":
+            assert g5_started.wait(WAIT_SECONDS)
+            g4_crashing.set()
+            raise crash
+        if gate_id == "G5":
+            g5_started.set()
+            assert release_g5.wait(WAIT_SECONDS)
+            if (room / "src" / "app.py").is_file():
+                g5_room_intact.set()
+
+    fake.before_return = crash_g4_and_block_g5
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        result = executor.submit(_run_gates, workspace, run_dir, store)
+        try:
+            assert g4_crashing.wait(WAIT_SECONDS)
+            assert g5_started.wait(WAIT_SECONDS)
+            with pytest.raises(TimeoutError):
+                result.result(timeout=0.1)
+            assert fake.calls["G5"][0].workspace.is_dir()
+        finally:
+            release_g5.set()
+        with pytest.raises(InjectedCrash) as raised:
+            result.result(timeout=WAIT_SECONDS)
+        assert raised.value is crash
+
+    assert _row_ids(store) == ["G3"]
+    assert fake.counts() == {"G3": 1, "G4": 1, "G5": 1}
+    assert g5_room_intact.is_set()
+    assert not (run_dir / "evidence" / "attempt-0" / "G5.json").exists()
+    assert not (run_dir / ".gate-rooms").exists()
+    assert _reuse_digests(store) == []
+
+    fake.before_return = None
+    gates = _run_gates(workspace, run_dir, store)
+    assert fake.counts() == {"G3": 1, "G4": 2, "G5": 2}
+    assert _row_ids(store) == GATE_IDS
+    assert _reuse_digests(store) == [gates[0].facts["input_digest"]]
+
+
+@pytest.mark.parametrize("parallel_first", [False, True])
+def test_parallel_and_serial_reuse_interoperate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: RunStore, parallel_first: bool
+) -> None:
+    workspace = _make_canonical_workspace(tmp_path)
+    run_dir = tmp_path / "run"
+    fake = _FakeGateRuntime(monkeypatch)
+    first = _run_gates(workspace, run_dir, store, parallel_gates=parallel_first)
+    rows = store.list_gate_evidence(RUN_ID)
+    second = _run_gates(workspace, run_dir, store, parallel_gates=not parallel_first, attempt=1)
+
+    assert first == second
+    assert fake.counts() == {"G3": 1, "G4": 1, "G5": 1}
+    assert store.list_gate_evidence(RUN_ID) == rows
+    expected_digests = _canonical_digests(workspace)
+    assert [gate.facts["input_digest"] for gate in first] == expected_digests
+    assert [fake.calls[gate_id][0].input_digest for gate_id in GATE_IDS] == expected_digests
+    assert _reuse_digests(store) == expected_digests
+    assert not (run_dir / "evidence" / "attempt-1").exists()
+    assert not (run_dir / ".gate-rooms").exists()
+
+
+def test_parallel_gates_fall_back_to_serial_when_room_preparation_fails_with_reuse(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: RunStore
+) -> None:
+    workspace = _make_canonical_workspace(tmp_path)
+    run_dir = tmp_path / "run"
+    rooms_root = run_dir / ".gate-rooms"
+    fake = _FakeGateRuntime(monkeypatch)
+    fake.failed.update(("G4", "G5"))
+    first = _run_gates(workspace, run_dir, store, parallel_gates=False)
+    fake.failed.clear()
+    prepare = gate_runner.prepare_gate_room
+    attempted: list[str] = []
+
+    def fail_second_room(*args: Any) -> bool:
+        room = args[2]
+        gate_id = room.parent.name
+        attempted.append(gate_id)
+        if gate_id == "G5":
+            assert (rooms_root / "G4" / workspace.name).is_dir()
+            return False
+        return prepare(*args)
+
+    def check_cleanup(_gate_id: str, room: Path) -> None:
+        assert room == workspace
+        assert not rooms_root.exists()
+
+    monkeypatch.setattr(gate_runner, "prepare_gate_room", fail_second_room)
+    fake.before_return = check_cleanup
+    second = _run_gates(workspace, run_dir, store, attempt=1)
+
+    assert attempted == ["G4", "G5"]
+    assert second[0] == first[0]
+    assert [gate.status for gate in second] == ["pass", "pass", "pass"]
+    assert [gate.facts["input_digest"] for gate in second] == _canonical_digests(workspace)
+    assert fake.counts() == {"G3": 1, "G4": 2, "G5": 2}
+    assert all(fake.calls[gate_id][-1].attempt == 1 for gate_id in ("G4", "G5"))
+    assert _row_ids(store) == ["G3", "G4", "G5", "G4", "G5"]
+    assert _reuse_digests(store) == [first[0].facts["input_digest"]]
+    assert not rooms_root.exists()
+
+
+def test_parallel_gates_fall_back_to_serial_for_symlinked_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: RunStore
+) -> None:
+    workspace = _make_canonical_workspace(tmp_path)
+    (workspace / "link.py").symlink_to(workspace / "src" / "app.py")
+    run_dir = tmp_path / "run"
+    fake = _FakeGateRuntime(monkeypatch)
+
+    def check_workspace(_gate_id: str, cwd: Path) -> None:
+        assert cwd == workspace
+        assert not (run_dir / ".gate-rooms").exists()
+
+    fake.before_return = check_workspace
+    fallback = _run_gates(workspace, run_dir, store)
+    serial = _run_gates(workspace, run_dir, store, parallel_gates=False)
+
+    assert fallback == serial
+    assert [gate.gate_id for gate in fallback] == GATE_IDS
+    assert _row_ids(store) == GATE_IDS + GATE_IDS
+    assert fake.counts() == {"G3": 2, "G4": 2, "G5": 2}
+    assert _reuse_digests(store) == []
+    assert not (run_dir / ".gate-rooms").exists()
+
+
+def test_parallel_gates_wall_clock_exhausted_raises_before_commands(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: RunStore
+) -> None:
+    workspace = _make_canonical_workspace(tmp_path)
+    run_dir = tmp_path / "run"
+    now = 0.0
+    limits = LimitTracker(
+        RunLimits(max_wall_clock_s=1, stages={"verifier_repair": StageLimits(max_wall_clock_s=1)}),
+        clock=lambda: now,
+    )
+    limits.begin_stage("verifier_repair")
+    now = 2.0
+    commands: list[str] = []
+
+    def record_command(*_args: Any, **kwargs: Any) -> CommandResult:
+        commands.append(kwargs["display"])
+        raise AssertionError("no command should run after the deadline")
+
+    monkeypatch.setattr(gate_runner, "_run_command", record_command)
+    with pytest.raises(LimitExceeded, match="wall-clock"):
+        _run_gates(workspace, run_dir, store, limits=limits, parallel_gates=True)
+    assert commands == []
+    assert _row_ids(store) == []
+    assert not (run_dir / ".gate-rooms").exists()
+
+
+def test_parallel_gate_failure_evidence_matches_serial(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: RunStore
+) -> None:
+    workspace = _make_canonical_workspace(tmp_path)
+    serial_dir, parallel_dir = tmp_path / "serial", tmp_path / "parallel"
+
+    def fail_command(argv: list[str], **kwargs: Any) -> CommandResult:
+        cwd = kwargs["cwd"]
+        if "--junitxml" in argv:
+            junit = Path(argv[argv.index("--junitxml") + 1])
+            junit.write_text(
+                '<testsuite tests="1" failures="1" errors="0" skipped="0">'
+                '<testcase classname="tests.test_app" name="test_fail">'
+                f'<failure message="failed at {cwd}/src/app.py">'
+                f"E   assert 1 == 2 at {cwd}/src/app.py\n"
+                "</failure></testcase></testsuite>",
+                encoding="utf-8",
+            )
+        evidence_workspace = kwargs.get("canonical_workspace", cwd)
+        return CommandResult(
+            argv=tuple(argv),
+            display=kwargs["display"],
+            exit_code=1,
+            output=f"failure at {evidence_workspace}/src/app.py\n",
+            timed_out=False,
+        )
+
+    monkeypatch.setattr(gate_runner, "_run_command", fail_command)
+    serial = _run_gates(workspace, serial_dir, store, parallel_gates=False)
+    with RunStore(tmp_path / "parallel.sqlite3") as parallel_store:
+        parallel_store.create_run(RUN_ID, "demo", "scripted", "0.1.0")
+        parallel = _run_gates(workspace, parallel_dir, parallel_store)
+
+    for serial_gate, parallel_gate in zip(serial, parallel, strict=True):
+        assert serial_gate.status == parallel_gate.status == "fail"
+        assert serial_gate.facts["diagnostics"] == parallel_gate.facts["diagnostics"]
+        assert parallel_gate.facts["diagnostics"]
+        assert (
+            serial_gate.facts["cited_files"] == parallel_gate.facts["cited_files"] == ["src/app.py"]
+        )
+        assert serial_gate.command == parallel_gate.command
+        assert serial_gate.exit_code == parallel_gate.exit_code == 1
+        assert serial_gate.facts.get("commands") == parallel_gate.facts.get("commands")
+        assert ".gate-rooms" not in json.dumps(parallel_gate.facts)
+    for evidence_file in (parallel_dir / "evidence" / "attempt-0").iterdir():
+        assert ".gate-rooms" not in evidence_file.read_text(encoding="utf-8")
