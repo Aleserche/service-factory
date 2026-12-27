@@ -538,6 +538,7 @@ def test_resume_rejects_previous_render_contract_test_without_mutation(
     code, _, err = resume(run_id, capsys)
     assert code == 1
     assert "resume_state_invalid" in err and relative_path in err
+    assert contract_path.read_bytes() == previous
     assert state_snapshot(run_dir) == snapshot
 
 
