@@ -863,6 +863,152 @@ def test_oracle_decodes_wire_event_type_independently_of_declaration_name(
         )
 
 
+@pytest.mark.parametrize("second_request", [False, True], ids=["one-key", "two-keys"])
+@pytest.mark.parametrize("matching_record", ["keyed", "new", "missing"])
+@pytest.mark.parametrize("correlation", ["marker", "capture"])
+def test_consumer_dispatches_each_distinct_request_matching_keyed_and_unkeyed_checks_once(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    matching_record: str,
+    second_request: bool,
+    correlation: str,
+) -> None:
+    spec_dir = _copy_spec("echo-chain", tmp_path)
+    path = spec_dir / "spec.yaml"
+    document = yaml.safe_load(path.read_bytes())
+    smoke, result = document["dod"]
+    smoke["request_body"]["text"] = "${run_marker}"
+    smoke["capture"] = {"request_id": "$.echo_id"}
+    result["key"] = "${request_id}"
+    result["match"] = {"data.echo_id": "${request_id}", "data.text": "${run_marker}"}
+    second_key = "22222222-2222-4222-8222-222222222222"
+    other_timestamp = "2026-12-27T10:01:00Z"
+    request = {**result, "event": "echo.requested"}
+    request_checks = [{**request, "id": "first-request"}]
+    if second_request:
+        request_checks.append(
+            {
+                **request,
+                "id": "second-request",
+                "key": second_key,
+                "match": {"data.text": "second ${run_marker}"},
+            }
+        )
+    unkeyed_match = {"data.requested_at": VALID_TIMESTAMP}
+    captures = {"request_id": VALID_UUID}
+    if correlation == "marker":
+        unkeyed_match["data.text"] = "${run_marker}"
+    else:
+        smoke["capture"]["echo_id"] = "$.echo_id"
+        captures["echo_id"] = VALID_UUID
+    request_checks.append(
+        {
+            **request,
+            "id": "marker-request",
+            "key": None,
+            "match": unkeyed_match,
+        }
+    )
+    document["dod"][1:1] = request_checks
+    _write_yaml(path, document)
+    workspace = _render_workspace("echo-chain", tmp_path, variant=spec_dir).workspace_root
+    _apply_scripted_builder(workspace, "echo-chain")
+    with _load_contract_module(workspace, "echo_chain") as module:
+        request_topic = "echo-chain.requests.v1"
+        result_topic = "echo-chain.results.v1"
+        first_timestamp = VALID_TIMESTAMP if matching_record == "keyed" else other_timestamp
+        marker = module.SMOKE_MARKER
+        dispatched = []
+        results = []
+        starts = []
+
+        def request_message(offset: int, key: str, text: str, timestamp: str) -> Any:
+            envelope = {
+                "event_id": VALID_UUID,
+                "event_type": "echo.requested",
+                "schema_version": 1,
+                "source": "echo-chain",
+                "occurred_at": VALID_TIMESTAMP,
+                "data": {"echo_id": key, "text": text, "requested_at": timestamp},
+            }
+            return _fake_kafka_message(envelope, offset=offset, key=key, topic=request_topic)
+
+        requests = [request_message(5, VALID_UUID, marker, first_timestamp)]
+        if second_request:
+            requests.append(request_message(6, second_key, f"second {marker}", VALID_TIMESTAMP))
+        if matching_record == "new":
+            requests.append(request_message(7, VALID_UUID, marker, VALID_TIMESTAMP))
+
+        class FakeConsumer:
+            def __init__(self, *, topics: list[str], **_: Any) -> None:
+                starts.extend(topics)
+                self.queue = iter(requests if topics == [request_topic] else results)
+
+            def start(self, **_: Any) -> None:
+                pass
+
+            def poll(self, timeout: float) -> Any:
+                return next(self.queue, None)
+
+            def close(self) -> None:
+                pass
+
+        class FakePublisher:
+            def __init__(self, **_: Any) -> None:
+                pass
+
+            def publish_echo_completed(self, data: Any, *, key: str) -> None:
+                envelope = {
+                    "event_id": VALID_UUID,
+                    "event_type": "echo.completed",
+                    "schema_version": 1,
+                    "source": "echo-chain",
+                    "occurred_at": VALID_TIMESTAMP,
+                    "data": {
+                        "echo_id": data.echo_id,
+                        "text": data.text,
+                        "length": data.length,
+                        "completed_at": data.completed_at,
+                    },
+                }
+                results.append(
+                    _fake_kafka_message(
+                        envelope, offset=5 + len(results), key=key, topic=result_topic
+                    )
+                )
+
+            def close(self) -> None:
+                pass
+
+        original_handle = module.HandleEchoRequestedHandler.handle
+
+        def record_dispatch(handler: Any, event: Any) -> None:
+            dispatched.append((event.echo_id, event.requested_at))
+            original_handle(handler, event)
+
+        ticks = iter(range(100))
+        monkeypatch.setattr(module.HandleEchoRequestedHandler, "handle", record_dispatch)
+        monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: next(ticks) * 4))
+        monkeypatch.setattr(module, "KafkaEventConsumer", FakeConsumer)
+        monkeypatch.setattr(module, "KafkaPublisherAdapter", FakePublisher)
+        monkeypatch.setattr(module, "_capture_end_offsets", lambda _, topics: {topics[0]: {0: 5}})
+        monkeypatch.setattr(module, "_post_smoke", lambda _: ({}, captures))
+
+        if matching_record == "missing":
+            with pytest.raises(AssertionError, match="event not observed for key"):
+                module.test_consumer_kafka_event_contract_schema("unused")
+            assert dispatched == []
+        else:
+            module.test_consumer_kafka_event_contract_schema("unused")
+            expected = [(VALID_UUID, first_timestamp)]
+            if second_request:
+                expected.append((second_key, VALID_TIMESTAMP))
+            if matching_record == "new":
+                expected.append((VALID_UUID, VALID_TIMESTAMP))
+            assert dispatched == expected
+            assert starts == [request_topic] * len(expected) + [result_topic]
+
+
 @pytest.mark.parametrize("existing_topic", [True, False])
 def test_contract_consumer_starts_at_captured_offsets(
     pingpong_workspace: Path, monkeypatch: pytest.MonkeyPatch, existing_topic: bool
