@@ -190,6 +190,9 @@ def test_rendered_contract_test_uses_spec_contracts_not_generated_adapter(
     assert "from jsonschema import" in source
     assert "FormatChecker" in source
     assert "date-time" in source
+    assert "fastapi.testclient" not in source
+    assert "TestClient" not in source
+    assert "httpx.ASGITransport" in source
     if spec_key == "pingpong":
         assert "def test_http_publish_failure_returns_problem" in source
     if spec_key == "echo-chain":

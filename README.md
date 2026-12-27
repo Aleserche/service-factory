@@ -307,8 +307,9 @@ and omit run identifiers from Prometheus labels. Per-run identifiers remain only
 per-run artifacts.
 
 The rendered integration contract test validates HTTP response/problem schemas with
-formats and Kafka topic/key/envelope schema/DoD matches from spec-derived expectations;
-G5 requires the exact factory-owned node
+formats and Kafka topic/key/envelope schema/DoD matches from spec-derived expectations,
+driving the FastAPI app through `httpx.ASGITransport` with its lifespan; G5 requires the
+exact factory-owned node
 `tests.integration.test_contract::test_http_kafka_event_contract_schema` to pass and
 records it in the `contract_test_nodes` gate facts. The test starts at Kafka offsets
 captured before the smoke request and requires a correlated key or a run marker carried
@@ -401,8 +402,7 @@ closed without marker or capture-derived correlation), and `contract-dod-key-gro
 matched record for unkeyed checks). The level-5 residual cleanup TOCTOU windows
 (create-to-open and verify-to-rmdir races) remain parked and are not ledger lessons until
 an enforced fix and passing regression exist; they are known residual risks, not active
-rules. The pre-existing Starlette/httpx `TestClient` deprecation warning is also parked:
-it comes from the upstream test client dependency and is left unsuppressed.
+rules.
 
 ### Held-out ratchet evaluation
 
