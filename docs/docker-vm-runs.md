@@ -67,7 +67,7 @@ Directory layout on the VM:
 | --- | --- |
 | `/srv/factory/repo` | repo rsynced by `deploy` (excludes `.git`, `.venv`, `runs`, caches, `docs/superpowers`) |
 | `/srv/factory/runs` | bind-mounted at `/runs`; run artifacts, state and workspaces persist here |
-| `/srv/factory/config` | optional non-secret `pricing.json` and `acceptance.json`, bind-mounted read-only at `/factory-config` |
+| `/srv/factory/config` | optional non-secret `pricing.json`, `acceptance.json` and `factory.live.toml`, bind-mounted read-only at `/factory-config` |
 | `/srv/factory/meta` | per-run JSON metadata (`<run_id>.json`) |
 | `/etc/factory` | secrets directory, owned by the SSH login user with mode `0700` |
 
@@ -101,9 +101,18 @@ Optional non-secret catalogs live in `/srv/factory/config/`:
   unavailable and cost metrics/panels stay empty.
 - `acceptance.json` — when present, sets
   `FACTORY_ACCEPTANCE_FILE=/factory-config/acceptance.json`.
+- `factory.live.toml` — when present, the wrapper automatically exports
+  `FACTORY_CONFIG=/factory-config/factory.live.toml` for live runner containers
+  (phase-1, approve and resume), so each phase loads the tracked example config
+  `config/factory.live.toml` with increased live limits (for example
+  `max_tokens=7000000`, builder `max_tokens=3000000`, `model_call_timeout_s=480`).
+  When omitted, containers fall back to the default `config/factory.toml`.
 
 Each phase reads the current files. Economics artifacts record the pricing catalog's
 version/source; the acceptance file has no version or hash recorded.
+
+The semantic review and planner structured-output cap is 32768 tokens (up from 8192)
+so reasoning models can finish their JSON response instead of truncating.
 
 ### Runner image build notes
 

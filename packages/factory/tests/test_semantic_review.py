@@ -201,7 +201,7 @@ def test_passing_empty_findings_and_request_shape(tmp_path: Path, store: RunStor
     assert request.model == "scripted"
     assert request.response_schema == SEMANTIC_RESPONSE_SCHEMA
     assert request.tool_schemas is None
-    assert request.max_output_tokens == 8192
+    assert request.max_output_tokens == 32768
     assert request.metadata["stage"] == "spec_gate"
     assert request.metadata["model_call_index"] == 1
 

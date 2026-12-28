@@ -13,6 +13,8 @@ from service_factory.vm_runner import (
     ENV_PUSHGATEWAY_URL,
     ENV_VM_HOST,
     REMOTE_CONFIG_DIR,
+    REMOTE_LIVE_CONFIG,
+    REMOTE_LIVE_CONFIG_CONTAINER,
     REMOTE_META_DIR,
     REMOTE_REPO_DIR,
     REMOTE_ROOT,
@@ -121,6 +123,7 @@ def _env_handler(
     secrets: bool = True,
     pricing: bool = False,
     acceptance: bool = False,
+    live_config: bool = False,
     docker: Any | None = None,
     other: Any | None = None,
 ) -> Any:
@@ -131,6 +134,7 @@ def _env_handler(
                 REMOTE_SECRETS_ENV: secrets,
                 f"{REMOTE_CONFIG_DIR}/pricing.json": pricing,
                 f"{REMOTE_CONFIG_DIR}/acceptance.json": acceptance,
+                REMOTE_LIVE_CONFIG: live_config,
             }.get(path)
             if exists is None:
                 return Result(2)
@@ -150,8 +154,17 @@ def _metadata_handler(
     env: Any | None = None,
     docker: Any | None = None,
     economics: str | None = None,
+    pricing: bool = False,
+    acceptance: bool = False,
+    live_config: bool = False,
 ) -> Any:
-    base = _env_handler(docker=docker, other=env)
+    base = _env_handler(
+        pricing=pricing,
+        acceptance=acceptance,
+        live_config=live_config,
+        docker=docker,
+        other=env,
+    )
 
     def handler(argv: list[str], input_text: str | None) -> Result:
         if argv[:2] == ["test", "-f"]:
@@ -199,6 +212,8 @@ def test_constants() -> None:
     assert REMOTE_ROOT == "/srv/factory"
     assert REMOTE_RUNS_DIR == "/srv/factory/runs"
     assert REMOTE_CONFIG_DIR == "/srv/factory/config"
+    assert REMOTE_LIVE_CONFIG == "/srv/factory/config/factory.live.toml"
+    assert REMOTE_LIVE_CONFIG_CONTAINER == "/factory-config/factory.live.toml"
     assert REMOTE_META_DIR == "/srv/factory/meta"
     assert REMOTE_REPO_DIR == "/srv/factory/repo"
     assert REMOTE_SECRETS_ENV == "/etc/factory/secrets.env"
@@ -336,6 +351,7 @@ def test_docker_run_argv_full_construction() -> None:
         pushgateway_url="http://10.0.0.5:30991",
         pricing_exists=True,
         acceptance_exists=True,
+        live_config_exists=True,
         detach=True,
         with_docker_socket=True,
     )
@@ -370,6 +386,8 @@ def test_docker_run_argv_full_construction() -> None:
         "FACTORY_PRICING_FILE=/factory-config/pricing.json",
         "-e",
         "FACTORY_ACCEPTANCE_FILE=/factory-config/acceptance.json",
+        "-e",
+        "FACTORY_CONFIG=/factory-config/factory.live.toml",
         "-v",
         "/var/run/docker.sock:/var/run/docker.sock",
         IMAGE,
@@ -388,6 +406,7 @@ def test_docker_run_argv_omits_detach_socket_and_optional_files() -> None:
         pushgateway_url=None,
         pricing_exists=False,
         acceptance_exists=False,
+        live_config_exists=False,
         detach=False,
         with_docker_socket=False,
     )
@@ -396,6 +415,7 @@ def test_docker_run_argv_omits_detach_socket_and_optional_files() -> None:
     assert _env_value(argv, "FACTORY_PUSHGATEWAY_URL") is None
     assert _env_value(argv, "FACTORY_PRICING_FILE") is None
     assert _env_value(argv, "FACTORY_ACCEPTANCE_FILE") is None
+    assert _env_value(argv, "FACTORY_CONFIG") is None
     assert _env_value(argv, "FACTORY_LLM_MODEL") == "openai/gpt-6.2-sol"
     assert _env_value(argv, "FACTORY_LLM_BASE_URL") == ""
     assert argv[-7:] == ["factory", "approve", RUN_ID_A, "--by", "alice", "--note", ""]
@@ -410,6 +430,7 @@ def test_docker_run_argv_never_bind_mounts_secrets_file() -> None:
         pushgateway_url=None,
         pricing_exists=True,
         acceptance_exists=False,
+        live_config_exists=True,
         detach=False,
         with_docker_socket=True,
     )
@@ -432,6 +453,7 @@ def test_docker_run_argv_validates_inputs() -> None:
         "pushgateway_url": None,
         "pricing_exists": False,
         "acceptance_exists": False,
+        "live_config_exists": False,
         "detach": False,
         "with_docker_socket": False,
     }
@@ -469,7 +491,7 @@ def test_run_two_models_concurrently_writes_metadata_and_summary(
         )
 
     transport = FakeTransport(
-        _env_handler(secrets=True, pricing=True, acceptance=False, docker=docker)
+        _env_handler(secrets=True, pricing=True, acceptance=False, live_config=True, docker=docker)
     )
     runner = _runner(transport, pushgateway_url="http://10.0.0.5:30991")
     rc = runner.run("specs/pingpong", ["deepseek-v4.1-flash", "openai/gpt-6.2-sol"])
@@ -488,6 +510,7 @@ def test_run_two_models_concurrently_writes_metadata_and_summary(
         assert _env_value(argv, "FACTORY_PUSHGATEWAY_URL") == "http://10.0.0.5:30991"
         assert _env_value(argv, "FACTORY_PRICING_FILE") == "/factory-config/pricing.json"
         assert _env_value(argv, "FACTORY_ACCEPTANCE_FILE") is None
+        assert _env_value(argv, "FACTORY_CONFIG") == REMOTE_LIVE_CONFIG_CONTAINER
         models_by_name[_arg_after(argv, "--name")] = model
     assert sorted(models_by_name.values()) == ["deepseek-v4.1-flash", "openai/gpt-6.2-sol"]
 
@@ -617,7 +640,7 @@ def test_approve_runs_container_and_starts_detached_resume(
             return Result(0, "sf-resume-container\n")
         return Result(0, f"run_id: {RUN_ID_A}\nstatus: approved\ndecision: approved\n")
 
-    transport = FakeTransport(_metadata_handler(_meta(), docker=docker))
+    transport = FakeTransport(_metadata_handler(_meta(), docker=docker, live_config=True))
     runner = _runner(transport)
     rc = runner.approve(RUN_ID_A, by="alice", note="looks good")
     assert rc == 0
@@ -630,6 +653,7 @@ def test_approve_runs_container_and_starts_detached_resume(
     assert _env_value(approve_argv, "FACTORY_LLM_MODEL") == "deepseek-v4.1-flash"
     assert _env_value(approve_argv, "FACTORY_LLM_BASE_URL") == ""
     assert _arg_after(approve_argv, "--env-file") == REMOTE_SECRETS_ENV
+    assert _env_value(approve_argv, "FACTORY_CONFIG") == REMOTE_LIVE_CONFIG_CONTAINER
     assert _command_after_image(approve_argv) == [
         "factory",
         "approve",
@@ -646,6 +670,7 @@ def test_approve_runs_container_and_starts_detached_resume(
     assert _arg_after(resume_argv, "--name") == f"sf-resume-{RUN_ID_A}"
     assert "/var/run/docker.sock:/var/run/docker.sock" in resume_argv
     assert _env_value(resume_argv, "FACTORY_LLM_MODEL") == "deepseek-v4.1-flash"
+    assert _env_value(resume_argv, "FACTORY_CONFIG") == REMOTE_LIVE_CONFIG_CONTAINER
     assert _command_after_image(resume_argv) == ["factory", "run", "--resume", RUN_ID_A]
 
     # No call ever reads the secrets file content.
@@ -730,7 +755,7 @@ def test_approve_failure_does_not_start_resume(capsys: pytest.CaptureFixture[str
 
 
 def test_resume_starts_detached_container_from_metadata() -> None:
-    transport = FakeTransport(_metadata_handler(_meta()))
+    transport = FakeTransport(_metadata_handler(_meta(), live_config=True))
     runner = _runner(transport)
     rc = runner.resume(RUN_ID_A)
     assert rc == 0
@@ -740,6 +765,7 @@ def test_resume_starts_detached_container_from_metadata() -> None:
     assert "-d" in argv
     assert _arg_after(argv, "--name") == f"sf-resume-{RUN_ID_A}"
     assert _env_value(argv, "FACTORY_LLM_MODEL") == "deepseek-v4.1-flash"
+    assert _env_value(argv, "FACTORY_CONFIG") == REMOTE_LIVE_CONFIG_CONTAINER
     assert _command_after_image(argv) == ["factory", "run", "--resume", RUN_ID_A]
 
 

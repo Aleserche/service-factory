@@ -23,6 +23,8 @@ ENV_PUSHGATEWAY_URL = "FACTORY_PUSHGATEWAY_URL"
 REMOTE_ROOT = "/srv/factory"
 REMOTE_RUNS_DIR = "/srv/factory/runs"
 REMOTE_CONFIG_DIR = "/srv/factory/config"
+REMOTE_LIVE_CONFIG = f"{REMOTE_CONFIG_DIR}/factory.live.toml"
+REMOTE_LIVE_CONFIG_CONTAINER = "/factory-config/factory.live.toml"
 REMOTE_META_DIR = "/srv/factory/meta"
 REMOTE_REPO_DIR = "/srv/factory/repo"
 REMOTE_SECRETS_ENV = "/etc/factory/secrets.env"
@@ -300,6 +302,7 @@ def docker_run_argv(
     pushgateway_url: str | None,
     pricing_exists: bool,
     acceptance_exists: bool,
+    live_config_exists: bool,
     detach: bool,
     with_docker_socket: bool,
 ) -> list[str]:
@@ -344,6 +347,8 @@ def docker_run_argv(
         argv.extend(["-e", "FACTORY_PRICING_FILE=/factory-config/pricing.json"])
     if acceptance_exists:
         argv.extend(["-e", "FACTORY_ACCEPTANCE_FILE=/factory-config/acceptance.json"])
+    if live_config_exists:
+        argv.extend(["-e", f"FACTORY_CONFIG={REMOTE_LIVE_CONFIG_CONTAINER}"])
     if with_docker_socket:
         argv.extend(["-v", "/var/run/docker.sock:/var/run/docker.sock"])
     argv.append(image)
@@ -561,7 +566,7 @@ class VmRunner:
             return False, result
         return None, result
 
-    def _env_for_remote_phase(self) -> tuple[bool, bool] | None:
+    def _env_for_remote_phase(self) -> tuple[bool, bool, bool] | None:
         secrets_exists, secrets_result = self._remote_file_exists(REMOTE_SECRETS_ENV)
         if secrets_exists is None:
             _report_failure("failed to inspect remote secrets env file", secrets_result)
@@ -583,7 +588,11 @@ class VmRunner:
         if acceptance_exists is None:
             _report_failure("failed to inspect remote config directory", acceptance_result)
             return None
-        return pricing_exists, acceptance_exists
+        live_config_exists, live_config_result = self._remote_file_exists(REMOTE_LIVE_CONFIG)
+        if live_config_exists is None:
+            _report_failure("failed to inspect remote config directory", live_config_result)
+            return None
+        return pricing_exists, acceptance_exists, live_config_exists
 
     def _write_metadata(self, metadata: RunMetadata) -> int:
         path = f"{REMOTE_META_DIR}/{metadata.run_id}.json"
@@ -683,6 +692,7 @@ class VmRunner:
         image: str,
         pricing_exists: bool,
         acceptance_exists: bool,
+        live_config_exists: bool,
     ) -> tuple[str, str | None, str | None, int]:
         name = f"sf-run-{self._model_slug(model)}-{uuid4().hex[:8]}"
         try:
@@ -694,6 +704,7 @@ class VmRunner:
                 pushgateway_url=self.pushgateway_url,
                 pricing_exists=pricing_exists,
                 acceptance_exists=acceptance_exists,
+                live_config_exists=live_config_exists,
                 detach=False,
                 with_docker_socket=True,
             )
@@ -744,7 +755,7 @@ class VmRunner:
         env = self._env_for_remote_phase()
         if env is None:
             return 2
-        pricing_exists, acceptance_exists = env
+        pricing_exists, acceptance_exists, live_config_exists = env
         try:
             image = self._image()
         except ValueError as exc:
@@ -759,6 +770,7 @@ class VmRunner:
                     image=image,
                     pricing_exists=pricing_exists,
                     acceptance_exists=acceptance_exists,
+                    live_config_exists=live_config_exists,
                 )
                 for model in validated_models
             ]
@@ -777,6 +789,7 @@ class VmRunner:
         *,
         pricing_exists: bool,
         acceptance_exists: bool,
+        live_config_exists: bool,
     ) -> int:
         name = f"sf-resume-{metadata.run_id}"
         try:
@@ -788,6 +801,7 @@ class VmRunner:
                 pushgateway_url=self.pushgateway_url,
                 pricing_exists=pricing_exists,
                 acceptance_exists=acceptance_exists,
+                live_config_exists=live_config_exists,
                 detach=True,
                 with_docker_socket=True,
             )
@@ -823,7 +837,7 @@ class VmRunner:
         env = self._env_for_remote_phase()
         if env is None:
             return 2
-        pricing_exists, acceptance_exists = env
+        pricing_exists, acceptance_exists, live_config_exists = env
         try:
             argv = docker_run_argv(
                 image=metadata.image,
@@ -841,6 +855,7 @@ class VmRunner:
                 pushgateway_url=self.pushgateway_url,
                 pricing_exists=pricing_exists,
                 acceptance_exists=acceptance_exists,
+                live_config_exists=live_config_exists,
                 detach=False,
                 with_docker_socket=False,
             )
@@ -860,6 +875,7 @@ class VmRunner:
             metadata,
             pricing_exists=pricing_exists,
             acceptance_exists=acceptance_exists,
+            live_config_exists=live_config_exists,
         )
 
     def resume(self, run_id: str) -> int:
@@ -875,11 +891,12 @@ class VmRunner:
         env = self._env_for_remote_phase()
         if env is None:
             return 2
-        pricing_exists, acceptance_exists = env
+        pricing_exists, acceptance_exists, live_config_exists = env
         return self._launch_resume(
             metadata,
             pricing_exists=pricing_exists,
             acceptance_exists=acceptance_exists,
+            live_config_exists=live_config_exists,
         )
 
     def _status_one(self, run_id: str) -> int:
@@ -1068,6 +1085,8 @@ __all__ = [
     "ENV_PUSHGATEWAY_URL",
     "ENV_VM_HOST",
     "REMOTE_CONFIG_DIR",
+    "REMOTE_LIVE_CONFIG",
+    "REMOTE_LIVE_CONFIG_CONTAINER",
     "REMOTE_META_DIR",
     "REMOTE_REPO_DIR",
     "REMOTE_ROOT",

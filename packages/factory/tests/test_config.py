@@ -101,6 +101,25 @@ def test_repo_default_config_parses_limits_and_stages(
     assert config.limits.stages["human_gate"].wait_exempt is True
 
 
+def test_repo_live_config_parses_increased_limits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FACTORY_CONFIG", str(REPO_ROOT / "config" / "factory.live.toml"))
+    config = load_config()
+    assert config.model_mode == "scripted"
+    assert config.scenario == "default"
+    assert config.limits.max_iterations == 120
+    assert config.limits.max_tokens == 7_000_000
+    assert config.limits.max_wall_clock_s == 5400
+    assert config.limits.model_call_timeout_s == 480
+    assert config.limits.max_repair_attempts == 5
+    assert config.limits.stages["spec_gate"].max_tokens == 40_000
+    assert config.limits.stages["builder"].max_tokens == 3_000_000
+    assert config.limits.stages["builder"].max_tool_calls == 200
+    assert config.limits.stages["verifier_repair"].max_tokens == 2_500_000
+    assert config.limits.stages["release_verify"].max_wall_clock_s == 900
+
+
 def test_config_path_precedence_arg_over_env_over_default(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

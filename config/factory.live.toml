@@ -1,0 +1,56 @@
+# Service factory live-run configuration. No model IDs or secrets live here.
+#
+# Kept separate from config/factory.toml so default scripted/test runs remain
+# fast and bounded. Live runs override model mode from the environment
+# (FACTORY_MODEL_MODE=live plus FACTORY_LLM_* variables); the Docker VM wrapper
+# selects this file automatically via FACTORY_CONFIG when it is present at
+# /srv/factory/config/factory.live.toml.
+#
+# Limits match historical successful live reports under docs/live-runs.
+
+[model]
+mode = "scripted"
+scenario = "default"
+
+[limits]
+max_iterations = 120
+max_tool_calls = 400
+max_tokens = 7000000
+max_wall_clock_s = 5400
+model_call_timeout_s = 480
+tool_timeout_s = 120
+max_repair_attempts = 5
+max_schema_retries = 2
+smoke_timeout_s = 60
+max_cost_usd = 0
+
+[limits.stages.spec_gate]
+max_calls = 5
+max_tokens = 40000
+max_wall_clock_s = 300
+
+[limits.stages.planner]
+max_calls = 6
+max_tokens = 60000
+max_wall_clock_s = 300
+
+[limits.stages.human_gate]
+wait_exempt = true
+
+[limits.stages.builder]
+max_calls = 60
+max_tool_calls = 200
+max_tokens = 3000000
+max_wall_clock_s = 2400
+
+[limits.stages.verifier_repair]
+max_calls = 50
+max_tool_calls = 160
+max_tokens = 2500000
+max_wall_clock_s = 3000
+
+[limits.stages.release_verify]
+max_wall_clock_s = 900
+
+[limits.stages.dod_report]
+max_wall_clock_s = 30
