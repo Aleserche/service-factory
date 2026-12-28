@@ -15,7 +15,7 @@ services is one finding with three traceability rows.
 | M01-F05 | Medium | `delivery-and-contract-tests-too-weak` | Generated integration tests returned on the first matching record after the HTTP call and never exercised overlapping or delayed delivery. | generator + verifier | S1-M3, S2-M3, S3-M2 |
 | M01-F06 | Medium | `example-env-breaks-startup` | Example carried blank required values; settings did not ignore empty environment values and alias fallback was masked. | generator | S1-M4, S2-M4, S3-L1 |
 | M01-F07 | Medium | `kubernetes-prerequisites-undocumented` | Deployment used a placeholder image and required `kafka-connection` Secret; generated README did not explain them. | generator | S1-M5, S2-L3, S3-M3 |
-| M01-F08 | Low | `dod-timeout-ignored` | `_consume_event_groups` ignored the DoD `timeout_s` and called `_consume_matching` with its 20-second default while fixtures declared 30 seconds. | generator | S1-L1, S2-M3 (timeout part), S3-M2 (timeout part) |
+| M01-F08 | Low | `dod-timeout-ignored` | `_consume_event_groups` ignored the DoD `timeout_s` and called `_consume_matching` with its 20-second default while fixtures declared 30 seconds. | generator | S1-L1, S2-M3 (timeout part) |
 | M01-F09 | Low | `unused-consumer-scaffolding` | Producer-only workspaces shipped a no-op consumer entrypoint, consumer metric setting/counter and consumer-only adapter surfaces. | generator | S1-L2, S2-L2, S3-L2 |
 | M01-F10 | Low | `embedded-dod-definition-drift` | Generated contract test embedded a second DoD copy; envelope-schema and contract constants had multiple representations. | generator | S2-L2, S3-L3 |
 | M01-F11 | Low | `problem-response-drops-headers` | Generic HTTP exception handler rebuilt a problem response without forwarding `exc.headers` (e.g. `Allow`). | generator | S2-L1 |
@@ -133,8 +133,9 @@ Severity is the highest severity assigned by any M01 reviewer for the root cause
 ### M01-F06 — Example environment (Medium/Low)
 
 - **Root cause:** `.env.example` assigned empty values to typed/required settings;
-  settings loaded empty strings; `KAFKA_BOOTSTRAP_SERVERS` alias could be masked by an
-  empty service-prefixed value.
+  settings loaded empty strings; an empty `KAFKA_BOOTSTRAP_SERVERS` (the first,
+  higher-priority primary alias) could mask a populated
+  `<PREFIX>_KAFKA_BOOTSTRAP_SERVERS` fallback.
 - **Evidence:** S1-M4, S2-M4, S3-L1 at `.env.example`, `settings.py`.
 - **Owning layer:** generated configuration (`loop`).
 - **Gate escape:** gates use explicit process environment or Compose values and never
@@ -163,7 +164,7 @@ Severity is the highest severity assigned by any M01 reviewer for the root cause
 
 - **Root cause:** generated `_consume_event_groups` ignored `timeout_s` declared by the
   DoD check; `_consume_matching` used its 20-second default.
-- **Evidence:** S1-L1, S2-M3 (timeout part) and S3-M2 (timeout part).
+- **Evidence:** S1-L1, S2-M3 (timeout part).
 - **Owning layer:** generated integration oracle (`loop`).
 - **Gate escape:** helper defaults were not cross-checked against fixture values.
 - **Prevention:** correlation groups pass `max(timeout_s)` to `_consume_matching`;

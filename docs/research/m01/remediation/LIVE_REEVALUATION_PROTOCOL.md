@@ -9,7 +9,8 @@ Before the first run, record and freeze:
 
 1. **Factory Git SHA** and branch/tag (full commit SHA, clean working tree).
 2. **Specification and contract digests**: spec digest plus SHA-256 of
-   `specs/pingpong/spec.yaml`, `contracts/openapi.yaml`, `contracts/events.yaml`.
+   `specs/pingpong/spec.yaml`, `specs/pingpong/contracts/openapi.yaml`,
+   `specs/pingpong/contracts/events.yaml`.
 3. **Template manifest digest** and template version (`0.3.0` at the time of writing).
 4. **Configuration digest**: full `config/factory.toml`, live limits config and factory
    version.

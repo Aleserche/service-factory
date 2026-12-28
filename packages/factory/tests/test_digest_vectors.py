@@ -9,7 +9,7 @@ from service_factory.digest_vectors import verify_golden_digest_vectors
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 VECTORS_DIR = REPO_ROOT / "contracts" / "digest-vectors"
-MANIFEST_DIGEST = "sha256:a1011316adafee1724767490347c79b16c2a1e8a7ad1a789cd7590455f4552e0"
+MANIFEST_DIGEST = "sha256:11188390eba026eebc31ee6e70d2accd522f0cae484a293e4d5913469408dd78"
 
 
 def test_golden_digest_vectors_pass_and_cover_both_fixtures() -> None:

@@ -3,9 +3,10 @@
 ## Verification environment
 
 - No paid live model calls were run.
-- Docker-gated tests could not all be exercised in this session because Docker buildx
-  attempted to write its activity file under the sandboxed read-only host home
-  directory. This is an environment limitation, not a claimed pass.
+- Docker-gated tests require a workspace-local `DOCKER_CONFIG` and `UV_CACHE_DIR`
+  because the sandbox makes the default Docker buildx activity directory read-only;
+  with that override the Docker-backed suite passed (see `VERIFICATION.md`). Without
+  the override the Docker-gated tests cannot run in the sandbox.
 - Kafka broker integration tests that require a live broker were not added to the
   deterministic mutation suite; deterministic fakes cover callback ordering and
   failure/timeout semantics. The existing broker-backed gates retain their prior

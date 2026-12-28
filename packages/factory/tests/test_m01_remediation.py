@@ -497,6 +497,67 @@ def test_generated_contract_test_reads_dod_fixture_and_declared_timeout(
     assert '"timeout_s": 30' not in source
 
 
+def test_generated_openapi_escapes_json_special_characters(tmp_path: Path) -> None:
+    summary = 'say "hello" with a \\ slash\nand newline'
+    description = 'response "quoted" \\ path\nline'
+    request_schema = {
+        "type": "object",
+        "required": ["digits"],
+        "additionalProperties": False,
+        "properties": {"digits": {"type": "string", "pattern": r"^\d+$"}},
+    }
+    spec = NormalizedSpec(
+        service_name="escaped",
+        purpose="Exercises JSON literal escaping.",
+        requires=["http_api"],
+        api=[
+            ApiOperation(
+                method="POST",
+                path="/escape",
+                operation_id="escape",
+                summary=summary,
+                request_schema=request_schema,
+                responses=[
+                    ApiResponse(
+                        status_code=200,
+                        description=description,
+                        content_type="application/json",
+                        body_schema={"type": "object"},
+                    )
+                ],
+            )
+        ],
+        events=[],
+        dod=[
+            HttpSmokeCheck(
+                id="escape",
+                method="POST",
+                path="/escape",
+                request_body={"digits": "123"},
+                expect_status=200,
+            )
+        ],
+    )
+    plan = Plan(
+        service_name="escaped",
+        spec_digest=spec.spec_digest,
+        operations=[PlannedOperation(method="POST", path="/escape", use_case="escape")],
+        events=[],
+    )
+    workspace = render_workspace(
+        spec=spec,
+        plan=plan,
+        manifest=load_template_manifest(),
+        run_dir=tmp_path / "escaped-run",
+        redactor=Redactor(),
+    ).workspace_root
+    module = runpy.run_path(str(workspace / "src" / "escaped" / "infrastructure" / "openapi.py"))
+    operation = module["OPENAPI_CONTRACT"]["paths"]["/escape"]["post"]
+    assert operation["summary"] == summary
+    assert operation["responses"]["200"]["description"] == description
+    assert operation["requestBody"]["content"]["application/json"]["schema"] == request_schema
+
+
 @pytest.mark.parametrize("spec_key", ["pingpong", "echo-chain"])
 def test_generated_openapi_contract_matches_the_source_spec(spec_key: str, tmp_path: Path) -> None:
     workspace = _render(spec_key, tmp_path)

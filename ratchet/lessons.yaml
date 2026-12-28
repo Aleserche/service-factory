@@ -428,6 +428,7 @@ lessons:
     regression:
       - packages/factory/tests/test_m01_remediation.py::test_generated_runtime_contract_tests_pass
       - packages/factory/tests/test_m01_remediation.py::test_targeted_mutations_are_detected
+      - packages/factory/tests/test_m01_remediation.py::test_output_topics_cover_all_publishable_event_topics
     fixtures:
       - pingpong
       - echo-chain
@@ -444,6 +445,7 @@ lessons:
       - service_factory.render.sources:runtime_tests_source
     regression:
       - packages/factory/tests/test_m01_remediation.py::test_generated_openapi_contract_matches_the_source_spec
+      - packages/factory/tests/test_m01_remediation.py::test_generated_openapi_escapes_json_special_characters
       - packages/factory/tests/test_m01_remediation.py::test_generated_runtime_contract_tests_pass
       - packages/factory/tests/test_m01_remediation.py::test_targeted_mutations_are_detected
     fixtures:
@@ -463,11 +465,12 @@ lessons:
     regression:
       - packages/factory/tests/test_m01_remediation.py::test_consumer_scaffolding_is_conditional
       - packages/factory/tests/test_m01_remediation.py::test_generated_runtime_contract_tests_pass
+      - packages/factory/tests/test_templates_render.py::test_render_pingpong_and_echo_chain_service_agnostic_assets
     fixtures:
       - pingpong
       - echo-chain
     boundary: null
-    origin: "M01 Medium finding remediation"
+    origin: "M01 Low finding remediation"
   - id: generated-env-example-valid
     failure_class: example-env-breaks-startup
     symptom: "Copying the generated .env.example fails settings validation or masks a fallback broker alias."

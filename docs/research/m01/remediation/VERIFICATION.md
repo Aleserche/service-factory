@@ -26,17 +26,17 @@ DOCKER_CONFIG="$PWD/.docker-config" ...   # only where Docker CLI was needed
 
 | Command | Exit | Result |
 | --- | ---: | --- |
-| `make check` | 0 | Format, lint, `ty`, import-linter, static ratchet and non-Docker tests passed; **1287 passed, 23 deselected** |
-| `make ratchet` | 0 | Ledger valid; **127 regression nodes executed and passed**; 33 lessons |
-| `make demo` | 0 | 9/9 gates passed, run `20261228T110055Z-pingpong-f7c878` |
-| `make eval` | 0 | Offline demo 9/9 (run `20261228T110132Z-pingpong-a1d3cf`); Docker-backed suite **23 passed, 1287 deselected**; published scan passed |
+| `make check` | 0 | Format, lint, `ty`, import-linter, static ratchet and non-Docker tests passed; **1288 passed, 23 deselected** |
+| `make ratchet` | 0 | Ledger valid; **83 unique regression nodes (131 pytest cases) executed and passed**; 33 lessons |
+| `make demo` | 0 | 9/9 gates passed, run `20261228T153911Z-pingpong-f70ca5` |
+| `make eval` | 0 | Offline demo 9/9 (run `20261228T153911Z-pingpong-f70ca5`); Docker-backed suite **23 passed, 1288 deselected**; published scan passed |
 | `make scan-published` | 0 | `scan: pass (1 published path(s) clean)` |
-| `pytest packages/factory/tests/test_m01_remediation.py` | 0 | **23 passed**, including 11 targeted mutation cases and a consumer-only runtime render |
+| `pytest packages/factory/tests/test_m01_remediation.py` | 0 | **24 passed**, including 11 targeted mutation cases, a consumer-only runtime render and an OpenAPI escaping regression |
 | `pytest -q tests/integration/test_runtime_surfaces.py` (rendered workspaces, both fixtures) | 0 | **14 passed** per fixture |
 | generated workspace `ruff format --check`, `ruff check`, `ty check src tests` | 0 | Passed for both PingPong and echo-chain renders |
 
 Final verification command evidence was captured after the last generator/template
-change. The `make eval` result was captured after the readiness and middleware fixes.
+change. The `make eval` result was captured after the final review fixes.
 
 ## Coverage of M01 remediation requirements
 

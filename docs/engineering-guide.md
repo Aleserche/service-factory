@@ -200,16 +200,21 @@ per-run artifacts.
 
 The rendered integration contract test validates HTTP response/problem schemas with
 formats and Kafka topic/key/envelope schema/DoD matches from spec-derived expectations,
-driving the FastAPI app through `httpx.ASGITransport` with its lifespan; G5 requires the
-exact factory-owned node
-`tests.integration.test_contract::test_http_kafka_event_contract_schema` to pass and
-records it in the `contract_test_nodes` gate facts. The test starts at Kafka offsets
-captured before the smoke request and requires a correlated key or a run marker carried
-from the request into a DoD check. Resume rejects an existing workspace whose
-contract test does not match the current factory render. This check is byte-exact, so a
-workspace rendered by an earlier factory revision with different generated contract-test
-bytes is rejected with `resume_state_invalid` without mutating state; recover by starting
-a fresh `factory run <spec>` and approving it again rather than resuming the old run.
+driving the FastAPI app through `httpx.ASGITransport` with its lifespan. G5 requires all
+15 factory-owned nodes in `_FACTORY_CONTRACT_TEST_NODES` (passed via
+`required_contract_test_nodes`): the exact contract node
+`tests.integration.test_contract::test_http_kafka_event_contract_schema` plus 14 runtime
+surface nodes under `tests.integration.test_runtime_surfaces` covering per-record Kafka
+ack/isolation/failure/timeout/exactly-one/poll-loop/close-flush, readiness topic
+validation, bounded HTTP metric labels, HTTP 500 metrics, HTTP publish ordering,
+exception headers, the served OpenAPI document and `.env.example` loading. G5 records
+these in the `contract_test_nodes` gate facts. The test starts at Kafka offsets captured
+before the smoke request and requires a correlated key or a run marker carried from the
+request into a DoD check. Resume byte-compares both the rendered contract test
+(`CONTRACT_TEST_REL`) and the rendered runtime surface test (`RUNTIME_TEST_REL`) against
+the current factory render, rejecting either mismatch with `resume_state_invalid`
+without mutating state; recover by starting a fresh `factory run <spec>` and approving
+it again rather than resuming the old run.
 
 ### Parallel verifier gates
 

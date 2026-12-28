@@ -5,7 +5,7 @@
   "spec_digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8",
   "plan_digest": "sha256:a92abef9ef573360aa6e62ff759c733ba9a5574b23f08482ced969173f84fd0a",
   "dod_digest": "sha256:feffaaa402465c4ec657112c021a71a6860f3aa5747c4093650be995688b6c29",
-  "template_manifest_digest": "sha256:a1011316adafee1724767490347c79b16c2a1e8a7ad1a789cd7590455f4552e0",
+  "template_manifest_digest": "sha256:11188390eba026eebc31ee6e70d2accd522f0cae484a293e4d5913469408dd78",
   "factory_version": "0.1.0",
   "approver": "DemoApproval",
   "decided_at": "2026-12-26T00:00:00Z",

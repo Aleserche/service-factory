@@ -11,9 +11,18 @@ from service_factory.spec.models import NormalizedSpec
 
 def _json_literal(value: Any) -> str:
     text = json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False)
-    if '"""' in text:
-        raise ValueError("JSON literal contains a triple double quote")
-    return f'json.loads("""{text}""")'
+    chunks: list[str] = []
+    for line in text.splitlines(keepends=True):
+        start = 0
+        while start < len(line):
+            end = len(line)
+            while end > start and len(f"    {line[start:end]!r}") > 96:
+                end -= 1
+            if end == start:
+                end += 1
+            chunks.append(f"    {line[start:end]!r}")
+            start = end
+    return "json.loads(\n" + "\n".join(chunks) + "\n)"
 
 
 def _dataclass_block(name: str, fields: list[FieldView]) -> list[str]:
@@ -641,7 +650,16 @@ def metrics_source(context: dict[str, Any]) -> str:
     operations: list[OperationView] = context["operations"]
     events: list[EventView] = context["events"]
     has_consumed_events = any(event.role == "consumed" for event in events)
-    routes = "[" + ", ".join(f'"{operation.path}"' for operation in operations) + "]"
+    framework_routes = (
+        "/health/live",
+        "/health/ready",
+        "/openapi.json",
+        "/docs",
+        "/docs/oauth2-redirect",
+        "/redoc",
+    )
+    route_paths = [*framework_routes, *(operation.path for operation in operations)]
+    routes = "[" + ", ".join(f'"{route}"' for route in route_paths) + "]"
     event_names = "[" + ", ".join(f'"{event.name}"' for event in events) + "]"
     http_series = ", ".join(
         f"({operation.method.upper()!r}, {operation.path!r}, {str(operation.success_status)!r})"
@@ -1435,6 +1453,29 @@ def test_http_metric_labels_are_bounded() -> None:
     assert all(route in allowed_routes for route, _ in observed)
     assert all(method in allowed_methods for _, method in observed)
     assert len(observed) <= len(allowed_routes) * len(allowed_methods)
+    app = create_app(_test_settings(), publisher=cast(Any, _StubPublisher()))
+
+    async def action(client: httpx.AsyncClient) -> list[httpx.Response]:
+        return [
+            await client.get("/health/live"),
+            await client.get("/health/ready"),
+            await client.get("/openapi.json"),
+            await client.get("/docs"),
+        ]
+
+    responses = _run_asgi(app, action)
+    assert [response.status_code for response in responses] == [200, 200, 200, 200]
+    for route in ("/health/live", "/health/ready", "/openapi.json", "/docs"):
+        sample = metrics_module.REGISTRY.get_sample_value(
+            "http_requests_total",
+            {
+                "service": metrics_module.SERVICE_NAME,
+                "route": route,
+                "method": "GET",
+                "status": "200",
+            },
+        )
+        assert sample is not None and sample >= 1
 
 
 def _run_asgi(app: Any, action: Any) -> Any:

@@ -122,7 +122,7 @@
     },
     {
       "path":"src/__package__/bootstrap/app.py.j2",
-      "sha256":"sha256:030ad2041cef5d49cffb3913c1baf9568fe8ffbc0b320dfe8e2a2bd00061027e"
+      "sha256":"sha256:17c6f8877599fb8bc91875cd2318526876eab95eb6d8e81932ba98fa8489db41"
     },
     {
       "path":"src/__package__/entrypoints/__init__.py.j2",

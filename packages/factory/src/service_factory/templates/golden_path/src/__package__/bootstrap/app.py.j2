@@ -184,6 +184,8 @@ def create_app(
             return route_path
         if isinstance(route_path, str) and route_path in HTTP_ROUTES:
             return route_path
+        if request.url.path in HTTP_ROUTES:
+            return request.url.path
         return UNMATCHED_ROUTE
 
     @app.middleware("http")
