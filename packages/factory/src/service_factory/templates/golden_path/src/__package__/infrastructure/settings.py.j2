@@ -21,6 +21,10 @@ class Settings(BaseSettings):
 {% if consumed_events %}    consumer_metrics_port: int = 8001
 {% endif %}
     log_level: str = "INFO"
+    max_request_body_bytes: int = Field(default={{ request_body_limit_bytes }}, ge=256, le=1048576)
+    publish_max_concurrency: int = Field(default=8, ge=1, le=256)
+    publish_admission_timeout_seconds: float = Field(default=0.25, gt=0.0, le=5.0)
+    readiness_timeout_seconds: float = Field(default=1.0, gt=0.0, le=2.0)
     kafka_bootstrap_servers: str = Field(
         default="127.0.0.1:9092",
         repr=False,

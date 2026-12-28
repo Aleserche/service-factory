@@ -1,0 +1,110 @@
+{
+  "attempts_failed": 0,
+  "attempts_total": 3,
+  "experiment_id": "m01-reeval-20261228T184345Z",
+  "failure_classes_defined": [
+    "model_failure",
+    "harness_failure",
+    "generator_failure",
+    "specification_failure",
+    "verification_failure",
+    "infrastructure_failure",
+    "provider_failure",
+    "resource_contention",
+    "unknown"
+  ],
+  "failures": [],
+  "no_failure_note": "All three attempts completed terminal status without a recorded failure classification.",
+  "review_findings_summary": {
+    "new_failure_classes_from_before_after": [
+      {
+        "class": "worker-pool-probe-starvation",
+        "id": "NEW-01",
+        "manifestations": 3,
+        "severity_by_review": {
+          "R1": "Medium",
+          "R2": "High",
+          "R3": "Medium"
+        }
+      },
+      {
+        "class": "poller-failure-unsupervised",
+        "id": "NEW-02",
+        "manifestations": 3,
+        "severity_by_review": {
+          "R1": "Medium",
+          "R2": "Medium",
+          "R3": "Medium"
+        }
+      },
+      {
+        "class": "unbounded-request-body-before-parse",
+        "id": "NEW-03",
+        "manifestations": 3,
+        "severity_by_review": {
+          "R1": "Medium",
+          "R2": "Medium",
+          "R3": "Medium"
+        }
+      },
+      {
+        "class": "readiness-timeout-budget-and-side-effect",
+        "id": "NEW-04",
+        "manifestations": 3,
+        "severity_by_review": {
+          "R1": "Medium",
+          "R2": "Medium",
+          "R3": "Medium"
+        }
+      },
+      {
+        "class": "late-ack-metric-and-undifferentiated-503-logging",
+        "id": "NEW-05",
+        "manifestations": 3,
+        "severity_by_review": {
+          "R1": "Medium",
+          "R2": "Medium",
+          "R3": "Low"
+        }
+      },
+      {
+        "class": "openapi-metadata-drift-and-self-referential-test",
+        "id": "NEW-06",
+        "manifestations": 3,
+        "severity_by_review": {
+          "R1": "Low",
+          "R2": "Low",
+          "R3": "Low"
+        }
+      },
+      {
+        "class": "compose-kafka-healthcheck-host-listener",
+        "id": "NEW-07",
+        "manifestations": 1,
+        "severity_by_review": {
+          "R3": "Medium"
+        }
+      },
+      {
+        "class": "native-kafka-client-endpoint-logging",
+        "id": "NEW-08",
+        "manifestations": 1,
+        "severity_by_review": {
+          "R3": "Low"
+        }
+      },
+      {
+        "class": "model-specific-domain-timestamp-semantics",
+        "id": "NEW-09",
+        "manifestations": 2,
+        "severity_by_review": {
+          "R1": "Low",
+          "R2": "Low"
+        }
+      }
+    ],
+    "note": "No generation attempt failed; independent review findings (including shared residual/new classes) are tracked in before-after.json and the review reports.",
+    "review_count": 3
+  },
+  "schema_version": "1"
+}

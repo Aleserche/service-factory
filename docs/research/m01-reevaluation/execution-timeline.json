@@ -1,0 +1,87 @@
+{
+  "approvals_returned_at": "2026-12-28T18:45:34Z",
+  "approvals_started_at": "2026-12-28T18:45:30Z",
+  "concurrency_factor_total_run_time_over_makespan": 2.5,
+  "concurrency_segments": [
+    {
+      "concurrent_runs": 3,
+      "duration_s": 220.0,
+      "end": "2026-12-28T18:47:43Z",
+      "models": [
+        "deepseek-v4.1-flash",
+        "hy4-flash",
+        "muse-ember-1.1"
+      ],
+      "start": "2026-12-28T18:44:03Z"
+    },
+    {
+      "concurrent_runs": 2,
+      "duration_s": 214.0,
+      "end": "2026-12-28T18:51:17Z",
+      "models": [
+        "deepseek-v4.1-flash",
+        "hy4-flash"
+      ],
+      "start": "2026-12-28T18:47:43Z"
+    },
+    {
+      "concurrent_runs": 1,
+      "duration_s": 2.0,
+      "end": "2026-12-28T18:51:19Z",
+      "models": [
+        "deepseek-v4.1-flash"
+      ],
+      "start": "2026-12-28T18:51:17Z"
+    }
+  ],
+  "experiment_id": "m01-reeval-20261228T184345Z",
+  "launch_started_at": "2026-12-28T18:44:00Z",
+  "orchestration_span_launch_to_last_end_s": 439.0,
+  "overlap_fraction_of_total_run_time": 0.3982,
+  "overlap_seconds_ge2": 434.0,
+  "overlap_seconds_ge3": 220.0,
+  "overlap_union_seconds_ge2": 434.0,
+  "peak_concurrency_events": [
+    {
+      "active": [
+        "deepseek-v4.1-flash",
+        "hy4-flash",
+        "muse-ember-1.1"
+      ],
+      "at": "2026-12-28T18:44:03Z"
+    }
+  ],
+  "peak_concurrent_runs": 3,
+  "phase1_exit_code": 0,
+  "phase1_returned_at": "2026-12-28T18:45:10Z",
+  "runs": [
+    {
+      "duration_s": 220.0,
+      "ended_at": "2026-12-28T18:47:43Z",
+      "model": "Muse Ember 1.1",
+      "model_id": "muse-ember-1.1",
+      "run_id": "20261228T184403Z-pingpong-210c82",
+      "started_at": "2026-12-28T18:44:03Z"
+    },
+    {
+      "duration_s": 434.0,
+      "ended_at": "2026-12-28T18:51:17Z",
+      "model": "Hy4.1 Flash",
+      "model_id": "hy4-flash",
+      "run_id": "20261228T184403Z-pingpong-60924b",
+      "started_at": "2026-12-28T18:44:03Z"
+    },
+    {
+      "duration_s": 436.0,
+      "ended_at": "2026-12-28T18:51:19Z",
+      "model": "DeepSeek V4.1 Flash 1214",
+      "model_id": "deepseek-v4.1-flash",
+      "run_id": "20261228T184403Z-pingpong-9ceec0",
+      "started_at": "2026-12-28T18:44:03Z"
+    }
+  ],
+  "series_first_run_start": "2026-12-28T18:44:03Z",
+  "series_last_run_end": "2026-12-28T18:51:19Z",
+  "total_makespan_s": 436.0,
+  "total_run_duration_s": 1090.0
+}

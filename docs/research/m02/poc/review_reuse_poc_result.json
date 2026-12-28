@@ -1,0 +1,140 @@
+{
+  "cases": {
+    "artifact_tampering": {
+      "reasons": [
+        "artifact_digest_mismatch:reviews/R1.md"
+      ],
+      "reusable": false,
+      "reusable_scope": null
+    },
+    "configuration_changed": {
+      "reasons": [
+        "config_digest_changed"
+      ],
+      "reusable": false,
+      "reusable_scope": null
+    },
+    "confirmed_finding_reused_when_context_matches": [
+      {
+        "evidence_anchor": "src/service/adapters/outbound/kafka.py:140",
+        "failure_class": "worker-pool-probe-starvation",
+        "id": "NEW-01",
+        "provenance": "inherited_unverified",
+        "reused_as": "confirmed_finding_input",
+        "source_severity": "High"
+      }
+    ],
+    "corrupt_record": {
+      "reasons": [
+        "corrupt_record"
+      ],
+      "reusable": false,
+      "reusable_scope": null
+    },
+    "dependency_changed_component_same": {
+      "reasons": [
+        "dependency_closure_changed"
+      ],
+      "reusable": false,
+      "reusable_scope": null
+    },
+    "different_operational_assumptions": {
+      "reasons": [
+        "assumptions_digest_changed"
+      ],
+      "reusable": false,
+      "reusable_scope": null
+    },
+    "different_topology": {
+      "reasons": [
+        "topology_digest_changed"
+      ],
+      "reusable": false,
+      "reusable_scope": null
+    },
+    "evidence_tampering": {
+      "reasons": [
+        "tampered_record_integrity"
+      ],
+      "reusable": false,
+      "reusable_scope": null
+    },
+    "incomplete_scan": {
+      "reasons": [
+        "incomplete_scan"
+      ],
+      "reusable": false,
+      "reusable_scope": null
+    },
+    "missing_artifact": {
+      "reasons": [
+        "artifact_missing:reviews/R1.md"
+      ],
+      "reusable": false,
+      "reusable_scope": null
+    },
+    "missing_dependency_resolution": {
+      "reasons": [
+        "missing_dependency"
+      ],
+      "reusable": false,
+      "reusable_scope": null
+    },
+    "path_traversal_artifact": {
+      "reasons": [
+        "artifact_missing:reviews/R1.md"
+      ],
+      "reusable": false,
+      "reusable_scope": null
+    },
+    "path_traversal_artifact_sealed": {
+      "reasons": [
+        "path_outside_root:../escape"
+      ],
+      "reusable": false,
+      "reusable_scope": null
+    },
+    "positive_exact_match": {
+      "reasons": [],
+      "reusable": true,
+      "reusable_scope": "unit_evidence_only"
+    },
+    "provenance_tampering": {
+      "reasons": [
+        "tampered_record_integrity"
+      ],
+      "reusable": false,
+      "reusable_scope": null
+    },
+    "rubric_changed": {
+      "reasons": [
+        "rubric_digest_changed"
+      ],
+      "reusable": false,
+      "reusable_scope": null
+    },
+    "same_code_different_context_finding_not_reused": [],
+    "service_verdict_not_reused": {
+      "reason": "acceptance_adjudication_always_recomputed",
+      "reusable": false
+    },
+    "stale_evidence_epoch": {
+      "reasons": [
+        "evidence_epoch_changed"
+      ],
+      "reusable": false,
+      "reusable_scope": null
+    },
+    "symlink_present": {
+      "reasons": [
+        "symlink_present"
+      ],
+      "reusable": false,
+      "reusable_scope": null
+    }
+  },
+  "failures": [],
+  "passed": true,
+  "poc": "review_reuse_identity",
+  "schema_version": "1"
+}

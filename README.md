@@ -46,6 +46,37 @@ rejected all three (0/3 Accepted). The original verdicts remain unchanged; the
 systemic generator findings and prepared live re-evaluation protocol are documented in
 the [M01 remediation record](docs/research/m01/remediation/README.md).
 
+### M01 parallel live re-evaluation — December 28, 2026
+
+Post-remediation re-evaluation on factory commit `a0bbe78db08181f44c2cc524843445c4880f2411`:
+three live attempts ran concurrently on the dedicated Docker VM and all three passed
+G1–G9 with zero manual edits. Independent blinded review under the unchanged rubric
+accepted two of three services (DeepSeek V4.1 Flash 1214 **7.0 Accepted**, Hy4.1 Flash
+**7.2 Accepted**; Muse Ember 1.1 **6.8 Rejected** with one High finding), improving mean
+quality from 6.33 to 7.00. Generation-only estimated cost was `$0.078778409` total
+(`$0.026259` per attempt, `$0.039389` per accepted service); actual charges and reviewer
+monetary cost are unavailable. Results remain single-attempt research evidence with a
+documented inter-rater severity disagreement and new shared-generator findings; original
+M01 verdicts stay Rejected.
+[Re-evaluation report](docs/research/m01-reevaluation/SUMMARY.md) ·
+[run evidence](docs/live-runs/m01-reevaluation/README.md)
+
+### M02 — Acceptance reliability & verification (research)
+
+Post-M01 research and factory remediation on branch `m02-acceptance-reliability`:
+three independent blinded reviewers adjudicated the shared worker-pool/probe starvation
+finding as **High** under the documented operational assumptions, so the separate
+adjudicated acceptance cohort is **0/3 Accepted** while historical M01 verdicts remain
+unchanged (original 2/3 Accepted; historical records untouched). M02 adds rubric
+v2.0.1 with calibration fixtures, independent agreement evidence, deterministic
+reproduction, fixes and mutation-tested constraints for NEW-01…08 and residual M01-F05,
+real-broker exactly-one verification, review-reuse ADR/threat-model/PoC (research only)
+and acceptance-economics methodology. No new live generation attempts were run and no
+review reuse was integrated into production acceptance.
+[Research index](docs/research/m02/README.md) ·
+[Adjudication](docs/research/m02/ADJUDICATION_REPORT.md) ·
+[Findings/RCA](docs/research/m02/FINDINGS_AND_RCA.md)
+
 [Full live-run evidence](docs/live-runs/README.md) · [Machine-readable summary](docs/live-runs/summary.json)
 
 ### Reproducible offline evidence

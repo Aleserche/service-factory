@@ -280,6 +280,102 @@ def _operation_use_case(
     return to_snake(f"{operation.method.lower()}_{path_part}")
 
 
+def _schema_max_json_bytes(schema: dict[str, Any]) -> int | None:
+    """Returns a worst-case JSON byte bound for a validated schema, or None."""
+
+    if not isinstance(schema, dict):
+        return None
+    if "const" in schema:
+        import json
+
+        return len(json.dumps(schema["const"], ensure_ascii=True, separators=(",", ":")).encode())
+    if isinstance(schema.get("enum"), list) and schema["enum"]:
+        import json
+
+        return max(
+            len(json.dumps(item, ensure_ascii=True, separators=(",", ":")).encode())
+            for item in schema["enum"]
+        )
+    for key in ("oneOf", "anyOf", "allOf"):
+        options = schema.get(key)
+        if isinstance(options, list) and options:
+            bounds = [_schema_max_json_bytes(item) for item in options if isinstance(item, dict)]
+            if any(bound is None for bound in bounds) or not bounds:
+                return None
+            return max(bound for bound in bounds if bound is not None)
+    raw_type = schema.get("type")
+    if isinstance(raw_type, list):
+        non_null = [item for item in raw_type if item != "null"]
+        raw_type = non_null[0] if len(non_null) == 1 else None
+    if raw_type == "string":
+        max_length = schema.get("maxLength")
+        if isinstance(max_length, int) and max_length >= 0:
+            # Worst-case JSON escape for a non-BMP code point is a surrogate pair:
+            # 12 ASCII bytes per allowed character.
+            return 2 + max_length * 12
+        return None
+    if raw_type in {"integer", "number"}:
+        return 32
+    if raw_type == "boolean":
+        return 5
+    if raw_type == "null":
+        return 4
+    if raw_type == "array":
+        items = schema.get("items")
+        max_items = schema.get("maxItems")
+        if isinstance(items, dict) and isinstance(max_items, int) and max_items >= 0:
+            item_bound = _schema_max_json_bytes(items)
+            if item_bound is None:
+                return None
+            return 2 + max_items * (item_bound + 1)
+        return None
+    if raw_type == "object" or isinstance(schema.get("properties"), dict):
+        properties = schema.get("properties")
+        if not isinstance(properties, dict):
+            return None
+        additional = schema.get("additionalProperties", True)
+        if additional is not False and not isinstance(additional, dict):
+            return None
+        total = 2
+        for raw_name, raw_prop in properties.items():
+            prop = raw_prop if isinstance(raw_prop, dict) else {}
+            prop_bound = _schema_max_json_bytes(prop)
+            if prop_bound is None:
+                return None
+            total += len(str(raw_name)) * 12 + 2 + prop_bound + 1
+        if isinstance(additional, dict):
+            extra_bound = _schema_max_json_bytes(additional)
+            if extra_bound is None:
+                return None
+            # Arbitrary property names are unbounded without maxProperties.
+            max_properties = schema.get("maxProperties")
+            if not isinstance(max_properties, int):
+                return None
+            total += max_properties * (64 + 2 + extra_bound + 1)
+        return total
+    return None
+
+
+def _request_body_limit_bytes(operations: list[OperationView]) -> int:
+    """Computes a pre-parse body ceiling with room for fully escaped valid fields.
+
+    Nested bounded objects/arrays are budgeted recursively; unknown or unbounded
+    schemas use a documented conservative 4096-byte fallback. The result is clamped
+    to the settings upper bound.
+    """
+
+    worst_case = 0
+    for operation in operations:
+        schema = operation.request_schema
+        if not isinstance(schema, dict):
+            continue
+        bound = _schema_max_json_bytes(schema)
+        if bound is None:
+            bound = 4096
+        worst_case = max(worst_case, bound + 256)
+    return max(512, min(1_048_576, worst_case if worst_case else 4096))
+
+
 def _build_dashboard_panels(
     service_name: str,
     operations: list[OperationView],
@@ -565,6 +661,14 @@ def build_render_context(
     panels = _build_dashboard_panels(service_name, operations, events)
     dashboard = _dashboard_document(package, service_name, panels)
     dashboard_json = json.dumps(dashboard, indent=2, sort_keys=True) + "\n"
+    output_topics: list[str] = []
+    for event in events:
+        if event.topic not in output_topics:
+            output_topics.append(event.topic)
+    openapi_info = spec.openapi_info or {
+        "title": f"{service_name} API",
+        "version": "0.1.0",
+    }
     context: dict[str, Any] = {
         "service_name": service_name,
         "package": package,
@@ -572,6 +676,10 @@ def build_render_context(
         "template_version": manifest.template_version,
         "spec_digest": spec.spec_digest,
         "service_env_prefix": service_env_prefix,
+        "openapi_title": str(openapi_info.get("title") or f"{service_name} API"),
+        "openapi_version": str(openapi_info.get("version") or "0.1.0"),
+        "request_body_limit_bytes": _request_body_limit_bytes(operations),
+        "output_topics": output_topics,
         "operations": operations,
         "events": events,
         "consumed_events": consumed_events,

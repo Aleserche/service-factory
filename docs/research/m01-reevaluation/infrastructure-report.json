@@ -1,0 +1,1448 @@
+{
+  "container_metrics": {
+    "container_cpu_cfs_throttled_seconds_per_s": {
+      "containers": {},
+      "status": "no_series"
+    },
+    "container_cpu_cores": {
+      "by_attribution": {
+        "deepseek-v4.1-flash": {
+          "avg_of_peaks": null,
+          "container_count": 1,
+          "max_value": null,
+          "names": [
+            "sf-resume-20261228T184403Z-pingpong-9ceec0"
+          ],
+          "peak_container": "sf-resume-20261228T184403Z-pingpong-9ceec0",
+          "peak_value": 0.20594265334922798
+        },
+        "hy4-flash": {
+          "avg_of_peaks": null,
+          "container_count": 2,
+          "max_value": null,
+          "names": [
+            "sf-resume-20261228T184403Z-pingpong-60924b",
+            "sf-run-hy4-flash-5a8db173"
+          ],
+          "peak_container": "sf-resume-20261228T184403Z-pingpong-60924b",
+          "peak_value": 0.27665031217810804
+        },
+        "monitoring": {
+          "avg_of_peaks": null,
+          "container_count": 2,
+          "max_value": null,
+          "names": [
+            "docker-vm-cadvisor-1",
+            "docker-vm-node-exporter-1"
+          ],
+          "peak_container": "docker-vm-cadvisor-1",
+          "peak_value": 0.0165207967063552
+        },
+        "muse-ember-1.1": {
+          "avg_of_peaks": null,
+          "container_count": 1,
+          "max_value": null,
+          "names": [
+            "sf-resume-20261228T184403Z-pingpong-210c82"
+          ],
+          "peak_container": "sf-resume-20261228T184403Z-pingpong-210c82",
+          "peak_value": 0.16595291250000002
+        },
+        "other-container": {
+          "avg_of_peaks": null,
+          "container_count": 1,
+          "max_value": null,
+          "names": [
+            "affectionate_shockley"
+          ],
+          "peak_container": "affectionate_shockley",
+          "peak_value": 0.03249410648805222
+        },
+        "testcontainers-ryuk": {
+          "avg_of_peaks": null,
+          "container_count": 2,
+          "max_value": null,
+          "names": [
+            "testcontainers-ryuk-6bdd4045-3725-49f3-a111-e9dea824206c",
+            "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd"
+          ],
+          "peak_container": "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd",
+          "peak_value": 0.003377825
+        }
+      },
+      "status": "ok",
+      "top_containers": [
+        {
+          "attribution": "hy4-flash",
+          "avg": 0.04193384245713445,
+          "max": 0.27665031217810804,
+          "name": "sf-resume-20261228T184403Z-pingpong-60924b",
+          "peak_at": "2026-12-28T18:51:00Z"
+        },
+        {
+          "attribution": "deepseek-v4.1-flash",
+          "avg": 0.022210895514265878,
+          "max": 0.20594265334922798,
+          "name": "sf-resume-20261228T184403Z-pingpong-9ceec0",
+          "peak_at": "2026-12-28T18:51:30Z"
+        },
+        {
+          "attribution": "muse-ember-1.1",
+          "avg": 0.05408186954253416,
+          "max": 0.16595291250000002,
+          "name": "sf-resume-20261228T184403Z-pingpong-210c82",
+          "peak_at": "2026-12-28T18:47:45Z"
+        },
+        {
+          "attribution": "other-container",
+          "avg": 0.02657051298614305,
+          "max": 0.03249410648805222,
+          "name": "affectionate_shockley",
+          "peak_at": "2026-12-28T18:43:00Z"
+        },
+        {
+          "attribution": "monitoring",
+          "avg": 0.011221623453275325,
+          "max": 0.0165207967063552,
+          "name": "docker-vm-cadvisor-1",
+          "peak_at": "2026-12-28T18:51:30Z"
+        },
+        {
+          "attribution": "testcontainers-ryuk",
+          "avg": 0.0031378588360846706,
+          "max": 0.003377825,
+          "name": "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd",
+          "peak_at": "2026-12-28T18:51:15Z"
+        },
+        {
+          "attribution": "hy4-flash",
+          "avg": 0.00028219035260608033,
+          "max": 0.0006124465510199755,
+          "name": "sf-run-hy4-flash-5a8db173",
+          "peak_at": "2026-12-28T18:45:30Z"
+        },
+        {
+          "attribution": "monitoring",
+          "avg": 0.0004439112574389404,
+          "max": 0.0005820163366776083,
+          "name": "docker-vm-node-exporter-1",
+          "peak_at": "2026-12-28T18:42:00Z"
+        },
+        {
+          "attribution": "testcontainers-ryuk",
+          "avg": 7.433502263666463e-06,
+          "max": 8.916477464693558e-06,
+          "name": "testcontainers-ryuk-6bdd4045-3725-49f3-a111-e9dea824206c",
+          "peak_at": "2026-12-28T18:48:00Z"
+        }
+      ]
+    },
+    "container_memory_working_set_bytes": {
+      "by_attribution": {
+        "deepseek-v4.1-flash": {
+          "avg_of_peaks": null,
+          "container_count": 4,
+          "max_value": null,
+          "names": [
+            "sf-pingpong-0639419c33d6-api-1",
+            "sf-pingpong-0639419c33d6-kafka-1",
+            "sf-resume-20261228T184403Z-pingpong-9ceec0",
+            "sf-run-deepseek-v4.1-flash-4783bc54"
+          ],
+          "peak_container": "sf-pingpong-0639419c33d6-kafka-1",
+          "peak_value": 301006848.0
+        },
+        "hy4-flash": {
+          "avg_of_peaks": null,
+          "container_count": 4,
+          "max_value": null,
+          "names": [
+            "sf-pingpong-291547e1f477-api-1",
+            "sf-pingpong-291547e1f477-kafka-1",
+            "sf-resume-20261228T184403Z-pingpong-60924b",
+            "sf-run-hy4-flash-5a8db173"
+          ],
+          "peak_container": "sf-pingpong-291547e1f477-kafka-1",
+          "peak_value": 310177792.0
+        },
+        "monitoring": {
+          "avg_of_peaks": null,
+          "container_count": 2,
+          "max_value": null,
+          "names": [
+            "docker-vm-cadvisor-1",
+            "docker-vm-node-exporter-1"
+          ],
+          "peak_container": "docker-vm-cadvisor-1",
+          "peak_value": 55304192.0
+        },
+        "muse-ember-1.1": {
+          "avg_of_peaks": null,
+          "container_count": 3,
+          "max_value": null,
+          "names": [
+            "sf-pingpong-421f52758ca7-kafka-1",
+            "sf-resume-20261228T184403Z-pingpong-210c82",
+            "sf-run-muse-ember-1.1-740143e1"
+          ],
+          "peak_container": "sf-pingpong-421f52758ca7-kafka-1",
+          "peak_value": 308715520.0
+        },
+        "other-container": {
+          "avg_of_peaks": null,
+          "container_count": 3,
+          "max_value": null,
+          "names": [
+            "affectionate_shockley",
+            "agitated_wilbur",
+            "happy_borg"
+          ],
+          "peak_container": "affectionate_shockley",
+          "peak_value": 49582080.0
+        },
+        "testcontainers-ryuk": {
+          "avg_of_peaks": null,
+          "container_count": 4,
+          "max_value": null,
+          "names": [
+            "testcontainers-ryuk-6bdd4045-3725-49f3-a111-e9dea824206c",
+            "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd",
+            "testcontainers-ryuk-e88a488c-2458-4aa8-bd47-01ffe93a45c4",
+            "testcontainers-ryuk-f02a5256-da36-42e3-8895-4a8867f9abc9"
+          ],
+          "peak_container": "testcontainers-ryuk-e88a488c-2458-4aa8-bd47-01ffe93a45c4",
+          "peak_value": 9973760.0
+        }
+      },
+      "status": "ok",
+      "top_containers": [
+        {
+          "attribution": "hy4-flash",
+          "avg": 310177792.0,
+          "max": 310177792.0,
+          "name": "sf-pingpong-291547e1f477-kafka-1",
+          "peak_at": "2026-12-28T18:51:15Z"
+        },
+        {
+          "attribution": "muse-ember-1.1",
+          "avg": 308715520.0,
+          "max": 308715520.0,
+          "name": "sf-pingpong-421f52758ca7-kafka-1",
+          "peak_at": "2026-12-28T18:47:30Z"
+        },
+        {
+          "attribution": "deepseek-v4.1-flash",
+          "avg": 301006848.0,
+          "max": 301006848.0,
+          "name": "sf-pingpong-0639419c33d6-kafka-1",
+          "peak_at": "2026-12-28T18:51:15Z"
+        },
+        {
+          "attribution": "hy4-flash",
+          "avg": 70745760.91428572,
+          "max": 148283392.0,
+          "name": "sf-resume-20261228T184403Z-pingpong-60924b",
+          "peak_at": "2026-12-28T18:50:45Z"
+        },
+        {
+          "attribution": "muse-ember-1.1",
+          "avg": 81798788.74074075,
+          "max": 141320192.0,
+          "name": "sf-resume-20261228T184403Z-pingpong-210c82",
+          "peak_at": "2026-12-28T18:47:15Z"
+        },
+        {
+          "attribution": "deepseek-v4.1-flash",
+          "avg": 64506616.68571428,
+          "max": 79093760.0,
+          "name": "sf-resume-20261228T184403Z-pingpong-9ceec0",
+          "peak_at": "2026-12-28T18:51:00Z"
+        },
+        {
+          "attribution": "hy4-flash",
+          "avg": 65716224.0,
+          "max": 65716224.0,
+          "name": "sf-pingpong-291547e1f477-api-1",
+          "peak_at": "2026-12-28T18:51:15Z"
+        },
+        {
+          "attribution": "monitoring",
+          "avg": 40612085.76,
+          "max": 55304192.0,
+          "name": "docker-vm-cadvisor-1",
+          "peak_at": "2026-12-28T18:47:30Z"
+        },
+        {
+          "attribution": "deepseek-v4.1-flash",
+          "avg": 54087680.0,
+          "max": 54087680.0,
+          "name": "sf-run-deepseek-v4.1-flash-4783bc54",
+          "peak_at": "2026-12-28T18:44:15Z"
+        },
+        {
+          "attribution": "hy4-flash",
+          "avg": 53592598.26086956,
+          "max": 53719040.0,
+          "name": "sf-run-hy4-flash-5a8db173",
+          "peak_at": "2026-12-28T18:44:15Z"
+        }
+      ]
+    },
+    "container_network_receive_bytes_per_s": {
+      "by_attribution": {
+        "deepseek-v4.1-flash": {
+          "avg_of_peaks": null,
+          "container_count": 1,
+          "max_value": null,
+          "names": [
+            "sf-resume-20261228T184403Z-pingpong-9ceec0"
+          ],
+          "peak_container": "sf-resume-20261228T184403Z-pingpong-9ceec0",
+          "peak_value": 627894.7385493707
+        },
+        "hy4-flash": {
+          "avg_of_peaks": null,
+          "container_count": 2,
+          "max_value": null,
+          "names": [
+            "sf-resume-20261228T184403Z-pingpong-60924b",
+            "sf-run-hy4-flash-5a8db173"
+          ],
+          "peak_container": "sf-resume-20261228T184403Z-pingpong-60924b",
+          "peak_value": 638604.4340338492
+        },
+        "monitoring": {
+          "avg_of_peaks": null,
+          "container_count": 2,
+          "max_value": null,
+          "names": [
+            "docker-vm-cadvisor-1",
+            "docker-vm-node-exporter-1"
+          ],
+          "peak_container": "docker-vm-cadvisor-1",
+          "peak_value": 280.0194673037784
+        },
+        "muse-ember-1.1": {
+          "avg_of_peaks": null,
+          "container_count": 1,
+          "max_value": null,
+          "names": [
+            "sf-resume-20261228T184403Z-pingpong-210c82"
+          ],
+          "peak_container": "sf-resume-20261228T184403Z-pingpong-210c82",
+          "peak_value": 393973.6348479139
+        },
+        "other-container": {
+          "avg_of_peaks": null,
+          "container_count": 1,
+          "max_value": null,
+          "names": [
+            "affectionate_shockley"
+          ],
+          "peak_container": "affectionate_shockley",
+          "peak_value": 1276592.939446306
+        },
+        "testcontainers-ryuk": {
+          "avg_of_peaks": null,
+          "container_count": 2,
+          "max_value": null,
+          "names": [
+            "testcontainers-ryuk-6bdd4045-3725-49f3-a111-e9dea824206c",
+            "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd"
+          ],
+          "peak_container": "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd",
+          "peak_value": 56.33333333333334
+        }
+      },
+      "status": "ok",
+      "top_containers": [
+        {
+          "attribution": "other-container",
+          "avg": 972456.1025322877,
+          "max": 1276592.939446306,
+          "name": "affectionate_shockley",
+          "peak_at": "2026-12-28T18:43:00Z"
+        },
+        {
+          "attribution": "hy4-flash",
+          "avg": 45571.23360378391,
+          "max": 638604.4340338492,
+          "name": "sf-resume-20261228T184403Z-pingpong-60924b",
+          "peak_at": "2026-12-28T18:51:30Z"
+        },
+        {
+          "attribution": "deepseek-v4.1-flash",
+          "avg": 48376.613315072515,
+          "max": 627894.7385493707,
+          "name": "sf-resume-20261228T184403Z-pingpong-9ceec0",
+          "peak_at": "2026-12-28T18:51:30Z"
+        },
+        {
+          "attribution": "muse-ember-1.1",
+          "avg": 53282.977564310335,
+          "max": 393973.6348479139,
+          "name": "sf-resume-20261228T184403Z-pingpong-210c82",
+          "peak_at": "2026-12-28T18:48:00Z"
+        },
+        {
+          "attribution": "hy4-flash",
+          "avg": 2206.2463134946383,
+          "max": 5183.380243326676,
+          "name": "sf-run-hy4-flash-5a8db173",
+          "peak_at": "2026-12-28T18:45:00Z"
+        },
+        {
+          "attribution": "monitoring",
+          "avg": 100.46310119185614,
+          "max": 280.0194673037784,
+          "name": "docker-vm-cadvisor-1",
+          "peak_at": "2026-12-28T18:42:00Z"
+        },
+        {
+          "attribution": "monitoring",
+          "avg": 43.1264981286438,
+          "max": 86.12270265471012,
+          "name": "docker-vm-node-exporter-1",
+          "peak_at": "2026-12-28T18:42:00Z"
+        },
+        {
+          "attribution": "testcontainers-ryuk",
+          "avg": 51.87178308119129,
+          "max": 56.33333333333334,
+          "name": "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd",
+          "peak_at": "2026-12-28T18:51:15Z"
+        },
+        {
+          "attribution": "testcontainers-ryuk",
+          "avg": 45.471603937202964,
+          "max": 54.54313692366601,
+          "name": "testcontainers-ryuk-6bdd4045-3725-49f3-a111-e9dea824206c",
+          "peak_at": "2026-12-28T18:48:00Z"
+        }
+      ]
+    },
+    "container_network_transmit_bytes_per_s": {
+      "by_attribution": {
+        "deepseek-v4.1-flash": {
+          "avg_of_peaks": null,
+          "container_count": 1,
+          "max_value": null,
+          "names": [
+            "sf-resume-20261228T184403Z-pingpong-9ceec0"
+          ],
+          "peak_container": "sf-resume-20261228T184403Z-pingpong-9ceec0",
+          "peak_value": 53195.73535101672
+        },
+        "hy4-flash": {
+          "avg_of_peaks": null,
+          "container_count": 2,
+          "max_value": null,
+          "names": [
+            "sf-resume-20261228T184403Z-pingpong-60924b",
+            "sf-run-hy4-flash-5a8db173"
+          ],
+          "peak_container": "sf-resume-20261228T184403Z-pingpong-60924b",
+          "peak_value": 53185.44626163203
+        },
+        "monitoring": {
+          "avg_of_peaks": null,
+          "container_count": 2,
+          "max_value": null,
+          "names": [
+            "docker-vm-cadvisor-1",
+            "docker-vm-node-exporter-1"
+          ],
+          "peak_container": "docker-vm-cadvisor-1",
+          "peak_value": 38664.63144854437
+        },
+        "muse-ember-1.1": {
+          "avg_of_peaks": null,
+          "container_count": 1,
+          "max_value": null,
+          "names": [
+            "sf-resume-20261228T184403Z-pingpong-210c82"
+          ],
+          "peak_container": "sf-resume-20261228T184403Z-pingpong-210c82",
+          "peak_value": 43660.233041844665
+        },
+        "other-container": {
+          "avg_of_peaks": null,
+          "container_count": 1,
+          "max_value": null,
+          "names": [
+            "affectionate_shockley"
+          ],
+          "peak_container": "affectionate_shockley",
+          "peak_value": 18387.201278007753
+        },
+        "testcontainers-ryuk": {
+          "avg_of_peaks": null,
+          "container_count": 2,
+          "max_value": null,
+          "names": [
+            "testcontainers-ryuk-6bdd4045-3725-49f3-a111-e9dea824206c",
+            "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd"
+          ],
+          "peak_container": "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd",
+          "peak_value": 11.799999999999999
+        }
+      },
+      "status": "ok",
+      "top_containers": [
+        {
+          "attribution": "deepseek-v4.1-flash",
+          "avg": 17417.548256739276,
+          "max": 53195.73535101672,
+          "name": "sf-resume-20261228T184403Z-pingpong-9ceec0",
+          "peak_at": "2026-12-28T18:50:30Z"
+        },
+        {
+          "attribution": "hy4-flash",
+          "avg": 16388.4111903976,
+          "max": 53185.44626163203,
+          "name": "sf-resume-20261228T184403Z-pingpong-60924b",
+          "peak_at": "2026-12-28T18:50:30Z"
+        },
+        {
+          "attribution": "muse-ember-1.1",
+          "avg": 15962.372452896014,
+          "max": 43660.233041844665,
+          "name": "sf-resume-20261228T184403Z-pingpong-210c82",
+          "peak_at": "2026-12-28T18:47:30Z"
+        },
+        {
+          "attribution": "monitoring",
+          "avg": 5075.527633410408,
+          "max": 38664.63144854437,
+          "name": "docker-vm-cadvisor-1",
+          "peak_at": "2026-12-28T18:42:00Z"
+        },
+        {
+          "attribution": "other-container",
+          "avg": 14487.804354206362,
+          "max": 18387.201278007753,
+          "name": "affectionate_shockley",
+          "peak_at": "2026-12-28T18:43:00Z"
+        },
+        {
+          "attribution": "hy4-flash",
+          "avg": 2352.4929949462507,
+          "max": 6742.464136553478,
+          "name": "sf-run-hy4-flash-5a8db173",
+          "peak_at": "2026-12-28T18:45:00Z"
+        },
+        {
+          "attribution": "monitoring",
+          "avg": 763.5248714703914,
+          "max": 2199.3474207582353,
+          "name": "docker-vm-node-exporter-1",
+          "peak_at": "2026-12-28T18:42:00Z"
+        },
+        {
+          "attribution": "testcontainers-ryuk",
+          "avg": 10.865599852853267,
+          "max": 11.799999999999999,
+          "name": "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd",
+          "peak_at": "2026-12-28T18:51:15Z"
+        },
+        {
+          "attribution": "testcontainers-ryuk",
+          "avg": 3.6162983985404415,
+          "max": 4.337745793634705,
+          "name": "testcontainers-ryuk-6bdd4045-3725-49f3-a111-e9dea824206c",
+          "peak_at": "2026-12-28T18:48:00Z"
+        }
+      ]
+    },
+    "container_oom_events_total": {
+      "series": [
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "container_label_com_docker_compose_config_hash": "4f1773e4a2480c3f944aa12a0103a8d415e5917000a3afc280889f8fb6530249",
+            "container_label_com_docker_compose_container_number": "1",
+            "container_label_com_docker_compose_image": "sha256:71dc9668b154bd072420bf69f59140ceeac04b88cf300bfa24053eb02a04f169",
+            "container_label_com_docker_compose_oneoff": "False",
+            "container_label_com_docker_compose_project": "docker-vm",
+            "container_label_com_docker_compose_project_config_files": "/srv/factory/repo/deploy/docker-vm/monitoring.compose.yaml",
+            "container_label_com_docker_compose_project_working_dir": "/srv/factory/repo/deploy/docker-vm",
+            "container_label_com_docker_compose_service": "node-exporter",
+            "container_label_com_docker_compose_version": "2.40.3",
+            "container_label_maintainer": "The Prometheus Authors <prometheus-developers@googlegroups.com>",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-4c070e4c2186dca08205b057dc4acd27154496256138e19c9336ed8a3b45978b.scope",
+            "image": "prom/node-exporter:v1.8.2",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "docker-vm-node-exporter-1"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:42:00Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:42:00Z",
+            "samples": 50
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "container_label_com_docker_compose_config_hash": "720211291f4e7135af5daa1b34d356395d49c60138d1e3ac02a3993afcca552d",
+            "container_label_com_docker_compose_container_number": "1",
+            "container_label_com_docker_compose_depends_on": "kafka:service_healthy:false",
+            "container_label_com_docker_compose_image": "sha256:281a865390615626352c90102a9ddeba6ba1b84508a9084e7370fb5d219aa406",
+            "container_label_com_docker_compose_oneoff": "False",
+            "container_label_com_docker_compose_project": "sf-pingpong-291547e1f477",
+            "container_label_com_docker_compose_project_config_files": "/runs/20261228T184403Z-pingpong-60924b/workspace/pingpong/compose.yaml",
+            "container_label_com_docker_compose_project_working_dir": "/runs/20261228T184403Z-pingpong-60924b/workspace/pingpong",
+            "container_label_com_docker_compose_service": "api",
+            "container_label_com_docker_compose_version": "5.8.1",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-acd87df0dfb79f3a721d65836c680aa401b11f7f99961f316d8c342856a4d52f.scope",
+            "image": "pingpong:factory-291547e1f477",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "sf-pingpong-291547e1f477-api-1"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:51:15Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:51:15Z",
+            "samples": 13
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "container_label_com_docker_compose_config_hash": "75fd3d98c4dcc555fd0ee1bee3c10bf99a9ad49bf6cbfd44320b63a2d52cd05f",
+            "container_label_com_docker_compose_container_number": "1",
+            "container_label_com_docker_compose_image": "sha256:de1f4a4d7753c17e3434de26a9473fc95743267c9010e572bbdeb90df11c050e",
+            "container_label_com_docker_compose_oneoff": "False",
+            "container_label_com_docker_compose_project": "docker-vm",
+            "container_label_com_docker_compose_project_config_files": "/srv/factory/repo/deploy/docker-vm/monitoring.compose.yaml",
+            "container_label_com_docker_compose_project_working_dir": "/srv/factory/repo/deploy/docker-vm",
+            "container_label_com_docker_compose_service": "cadvisor",
+            "container_label_com_docker_compose_version": "2.40.3",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-f6830bc28bcc1eb4d9b80f235dc325a347f38ba4b6a4836e8d1b5a217e759d53.scope",
+            "image": "gcr.io/cadvisor/cadvisor:v0.52.1",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "docker-vm-cadvisor-1"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:42:00Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:42:00Z",
+            "samples": 50
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "container_label_com_docker_compose_config_hash": "78dd1a6304a2190a602cbbcc76c34a66913102d768e5cf8dcdc389d3d7a007a3",
+            "container_label_com_docker_compose_container_number": "1",
+            "container_label_com_docker_compose_image": "sha256:5f903e08de3eaa781db23c1ca43c274b50accc969f8b46effe5da0c7be73a968",
+            "container_label_com_docker_compose_oneoff": "False",
+            "container_label_com_docker_compose_project": "sf-pingpong-0639419c33d6",
+            "container_label_com_docker_compose_project_config_files": "/runs/20261228T184403Z-pingpong-9ceec0/workspace/pingpong/compose.yaml",
+            "container_label_com_docker_compose_project_working_dir": "/runs/20261228T184403Z-pingpong-9ceec0/workspace/pingpong",
+            "container_label_com_docker_compose_service": "kafka",
+            "container_label_com_docker_compose_version": "5.8.1",
+            "container_label_org_label_schema_build_date": "2026-10-11",
+            "container_label_org_label_schema_description": "Apache Kafka",
+            "container_label_org_label_schema_name": "kafka",
+            "container_label_org_label_schema_vcs_url": "https://github.com/apache/kafka",
+            "container_label_org_opencontainers_image_authors": "Apache Kafka",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-fd922c124560278eab686604309267988b19bf127a482bb2659b0c88fec97548.scope",
+            "image": "apache/kafka:4.3.2",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "sf-pingpong-0639419c33d6-kafka-1"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:51:15Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:51:15Z",
+            "samples": 13
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "container_label_com_docker_compose_config_hash": "88b9edc3b548c9a311826b4a64e81429094765ae487ea1de99e325899bb11afa",
+            "container_label_com_docker_compose_container_number": "1",
+            "container_label_com_docker_compose_image": "sha256:5f903e08de3eaa781db23c1ca43c274b50accc969f8b46effe5da0c7be73a968",
+            "container_label_com_docker_compose_oneoff": "False",
+            "container_label_com_docker_compose_project": "sf-pingpong-421f52758ca7",
+            "container_label_com_docker_compose_project_config_files": "/runs/20261228T184403Z-pingpong-210c82/workspace/pingpong/compose.yaml",
+            "container_label_com_docker_compose_project_working_dir": "/runs/20261228T184403Z-pingpong-210c82/workspace/pingpong",
+            "container_label_com_docker_compose_service": "kafka",
+            "container_label_com_docker_compose_version": "5.8.1",
+            "container_label_org_label_schema_build_date": "2026-10-11",
+            "container_label_org_label_schema_description": "Apache Kafka",
+            "container_label_org_label_schema_name": "kafka",
+            "container_label_org_label_schema_vcs_url": "https://github.com/apache/kafka",
+            "container_label_org_opencontainers_image_authors": "Apache Kafka",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-a73b3eae7bea6be1563437ac3416057b1303ee9ee7cc29c53c2a7253ade78929.scope",
+            "image": "apache/kafka:4.3.2",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "sf-pingpong-421f52758ca7-kafka-1"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:47:30Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:47:30Z",
+            "samples": 20
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "container_label_com_docker_compose_config_hash": "ec4e07d1684675e35e30263fe99b07815923f3b98c5d6c6118c2143863e302ac",
+            "container_label_com_docker_compose_container_number": "1",
+            "container_label_com_docker_compose_depends_on": "kafka:service_healthy:false",
+            "container_label_com_docker_compose_image": "sha256:2a0a7495cb3a1a3459eca645318f76fb984542a86ef33611a483ea9d2a365ff5",
+            "container_label_com_docker_compose_oneoff": "False",
+            "container_label_com_docker_compose_project": "sf-pingpong-0639419c33d6",
+            "container_label_com_docker_compose_project_config_files": "/runs/20261228T184403Z-pingpong-9ceec0/workspace/pingpong/compose.yaml",
+            "container_label_com_docker_compose_project_working_dir": "/runs/20261228T184403Z-pingpong-9ceec0/workspace/pingpong",
+            "container_label_com_docker_compose_service": "api",
+            "container_label_com_docker_compose_version": "5.8.1",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-239bff09ae34071c751acb67b5e59d8e115a8d14a60e20444075a4a27eb52db7.scope",
+            "image": "pingpong:factory-0639419c33d6",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "sf-pingpong-0639419c33d6-api-1"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:51:15Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:51:15Z",
+            "samples": 13
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "container_label_com_docker_compose_config_hash": "f4900e25e59ad600c8b94f488bec1c789e2e3045cef07d816b9941f529c4e689",
+            "container_label_com_docker_compose_container_number": "1",
+            "container_label_com_docker_compose_image": "sha256:5f903e08de3eaa781db23c1ca43c274b50accc969f8b46effe5da0c7be73a968",
+            "container_label_com_docker_compose_oneoff": "False",
+            "container_label_com_docker_compose_project": "sf-pingpong-291547e1f477",
+            "container_label_com_docker_compose_project_config_files": "/runs/20261228T184403Z-pingpong-60924b/workspace/pingpong/compose.yaml",
+            "container_label_com_docker_compose_project_working_dir": "/runs/20261228T184403Z-pingpong-60924b/workspace/pingpong",
+            "container_label_com_docker_compose_service": "kafka",
+            "container_label_com_docker_compose_version": "5.8.1",
+            "container_label_org_label_schema_build_date": "2026-10-11",
+            "container_label_org_label_schema_description": "Apache Kafka",
+            "container_label_org_label_schema_name": "kafka",
+            "container_label_org_label_schema_vcs_url": "https://github.com/apache/kafka",
+            "container_label_org_opencontainers_image_authors": "Apache Kafka",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-97c6740de6eb9d478b3ccef855a03900357787df7411a2ca17c1e54a1a8ce793.scope",
+            "image": "apache/kafka:4.3.2",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "sf-pingpong-291547e1f477-kafka-1"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:51:15Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:51:15Z",
+            "samples": 13
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "container_label_org_label_schema_build_date": "2026-10-11",
+            "container_label_org_label_schema_description": "Apache Kafka",
+            "container_label_org_label_schema_name": "kafka",
+            "container_label_org_label_schema_vcs_url": "https://github.com/apache/kafka",
+            "container_label_org_opencontainers_image_authors": "Apache Kafka",
+            "container_label_org_testcontainers": "true",
+            "container_label_org_testcontainers_lang": "python",
+            "container_label_org_testcontainers_session_id": "6bdd4045-3725-49f3-a111-e9dea824206c",
+            "container_label_org_testcontainers_version": "4.16.0",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-da851ef55143802f432d4c5f483b0ba81f5bf212b6233841a9ea5601bf36907e.scope",
+            "image": "apache/kafka:4.3.2",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "agitated_wilbur"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:47:15Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:47:15Z",
+            "samples": 20
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "container_label_org_testcontainers": "true",
+            "container_label_org_testcontainers_lang": "python",
+            "container_label_org_testcontainers_ryuk": "true",
+            "container_label_org_testcontainers_version": "4.16.0",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-1888f3906b37d78317b00d53bfe3723810179d3ba2fea4b1353e8280a5e483da.scope",
+            "image": "testcontainers/ryuk:0.14.0",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "testcontainers-ryuk-6bdd4045-3725-49f3-a111-e9dea824206c"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:47:15Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:47:15Z",
+            "samples": 21
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "container_label_org_testcontainers": "true",
+            "container_label_org_testcontainers_lang": "python",
+            "container_label_org_testcontainers_ryuk": "true",
+            "container_label_org_testcontainers_version": "4.16.0",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-789c7c22326f66b040dd05fe501d70a5758c4a09d134ccfbb05de7084fe9e9a5.scope",
+            "image": "testcontainers/ryuk:0.14.0",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "testcontainers-ryuk-f02a5256-da36-42e3-8895-4a8867f9abc9"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:51:00Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:51:00Z",
+            "samples": 14
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "container_label_org_testcontainers": "true",
+            "container_label_org_testcontainers_lang": "python",
+            "container_label_org_testcontainers_ryuk": "true",
+            "container_label_org_testcontainers_version": "4.16.0",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-95391df2560148a064603d7c85242ab71cee1253eb31fa0391a3b3df7e3c90ba.scope",
+            "image": "testcontainers/ryuk:0.14.0",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:50:45Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:50:45Z",
+            "samples": 15
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "container_label_org_testcontainers": "true",
+            "container_label_org_testcontainers_lang": "python",
+            "container_label_org_testcontainers_ryuk": "true",
+            "container_label_org_testcontainers_version": "4.16.0",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-ba86437644e2110b9acc3549b6ebcf0888af060a62bad1a1e4281ac09f5da961.scope",
+            "image": "testcontainers/ryuk:0.14.0",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "testcontainers-ryuk-e88a488c-2458-4aa8-bd47-01ffe93a45c4"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:50:30Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:50:30Z",
+            "samples": 16
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-2006518f9e91a9ce418de421647e2b7f9f10e15f431e862e11f3e44c949b95ae.scope",
+            "image": "service-factory-runner:a0bbe78db081",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "sf-resume-20261228T184403Z-pingpong-9ceec0"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:45:45Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:45:45Z",
+            "samples": 35
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-44675b577bca9106c1beeab6feafcb38f45eae26a2dae7508987d60543a27d32.scope",
+            "image": "service-factory-runner:a0bbe78db081",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "sf-run-muse-ember-1.1-740143e1"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:44:15Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:44:15Z",
+            "samples": 20
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-4b5426fce6c729e537b41c8a5c1214feba474274b938346281171f6d2d604e87.scope",
+            "image": "service-factory-runner:a0bbe78db081",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "sf-run-hy4-flash-5a8db173"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:44:15Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:44:15Z",
+            "samples": 23
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-698c0877ab364e4c858e966e2fe5b148bd19d83c33ddddb67d0d592b49d65d15.scope",
+            "image": "service-factory-runner:a0bbe78db081",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "sf-run-deepseek-v4.1-flash-4783bc54"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:44:15Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:44:15Z",
+            "samples": 20
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-98d26e805c14e669f9835ea0bc734ac042a9d3159b2cccff4b8caa5a648af0b9.scope",
+            "image": "sha256:bd2a79b75d2d8b0a03ad1601d562f1cb27d4e80489ec4281a84195af42e8097f",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "happy_borg"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:43:00Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:43:00Z",
+            "samples": 20
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-a01838a35e159272534dd057f3033e96dc70d6c337c3b9bc20143bb46201e6e7.scope",
+            "image": "sha256:38fe04605b4d53f6abaa2a537247fa78e70aa7b59230d007a9042d72517196c9",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "affectionate_shockley"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:42:30Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:42:30Z",
+            "samples": 21
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-e6a7454ce3c3f757d8668cef62621b225b40a2060dbdceca5bf8fe44a4b9bb28.scope",
+            "image": "service-factory-runner:a0bbe78db081",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "sf-resume-20261228T184403Z-pingpong-210c82"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:45:45Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:45:45Z",
+            "samples": 27
+          }
+        },
+        {
+          "metric": {
+            "__name__": "container_oom_events_total",
+            "host_role": "factory-vm",
+            "id": "/system.slice/docker-ef12d7ae095b3ac70ed78c143b71b87d4576e33c7d12cd672bbe985909fae2a7.scope",
+            "image": "service-factory-runner:a0bbe78db081",
+            "instance": "factory-docker",
+            "job": "factory-vm-cadvisor",
+            "name": "sf-resume-20261228T184403Z-pingpong-60924b"
+          },
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:45:45Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:45:45Z",
+            "samples": 35
+          }
+        }
+      ],
+      "status": "ok"
+    }
+  },
+  "factory_run_metric_snapshot_status": {
+    "factory_run_api_requests": [
+      "success",
+      58
+    ],
+    "factory_run_caf": [
+      "success",
+      27
+    ],
+    "factory_run_cost_usd": [
+      "success",
+      40
+    ],
+    "factory_run_gate_status": [
+      "success",
+      69
+    ],
+    "factory_run_info": [
+      "success",
+      15
+    ],
+    "factory_run_parallel_overlap_seconds": [
+      "success",
+      15
+    ],
+    "factory_run_repairs": [
+      "success",
+      15
+    ],
+    "factory_run_schema_retries": [
+      "success",
+      15
+    ],
+    "factory_run_tokens": [
+      "success",
+      359
+    ],
+    "factory_run_wall_clock_seconds": [
+      "success",
+      15
+    ]
+  },
+  "gate_execution_overlap": {
+    "fingerprint": "792da6a7d0db2fa0207037dc37d416905113004002774d3b545cd0b907d943cc",
+    "gate_evidence_available": true,
+    "gate_intervals_count": 30,
+    "gate_overlap_seconds_ge2": 14.0,
+    "peak_concurrent_gate_operations": 3
+  },
+  "interpretation": {
+    "container_attribution": {
+      "cfs_throttling_metric": "no_series (container_cpu_cfs_throttled_seconds_total not exposed by this cAdvisor/VM configuration)",
+      "note": "Per-run attribution includes runner container, per-run Compose kafka/api containers and vertical-scaled phase-1 runner; sum of per-container peaks is not simultaneous total. Three random-named testcontainers containers could not be mapped to a specific run by labels; they are reported as other-container. Four testcontainers-ryuk cleanup containers are separate.",
+      "other_container_sum_of_peak_memory_mib": 81.2,
+      "per_run_sum_of_peak_memory_mib": {
+        "deepseek-v4.1-flash": 463.2,
+        "hy4-flash": 551.1,
+        "muse-ember-1.1": 480.4
+      },
+      "testcontainers_ryuk_sum_of_peak_memory_mib": 36.9
+    },
+    "gate_execution_contention": {
+      "fingerprint": "792da6a7d0db2fa0207037dc37d416905113004002774d3b545cd0b907d943cc",
+      "gate_evidence_available": true,
+      "gate_intervals_count": 30,
+      "gate_overlap_seconds_ge2": 14.0,
+      "interpretation": "Gate evidence shows overlap (30 gate intervals; 14.0 s with >=2 concurrent gate operations; peak 3), but no gate failed for resource contention and node metrics stayed below saturation. Without a controlled serial run, contention effects on latency cannot be isolated.",
+      "peak_concurrent_gate_operations": 3
+    },
+    "node_cpu": {
+      "avg_busy_pct": 8.1088,
+      "load1_max": 1.42,
+      "max_approx_cores_used": 1.57,
+      "max_busy_pct": 39.3167,
+      "note": "4 vCPU VM; no sustained host saturation; max sampled during concurrent gate/build/deploy activity.",
+      "peak_at": "2026-12-28T18:51:15Z"
+    },
+    "node_disk": {
+      "max_filesystem_used_pct": 14.8854,
+      "max_io_util_pct": 20.92,
+      "max_read_bytes_per_s": 343608.89,
+      "max_write_bytes_per_s": 16453449.96,
+      "note": "short write burst during concurrent container/image/deploy work; no saturation."
+    },
+    "node_memory": {
+      "avg_used_pct": 11.0,
+      "max_used_approx_gib": 1.69,
+      "max_used_pct": 21.9598,
+      "min_available_bytes": 6494085120,
+      "note": "~6.05 GiB available at worst point; no swap."
+    },
+    "node_network": {
+      "container_rx_peak_bytes_per_s": 1276592.94,
+      "container_tx_peak_bytes_per_s": 53195.74,
+      "host_rx_max_bytes_per_s": 86.22,
+      "host_tx_max_bytes_per_s": 2201.89,
+      "note": "host filter excludes veth/docker/br interfaces; container series capture in-container traffic."
+    },
+    "observability_integrity": {
+      "factory_run_snapshot_groups_returned": 15,
+      "jobs_up_at_preflight": [
+        "factory-vm-cadvisor",
+        "factory-vm-node",
+        "prometheus-pushgateway"
+      ],
+      "new_high_cardinality_labels_added": false,
+      "note": "factory_run_* snapshots include retained sibling groups; per-experiment series are identified by the three new run_id labels.",
+      "scrape_interval_s": 15,
+      "shared_home_lab_infrastructure_modified": false
+    },
+    "oom": {
+      "container_oom_events_nonzero": [],
+      "node_oom_kills_total_observed": 0,
+      "note": "no OOM events recorded for any container during the window."
+    },
+    "provider_throttling": {
+      "note": "All 83 physical provider requests completed successfully in the durable request ledgers; no 429/rate-limit or provider error was recorded.",
+      "provider_request_errors": 0,
+      "rate_limit_events": 0
+    },
+    "resource_contention_summary": "No OOM events, no CPU/memory/disk saturation, and no failed attempt attributable to infrastructure contention. CPU/disk bursts coincided with overlapping build/deploy gates; causal latency effect is unmeasured without a controlled serial/parallel benchmark.",
+    "window": {
+      "end": "2026-12-28T18:54:19Z",
+      "end_epoch": 1798484059.0,
+      "start": "2026-12-28T18:42:00Z",
+      "start_epoch": 1798483320.0,
+      "step_s": 15
+    }
+  },
+  "prometheus_metrics": {
+    "node_cpu_busy_pct": {
+      "series": [
+        {
+          "metric": {
+            "instance": "factory-docker"
+          },
+          "stats": {
+            "avg": 8.108798787879499,
+            "first": 0.9999999999935394,
+            "last": 37.95103555556282,
+            "low_at": "2026-12-28T18:44:00Z",
+            "max": 39.31666666666085,
+            "min": 0.3555555555471601,
+            "peak_at": "2026-12-28T18:51:15Z",
+            "samples": 44
+          }
+        }
+      ],
+      "status": "ok"
+    },
+    "node_disk_io_util_pct": {
+      "series": [
+        {
+          "metric": {},
+          "stats": {
+            "avg": 3.714359325757576,
+            "first": 0.10888888888890354,
+            "last": 0.0706992222222052,
+            "low_at": "2026-12-28T18:44:00Z",
+            "max": 20.91999999999997,
+            "min": 0.020000000000000753,
+            "peak_at": "2026-12-28T18:51:30Z",
+            "samples": 44
+          }
+        }
+      ],
+      "status": "ok"
+    },
+    "node_disk_read_bytes_per_s": {
+      "series": [
+        {
+          "metric": {},
+          "stats": {
+            "avg": 57483.51886222221,
+            "first": 209624.17777777775,
+            "last": 2725.4966044444445,
+            "low_at": "2026-12-28T18:44:00Z",
+            "max": 343608.8888888889,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:42:45Z",
+            "samples": 44
+          }
+        }
+      ],
+      "status": "ok"
+    },
+    "node_disk_written_bytes_per_s": {
+      "series": [
+        {
+          "metric": {},
+          "stats": {
+            "avg": 2933000.571086868,
+            "first": 175763.91111111108,
+            "last": 287028.8611555556,
+            "low_at": "2026-12-28T18:49:30Z",
+            "max": 16453449.955555554,
+            "min": 60529.777777777774,
+            "peak_at": "2026-12-28T18:51:30Z",
+            "samples": 44
+          }
+        }
+      ],
+      "status": "ok"
+    },
+    "node_filesystem_used_pct": {
+      "series": [
+        {
+          "metric": {
+            "device": "/dev/sda1",
+            "fstype": "ext4",
+            "host_role": "factory-vm",
+            "instance": "factory-docker",
+            "job": "factory-vm-node",
+            "mountpoint": "/"
+          },
+          "stats": {
+            "avg": 14.490494920509377,
+            "first": 13.947900232473142,
+            "last": 14.738620511371359,
+            "low_at": "2026-12-28T18:42:00Z",
+            "max": 14.885449171459209,
+            "min": 13.947900232473142,
+            "peak_at": "2026-12-28T18:51:15Z",
+            "samples": 50
+          }
+        }
+      ],
+      "status": "ok"
+    },
+    "node_load1": {
+      "series": [
+        {
+          "metric": {
+            "__name__": "node_load1",
+            "host_role": "factory-vm",
+            "instance": "factory-docker",
+            "job": "factory-vm-node"
+          },
+          "stats": {
+            "avg": 0.3382,
+            "first": 0.0,
+            "last": 0.6,
+            "low_at": "2026-12-28T18:42:00Z",
+            "max": 1.42,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:51:15Z",
+            "samples": 50
+          }
+        }
+      ],
+      "status": "ok"
+    },
+    "node_mem_available_bytes": {
+      "series": [
+        {
+          "metric": {
+            "__name__": "node_memory_MemAvailable_bytes",
+            "host_role": "factory-vm",
+            "instance": "factory-docker",
+            "job": "factory-vm-node"
+          },
+          "stats": {
+            "avg": 7406100561.92,
+            "first": 7565701120.0,
+            "last": 7527075840.0,
+            "low_at": "2026-12-28T18:51:15Z",
+            "max": 7565701120.0,
+            "min": 6494085120.0,
+            "peak_at": "2026-12-28T18:42:00Z",
+            "samples": 50
+          }
+        }
+      ],
+      "status": "ok"
+    },
+    "node_mem_used_pct": {
+      "series": [
+        {
+          "metric": {
+            "host_role": "factory-vm",
+            "instance": "factory-docker",
+            "job": "factory-vm-node"
+          },
+          "stats": {
+            "avg": 11.000010336644834,
+            "first": 9.08207148331346,
+            "last": 9.546236058450287,
+            "low_at": "2026-12-28T18:42:00Z",
+            "max": 21.959808171560734,
+            "min": 9.08207148331346,
+            "peak_at": "2026-12-28T18:51:15Z",
+            "samples": 50
+          }
+        }
+      ],
+      "status": "ok"
+    },
+    "node_network_receive_bytes_per_s": {
+      "series": [
+        {
+          "metric": {},
+          "stats": {
+            "avg": 43.252972196969694,
+            "first": 86.22222222222221,
+            "last": 26.24188777777778,
+            "low_at": "2026-12-28T18:52:45Z",
+            "max": 86.22222222222221,
+            "min": 26.24188777777778,
+            "peak_at": "2026-12-28T18:42:00Z",
+            "samples": 44
+          }
+        }
+      ],
+      "status": "ok"
+    },
+    "node_network_transmit_bytes_per_s": {
+      "series": [
+        {
+          "metric": {},
+          "stats": {
+            "avg": 765.7985324494948,
+            "first": 2201.8888888888887,
+            "last": 460.1687611111111,
+            "low_at": "2026-12-28T18:52:45Z",
+            "max": 2201.8888888888887,
+            "min": 460.1687611111111,
+            "peak_at": "2026-12-28T18:42:00Z",
+            "samples": 44
+          }
+        }
+      ],
+      "status": "ok"
+    },
+    "node_oom_kills_5m": {
+      "series": [
+        {
+          "metric": {},
+          "stats": {
+            "avg": 0.0,
+            "first": 0.0,
+            "last": 0.0,
+            "low_at": "2026-12-28T18:42:00Z",
+            "max": 0.0,
+            "min": 0.0,
+            "peak_at": "2026-12-28T18:42:00Z",
+            "samples": 50
+          }
+        }
+      ],
+      "status": "ok"
+    }
+  },
+  "window": {
+    "end": "2026-12-28T18:54:19Z",
+    "end_epoch": 1798484059.0,
+    "start": "2026-12-28T18:42:00Z",
+    "start_epoch": 1798483320.0,
+    "step_s": 15
+  }
+}

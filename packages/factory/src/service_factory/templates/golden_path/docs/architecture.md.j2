@@ -32,12 +32,24 @@ The service therefore does not guarantee end-to-end exactly-once delivery or saf
 automatic retries; consumers cannot infer a stable idempotency key from the generated
 event identifiers.
 
+## Verification boundary
+
+Generated integration contract tests correlate records by unique run marker/key from
+controlled pre-request offset boundaries and observe all matching records across
+partitions through a bounded window before asserting exactly one. A finite observation
+window can detect duplicates within that window but cannot prove that an arbitrarily
+delayed duplicate will never be produced later.
+
 ## Observability
 
-- `GET /health/live` — liveness probe.
-- `GET /health/ready` — readiness probe that checks broker metadata plus the configured output topic's partitions and leaders. With broker auto-creation enabled, the topic-scoped metadata request may create a missing output topic; with auto-creation disabled, the topic must already exist.
-- `GET /metrics` — Prometheus exposition including `http_requests_total`, `http_request_duration_seconds` and `events_produced_total`{% if consumed_events %} and `events_consumed_total`{% endif %}.
-- `GET /openapi.json` — the generated OpenAPI contract for the served API.
+- `GET /health/live` — async, non-blocking liveness probe. It returns 503 when the internal Kafka delivery poller has failed permanently.
+- `GET /health/ready` — async readiness probe that runs broker metadata validation in a dedicated bounded executor with one end-to-end deadline shorter than the Kubernetes/Compose probe timeouts. It checks the configured output topics, metadata errors and partition leaders with a single read-only metadata request; it never requests a missing topic by name and does not create topics as a side effect.
+- `GET /metrics` — async Prometheus exposition including `http_requests_total`, `http_request_duration_seconds`, `events_produced_total`, `event_publish_failures_total`{% if consumed_events %} and `events_consumed_total`{% endif %}.
+- `GET /openapi.json` — the generated OpenAPI contract for the served API, compared against the supplied source contract by factory tests.
+
+HTTP publish handlers run in a dedicated bounded executor with a concurrency gate and a short admission deadline; overload returns `503` immediately instead of queueing without a bound. A pre-parse middleware buffers at most the configured request byte limit (including chunked/missing/invalid `Content-Length` bodies) and returns a `413` problem response before JSON parsing. Health and metrics routes never use the publish executor or the shared sync-worker pool.
+
+`events_produced_total` is incremented in the delivery callback on positive broker acknowledgement, so late acknowledgements after an HTTP timeout are still counted. Publish failures are logged with a bounded reason and the response `trace_id`, and counted in `event_publish_failures_total` with a fixed reason allowlist.
 
 HTTP metric labels are bounded: matched routes use their route templates, unmatched
 requests use the fixed `unmatched` route, and methods outside the supported set use
@@ -45,4 +57,4 @@ requests use the fixed `unmatched` route, and methods outside the supported set 
 labels. Unhandled internal errors are recorded with status `500` before the server error
 response is produced.
 
-Logs are JSON lines on stdout written with structlog. Settings, broker endpoints, SASL credentials and other secrets are never logged; configuration is loaded only from the environment or a local `.env` file.
+Logs are JSON lines on stdout written with structlog. Settings, SASL credentials and message payloads are never logged; native Kafka client log records pass through an endpoint-redaction filter that replaces host:port values with `<redacted-endpoint>`. Configuration is loaded only from the environment or a local `.env` file.

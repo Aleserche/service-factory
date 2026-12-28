@@ -92,6 +92,7 @@ class NormalizedSpec(BaseModel):
     api: list[ApiOperation]
     events: list[EventSpec]
     dod: list[DodCheck]
+    openapi_info: dict[str, str] | None = None
 
 
 class CheckResult(BaseModel):
@@ -141,9 +142,13 @@ class DeterministicValidation:
 
 
 def compute_spec_digest(spec: NormalizedSpec) -> str:
-    """Returns the canonical spec digest over normalized content (excluding digest field)."""
+    """Returns the canonical spec digest over normalized content.
 
-    return canonical_sha256(spec.model_dump(mode="json", exclude={"spec_digest"}))
+    Presentation metadata (OpenAPI info title/version) is carried separately so the
+    canonical semantic spec digest remains stable when only document metadata changes.
+    """
+
+    return canonical_sha256(spec.model_dump(mode="json", exclude={"spec_digest", "openapi_info"}))
 
 
 def verdict_from_deterministic(

@@ -1,0 +1,299 @@
+import asyncio, json, sys, threading, time
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+ws = Path("/tmp/opencode/m02-adjudication/input/workspace")
+sys.path.insert(0, str(ws / "src"))
+
+import httpx
+
+# ---------- 1. poller failure supervision ----------
+from pingpong.adapters.outbound import kafka as kafka_module
+
+
+class FailingPollProducer:
+    def __init__(self, config):
+        self.config = config
+        self.records = []
+        self.poll_started = threading.Event()
+
+    def produce(self, topic, key=None, value=None, on_delivery=None, **kw):
+        self.records.append((key, on_delivery))
+
+    def poll(self, timeout=0.0):
+        self.poll_started.set()
+        raise RuntimeError("injected poll failure")
+
+    def flush(self, timeout=-1.0):
+        return 0
+
+
+class GoodAdmin:
+    def __init__(self, config, metadata):
+        self.metadata = metadata
+
+    def list_topics(self, topic=None, timeout=-1.0):
+        return self.metadata
+
+
+holder = {}
+
+
+def make_produced(config):
+    holder["fake"] = FailingPollProducer(config)
+    return holder["fake"]
+
+
+kafka_module.Producer = make_produced
+kafka_module.record_event_produced = lambda **kw: None
+topics = list(kafka_module.OUTPUT_TOPICS)
+metadata = SimpleNamespace(
+    topics={
+        t: SimpleNamespace(error=None, partitions={0: SimpleNamespace(error=None, leader=1)})
+        for t in topics
+    }
+)
+kafka_module.AdminClient = lambda config: GoodAdmin(config, metadata)
+adapter = kafka_module.KafkaPublisherAdapter(
+    bootstrap_servers="unused", delivery_timeout_seconds=0.5
+)
+poller = adapter._poller
+poller.join(0.5)
+print("1 poller_failure: poller_alive=", poller.is_alive(), "readiness_ping=", end=" ")
+try:
+    adapter.ping()
+    print("OK (unhealthy poller not reflected)")
+except Exception as e:
+    print(type(e).__name__, e)
+outcome = {}
+
+
+def publish_after_failure():
+    started = time.monotonic()
+    try:
+        adapter._publish(
+            kafka_module.PRIMARY_EVENT_NAME
+            if hasattr(kafka_module, "PRIMARY_EVENT_NAME")
+            else next(iter(kafka_module.EVENT_TOPICS)),
+            {},
+            key="after-failure",
+        )
+    except Exception as e:
+        outcome["error"] = (type(e).__name__, str(e), round(time.monotonic() - started, 3))
+
+
+t = threading.Thread(target=publish_after_failure)
+t.start()
+t.join(2)
+print("1 poller_failure: new_publish_result=", outcome.get("error"), "thread_alive=", t.is_alive())
+adapter.close()
+
+# ---------- 2. worker pool starvation ----------
+from pingpong.bootstrap.app import create_app
+from pingpong.infrastructure.settings import Settings
+
+
+class BlockingPublisher:
+    def __init__(self):
+        self.started = threading.Event()
+        self.release = threading.Event()
+        self.calls = 0
+
+    def close(self):
+        pass
+
+    def ping(self):
+        pass
+
+    def publish_pong(self, data, *, key):
+        self.calls += 1
+        self.started.set()
+        self.release.wait(5.0)
+
+
+async def repro_worker_pool():
+    import anyio
+
+    limiter = anyio.to_thread.current_default_thread_limiter()
+    print("2 worker_pool: default_anyio_thread_tokens=", limiter.total_tokens)
+    publisher = BlockingPublisher()
+    app = create_app(
+        Settings(
+            api_host="127.0.0.1",
+            api_port=8000,
+            log_level="WARNING",
+            kafka_bootstrap_servers="127.0.0.1:9092",
+        ),
+        publisher=publisher,
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://testserver", timeout=20
+    ) as client:
+
+        async def one(i):
+            return await client.post("/ping", json={"message": f"ping {i}"})
+
+        tasks = [asyncio.create_task(one(i)) for i in range(40)]
+        await asyncio.to_thread(publisher.started.wait, 2.0)
+        await asyncio.sleep(0.2)
+        started = time.monotonic()
+        try:
+            resp = await asyncio.wait_for(client.get("/health/live"), timeout=0.5)
+            print(
+                "2 worker_pool: liveness=",
+                resp.status_code,
+                "elapsed=",
+                round(time.monotonic() - started, 3),
+            )
+        except asyncio.TimeoutError:
+            print(
+                "2 worker_pool: liveness BLOCKED >0.5s while 40 publishes held workers (probe timeout budget 3s)"
+            )
+        publisher.release.set()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+asyncio.run(repro_worker_pool())
+
+
+# ---------- 3. request-size pre-parse ----------
+async def repro_body_limit():
+    app = create_app(
+        Settings(
+            api_host="127.0.0.1",
+            api_port=8000,
+            log_level="WARNING",
+            kafka_bootstrap_servers="127.0.0.1:9092",
+        ),
+        publisher=BlockingPublisher(),
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        big = {"message": "a" * 200000}
+        resp = await client.post("/ping", json=big)
+        print(
+            "3 body_limit: 200KB message returned",
+            resp.status_code,
+            "content-type=",
+            resp.headers.get("content-type"),
+        )
+
+        async def chunks():
+            yield b'{"message":"'
+            yield b"a" * 200000
+            yield b'"}'
+
+        resp2 = await client.post(
+            "/ping", content=chunks(), headers={"content-type": "application/json"}
+        )
+        print("3 body_limit: chunked 200KB returned", resp2.status_code)
+
+
+asyncio.run(repro_body_limit())
+
+
+# ---------- 4. readiness deadline & side-effect lookup ----------
+class SlowAdmin:
+    calls = []
+
+    def __init__(self, config):
+        pass
+
+    def list_topics(self, topic=None, timeout=-1.0):
+        SlowAdmin.calls.append((topic, timeout))
+        time.sleep(0.2)
+        return SimpleNamespace(topics={})  # topic always missing
+
+
+kafka_module.AdminClient = SlowAdmin
+adapter = kafka_module.KafkaPublisherAdapter(
+    bootstrap_servers="unused", delivery_timeout_seconds=0.5
+)
+started = time.monotonic()
+try:
+    adapter.ping(timeout=0.6)
+except Exception as e:
+    print(
+        "4 readiness: error=",
+        type(e).__name__,
+        "elapsed=",
+        round(time.monotonic() - started, 3),
+        "list_topics_calls=",
+        SlowAdmin.calls,
+    )
+adapter.close()
+
+
+# ---------- 5. late ack metric ----------
+class LateAckProducer:
+    def __init__(self, config):
+        self.cb = None
+
+    def produce(self, topic, key=None, value=None, on_delivery=None, **kw):
+        self.cb = on_delivery
+
+    def poll(self, timeout=0.0):
+        pass
+
+    def flush(self, timeout=-1.0):
+        return 0
+
+
+producer_holder = {}
+
+
+def make_late(config):
+    producer_holder["p"] = LateAckProducer(config)
+    return producer_holder["p"]
+
+
+kafka_module.Producer = make_late
+counts = []
+kafka_module.record_event_produced = lambda **kw: counts.append(kw)
+adapter = kafka_module.KafkaPublisherAdapter(
+    bootstrap_servers="unused", delivery_timeout_seconds=0.2
+)
+outcome = {}
+
+
+def pub():
+    try:
+        adapter._publish(next(iter(kafka_module.EVENT_TOPICS)), {}, key="late")
+    except Exception as e:
+        outcome["error"] = type(e).__name__
+
+
+t = threading.Thread(target=pub)
+t.start()
+t.join(1)
+producer_holder["p"].cb(None, None)  # late broker ack after HTTP timeout
+time.sleep(0.05)
+print("5 late_ack: publish_result=", outcome, "produced_metric_increments=", len(counts))
+adapter.close()
+
+# ---------- 6. OpenAPI metadata drift ----------
+app = create_app(
+    Settings(
+        api_host="127.0.0.1",
+        api_port=8000,
+        log_level="WARNING",
+        kafka_bootstrap_servers="127.0.0.1:9092",
+    ),
+    publisher=BlockingPublisher(),
+)
+served_title = app.openapi()["info"]["title"]
+import yaml
+
+source_title = yaml.safe_load(
+    (Path("/tmp/opencode/m02-adjudication/input/spec/contracts/openapi.yaml")).read_text()
+)["info"]["title"]
+print(
+    "6 openapi_title: served=",
+    repr(served_title),
+    "source_contract=",
+    repr(source_title),
+    "mismatch=",
+    served_title != source_title,
+)

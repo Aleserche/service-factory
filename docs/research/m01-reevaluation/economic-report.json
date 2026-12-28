@@ -1,0 +1,457 @@
+{
+  "accounting_distinctions": {
+    "actual_charge": "Unavailable; no provider invoice or billing export was accessed. Estimated costs are not actual charges.",
+    "estimated_cost": "Cost computed from measured usage and the frozen vendor-list pricing catalog; generation cost coverage complete for 3/3 attempts and 83/83 requests.",
+    "measured_usage": "Provider-reported token usage and physical request rows in the durable per-run request ledger (83/83 requests have provider-reported usage; cache_write token field is partial/unavailable for some requests, while input/output/total tokens are measured).",
+    "provider_reported_cost": "Unavailable for all generation requests.",
+    "review_cost": "Measured reviewer token usage and duration are available; monetary review cost is unavailable for tariff/actual-charge purposes because session-reported cost is $0.0 and no approved reviewer model tariff is in the catalog."
+  },
+  "experiment_id": "m01-reeval-20261228T184345Z",
+  "generated_at": "2026-12-28T18:57:00Z",
+  "generation_only": {
+    "accepted_services": 2,
+    "attempts": 3,
+    "by_model": [
+      {
+        "acceptance": "Rejected",
+        "cache_hit_ratio": 0.8550698899906685,
+        "caf": 7.757652422223336,
+        "cost_coverage": {
+          "estimated": 15,
+          "provider_reported": 0,
+          "requests": 15,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "cost_status": "estimated",
+        "estimated_cost_usd": 0.013456182,
+        "model": "Muse Ember 1.1",
+        "model_id": "muse-ember-1.1",
+        "physical_requests": 15,
+        "pricing_sources": [
+          "meta-model-api"
+        ],
+        "pricing_versions": [
+          "2026-12-28"
+        ],
+        "run_id": "20261228T184403Z-pingpong-210c82",
+        "tokens": {
+          "cached_input_tokens": 264816.0,
+          "input_tokens": 309701.0,
+          "output_tokens": 27956.0,
+          "reasoning_tokens": 20776.0
+        },
+        "wall_clock_s": 138.516
+      },
+      {
+        "acceptance": "Accepted",
+        "cache_hit_ratio": 0.9530498877571321,
+        "caf": 24.45038207441395,
+        "cost_coverage": {
+          "estimated": 44,
+          "provider_reported": 0,
+          "requests": 44,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "cost_status": "estimated",
+        "estimated_cost_usd": 0.019406939,
+        "model": "Hy4.1 Flash",
+        "model_id": "hy4-flash",
+        "physical_requests": 44,
+        "pricing_sources": [
+          "tencent-tokenhub"
+        ],
+        "pricing_versions": [
+          "2026-12-28"
+        ],
+        "run_id": "20261228T184403Z-pingpong-60924b",
+        "tokens": {
+          "cached_input_tokens": 1350912.0,
+          "input_tokens": 1417462.0,
+          "output_tokens": 38063.0,
+          "reasoning_tokens": 19202.0
+        },
+        "wall_clock_s": 408.191
+      },
+      {
+        "acceptance": "Accepted",
+        "cache_hit_ratio": 0.9213741617656633,
+        "caf": 14.614045868104423,
+        "cost_coverage": {
+          "estimated": 24,
+          "provider_reported": 0,
+          "requests": 24,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "cost_status": "estimated",
+        "estimated_cost_usd": 0.045915288,
+        "model": "DeepSeek V4.1 Flash 1214",
+        "model_id": "deepseek-v4.1-flash",
+        "physical_requests": 24,
+        "pricing_sources": [
+          "deepseek-pricing-offpeak"
+        ],
+        "pricing_versions": [
+          "2026-12-28"
+        ],
+        "run_id": "20261228T184403Z-pingpong-9ceec0",
+        "tokens": {
+          "cached_input_tokens": 679296.0,
+          "input_tokens": 737264.0,
+          "output_tokens": 58637.0,
+          "reasoning_tokens": 39605.0
+        },
+        "wall_clock_s": 368.313
+      }
+    ],
+    "cohort_report_reference": "docs/live-runs/economics/2026-12-28-m01-reevaluation.json",
+    "cost_coverage": {
+      "complete": 3,
+      "total": 3
+    },
+    "cost_status": "estimated",
+    "failed_attempts": 0,
+    "kpis": {
+      "acceptance_rate_among_all_attempts": {
+        "denominator": 3,
+        "note": "equal numerically here because all three attempts succeeded and were reviewed; kept separate by definition",
+        "numerator": 2,
+        "status": "measured",
+        "value": 0.6666666666666666
+      },
+      "acceptance_rate_among_reviewed_services": {
+        "denominator": 3,
+        "numerator": 2,
+        "status": "measured",
+        "value": 0.6666666666666666
+      },
+      "cache_hit_ratio": {
+        "aggregate_cached_over_input": 0.931261,
+        "per_run": {
+          "deepseek-v4.1-flash": 0.9213741617656633,
+          "hy4-flash": 0.9530498877571321,
+          "muse-ember-1.1": 0.8550698899906685
+        },
+        "status": "measured",
+        "unweighted_mean": 0.909831
+      },
+      "context_amplification_factor": {
+        "basis": "char_div_4_v1 context proxy; see per-run values",
+        "mean": 15.607,
+        "per_run": {
+          "deepseek-v4.1-flash": 14.614045868104423,
+          "hy4-flash": 24.45038207441395,
+          "muse-ember-1.1": 7.757652422223336
+        },
+        "status": "estimated"
+      },
+      "cost_per_accepted_service": {
+        "coverage": {
+          "complete": 3,
+          "total": 3
+        },
+        "denominator": 2,
+        "numerator": 0.078778409,
+        "pricing_versions": [
+          "2026-12-28"
+        ],
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0393892045
+      },
+      "cost_per_attempt": {
+        "coverage": {
+          "complete": 3,
+          "total": 3
+        },
+        "denominator": 3,
+        "numerator": 0.078778409,
+        "pricing_versions": [
+          "2026-12-28"
+        ],
+        "reason": null,
+        "status": "estimated",
+        "value": 0.026259469666666663
+      },
+      "cost_per_quality_level": {
+        "coverage": {
+          "complete": 3,
+          "total": 3
+        },
+        "denominator": 2,
+        "numerator": 0.078778409,
+        "pricing_versions": [
+          "2026-12-28"
+        ],
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0393892045
+      },
+      "cost_per_successful_run": {
+        "coverage": {
+          "complete": 3,
+          "total": 3
+        },
+        "denominator": 3,
+        "numerator": 0.078778409,
+        "pricing_versions": [
+          "2026-12-28"
+        ],
+        "reason": null,
+        "status": "estimated",
+        "value": 0.026259469666666663
+      },
+      "failed_attempt_cost_usd": {
+        "coverage": {
+          "complete": 3,
+          "total": 3
+        },
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "failure_waste_ratio": {
+        "coverage": {
+          "complete": 3,
+          "total": 3
+        },
+        "denominator": 0.078778409,
+        "numerator": 0.0,
+        "pricing_versions": [
+          "2026-12-28"
+        ],
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "first_pass_success_rate": {
+        "denominator": 3,
+        "numerator": 3,
+        "reason": null,
+        "status": "measured",
+        "value": 1.0
+      },
+      "gate_pass_rate_attempts": {
+        "denominator": 3,
+        "note": "all three attempts passed G1-G9; all 9 final gate results passed for each attempt",
+        "numerator": 3,
+        "status": "measured",
+        "value": 1.0
+      },
+      "orchestration_span_launch_to_last_end_s": 439.0,
+      "overall_attempt_success_rate": {
+        "denominator": 3,
+        "numerator": 3,
+        "reason": null,
+        "status": "measured",
+        "value": 1.0
+      },
+      "repair_overhead": {
+        "note": "one repair cycle on Hy4.1 Flash (verifier_repair)",
+        "repair_attempts_total": 1,
+        "repair_cost_ratio": {
+          "coverage": {
+            "complete": 3,
+            "total": 3
+          },
+          "denominator": 0.078778409,
+          "numerator": 0.000999022,
+          "pricing_versions": [
+            "2026-12-28"
+          ],
+          "reason": null,
+          "status": "estimated",
+          "value": 0.012681418839012096
+        },
+        "repair_cost_usd": 0.000999022,
+        "status": "estimated"
+      },
+      "retry_overhead": {
+        "note": "one schema retry on DeepSeek V4.1 Flash",
+        "retry_cost_usd": 0.00021222000000000002,
+        "retry_overhead_ratio": {
+          "coverage": {
+            "complete": 3,
+            "total": 3
+          },
+          "denominator": 0.078778409,
+          "numerator": 0.00021222000000000002,
+          "pricing_versions": [
+            "2026-12-28"
+          ],
+          "reason": null,
+          "status": "estimated",
+          "value": 0.002693885325863842
+        },
+        "schema_retries_total": 1,
+        "status": "estimated"
+      },
+      "time_per_accepted_service_active_s": {
+        "denominator": 2,
+        "note": "sum of active generation wall-clock across all three attempts divided by 2 accepted services",
+        "numerator": 915.02,
+        "status": "measured",
+        "value": 457.51
+      },
+      "time_per_accepted_service_makespan_s": {
+        "denominator": 2,
+        "note": "parallel series makespan divided by 2 accepted services; not a serial benchmark",
+        "numerator": 436.0,
+        "status": "measured",
+        "value": 218.0
+      },
+      "time_per_successful_service_s": {
+        "denominator": 3,
+        "numerator": 915.02,
+        "pricing_versions": [
+          "2026-12-28"
+        ],
+        "reason": null,
+        "status": "estimated",
+        "value": 305.00666666666666
+      },
+      "total_experiment_makespan_s": 436.0
+    },
+    "rejected_services": 1,
+    "reviewed_services": 3,
+    "successful_attempts": 3,
+    "total_estimated_cost_usd": 0.078778409,
+    "total_physical_provider_requests": 83,
+    "usage_totals": {
+      "cache_write_tokens": {
+        "note": "cache_write tokens measured as 0 for one run; absent for others; not folded into input/output",
+        "status": "unavailable_partial"
+      },
+      "cached_input_tokens": 2295024.0,
+      "input_tokens": 2464427.0,
+      "output_tokens": 124656.0,
+      "physical_request_count_status": "verified",
+      "provider_usage_sources": {
+        "provider_reported": 83
+      },
+      "reasoning_tokens": 79583.0,
+      "total_tokens": 2589083.0
+    }
+  },
+  "independent_review": {
+    "cost_status": {
+      "note": "OpenCode session records report $0.0 for gpt-6.2-sol; no approved reviewer tariff exists in the experiment pricing catalog; actual incremental charge is unavailable.",
+      "reason": "reviewer_tariff_unavailable",
+      "session_reported_cost_sum": 0.0,
+      "status": "unavailable"
+    },
+    "estimated_tariff_cost_usd": null,
+    "parallel": true,
+    "parallel_wall_clock_s": 141.753,
+    "reviewed_services": 3,
+    "reviewer_model": "openai/gpt-6.2-sol",
+    "session_reported_cost_usd": 0.0,
+    "sessions": [
+      {
+        "agent": "final-reviewer",
+        "duration_s": 134.03,
+        "ended_at": "2026-12-28T18:55:05Z",
+        "label": "R1",
+        "model": {
+          "id": "gpt-6.2-sol",
+          "providerID": "openai"
+        },
+        "model_under_review": "deepseek-v4.1-flash",
+        "run_id": "20261228T184403Z-pingpong-9ceec0",
+        "session_id": "ses_d42007245ffeqeOlsp7VH5Z5hD",
+        "session_reported_cost": 0.0,
+        "started_at": "2026-12-28T18:52:51Z",
+        "tokens": {
+          "cache_read": 464194,
+          "cache_write": 0,
+          "input": 73426,
+          "output": 4565,
+          "reasoning": 1179
+        },
+        "tool_calls_count": 24
+      },
+      {
+        "agent": "final-reviewer",
+        "duration_s": 141.741,
+        "ended_at": "2026-12-28T18:55:13Z",
+        "label": "R2",
+        "model": {
+          "id": "gpt-6.2-sol",
+          "providerID": "openai"
+        },
+        "model_under_review": "muse-ember-1.1",
+        "run_id": "20261228T184403Z-pingpong-210c82",
+        "session_id": "ses_d42007244ffeU7mJOPrCOcoRl0",
+        "session_reported_cost": 0.0,
+        "started_at": "2026-12-28T18:52:51Z",
+        "tokens": {
+          "cache_read": 456934,
+          "cache_write": 0,
+          "input": 62032,
+          "output": 4738,
+          "reasoning": 1182
+        },
+        "tool_calls_count": 27
+      },
+      {
+        "agent": "final-reviewer",
+        "duration_s": 132.749,
+        "ended_at": "2026-12-28T18:55:04Z",
+        "label": "R3",
+        "model": {
+          "id": "gpt-6.2-sol",
+          "providerID": "openai"
+        },
+        "model_under_review": "hy4-flash",
+        "run_id": "20261228T184403Z-pingpong-60924b",
+        "session_id": "ses_d42007243ffeelF9JdU7Q81KbK",
+        "session_reported_cost": 0.0,
+        "started_at": "2026-12-28T18:52:51Z",
+        "tokens": {
+          "cache_read": 493565,
+          "cache_write": 0,
+          "input": 95349,
+          "output": 4799,
+          "reasoning": 862
+        },
+        "tool_calls_count": 21
+      }
+    ],
+    "sum_session_durations_s": 408.52,
+    "tokens": {
+      "cache_read": 1414693,
+      "cache_write": 0,
+      "input": 230807,
+      "output": 14102,
+      "reasoning": 3223
+    }
+  },
+  "pricing_catalog": {
+    "basis": "off-peak / base rates; run window is outside DeepSeek 06:00-10:00 UTC peak",
+    "file": "config/pricing.json",
+    "pricing_version": "2026-12-28",
+    "sha256": "sha256:e2161a867ac6a1fa2dafc9f122d417c5b8514c89a06d58d56556893d84711815",
+    "source": "vendor-list-2026-12-28"
+  },
+  "schema_version": "1",
+  "total_acceptance_pipeline": {
+    "actual_charge_usd": null,
+    "cost_per_accepted_service_generation_only_usd": 0.0393892045,
+    "cost_per_accepted_service_total_pipeline": {
+      "reason": "independent_review_cost_unavailable",
+      "status": "unavailable",
+      "value": null
+    },
+    "generation_only_estimated_cost_usd": 0.078778409,
+    "generation_only_lower_bound_usd": 0.078778409,
+    "independent_review_cost_reason": "reviewer_tariff_unavailable",
+    "independent_review_cost_status": "unavailable",
+    "independent_review_estimated_cost_usd": null,
+    "note": "Generation-only estimated cost is complete. Total acceptance pipeline monetary cost cannot be stated because independent review monetary cost is unavailable; reviewer usage/time are reported separately.",
+    "total_estimated_cost_reason": "independent_review_cost_unavailable",
+    "total_estimated_cost_status": "unavailable",
+    "total_estimated_cost_usd": null
+  }
+}

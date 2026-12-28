@@ -1,0 +1,9 @@
+1 poller_failure: poller_alive= False readiness_ping= OK (unhealthy poller not reflected)
+1 poller_failure: new_publish_result= ('EventPublishError', 'event publish timed out', 0.5) thread_alive= False
+2 worker_pool: default_anyio_thread_tokens= 40
+2 worker_pool: liveness BLOCKED >0.5s while 40 publishes held workers (probe timeout budget 3s)
+3 body_limit: 200KB message returned 422 content-type= application/problem+json
+3 body_limit: chunked 200KB returned 422
+4 readiness: error= RuntimeError elapsed= 0.4 list_topics_calls= [(None, 0.6), ('pingpong.pongs.v1', 0.6)]
+5 late_ack: publish_result= {'error': 'EventPublishError'} produced_metric_increments= 0
+6 openapi_title: served= 'pingpong API' source_contract= 'PingPong' mismatch= True

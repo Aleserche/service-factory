@@ -1,0 +1,3792 @@
+{
+  "acceptance": {
+    "acceptance_rate_among_reviewed": 0.666667,
+    "acceptance_rule": {
+      "max_critical_findings": 0,
+      "max_high_findings": 0,
+      "overall_score_min": 7.0,
+      "rule": "Accepted iff overall >= 7.0 and zero Critical/High findings and no unresolved core contract violation",
+      "unresolved_core_contract_violations": 0
+    },
+    "accepted_services": 2,
+    "experiment_id": "m01-reeval-20261228T184345Z",
+    "experiment_manifest_sha256": "sha256:46d5f362dda2c6813893c172336fdd1d5acb958a23c11f386da2c8f9fa76e486",
+    "factory_git_sha": "a0bbe78db08181f44c2cc524843445c4880f2411",
+    "original_m01_verdicts": "unchanged: 0/3 accepted (S1 6.5, S2 6.3, S3 6.2 all Rejected)",
+    "records": [
+      {
+        "accepted": true,
+        "confirmed_blockers": 0,
+        "dimensions": {
+          "Architecture & maintainability": 8.0,
+          "Correctness & robustness": 6.0,
+          "Functional fidelity": 8.0,
+          "Operability": 7.0,
+          "Security & observability": 6.0,
+          "Test quality": 7.0
+        },
+        "disproven_blockers": 0,
+        "factory_git_sha": "a0bbe78db08181f44c2cc524843445c4880f2411",
+        "final_verdict": "Accepted",
+        "finding_counts": {
+          "Low": 2,
+          "Medium": 6
+        },
+        "model": "DeepSeek V4.1 Flash 1214",
+        "model_id": "deepseek-v4.1-flash",
+        "notes": "No Critical/High findings; overall meets threshold. Shared worker-pool risk classified Medium by this reviewer (same shared protected code as R2 where it was High); recorded as inter-rater severity limitation.",
+        "overall_score": 7.0,
+        "primary_verification": "confirmed blocker in R2 (synchronous publish blocks shared worker pool; probes can starve); no Critical/High blockers in R1/R3; score arithmetic and citations validated.",
+        "primary_verification_completed_at": "2026-12-28T18:56:00Z",
+        "provider": "opencode",
+        "quality_threshold": 7.0,
+        "review_completed_at": "2026-12-28T18:55:05Z",
+        "review_evidence": "docs/research/m01-reevaluation/reviews/R1.md",
+        "review_evidence_sha256": "sha256:bc46e3c371a0e2166ea88a98f6a52fb290cbc255a547566530f762cb0faf74fc",
+        "review_label": "R1",
+        "reviewer_identity": "m01-reeval-independent-reviewer (final-reviewer agent, fresh isolated context, openai/gpt-6.2-sol)",
+        "reviewer_model_record": {
+          "id": "gpt-6.2-sol",
+          "providerID": "openai"
+        },
+        "reviewer_session_id": "ses_d42007245ffeqeOlsp7VH5Z5hD",
+        "reviewer_verdict": "Accepted",
+        "rubric": {
+          "path": "docs/research/m01/RUBRIC.md",
+          "sha256": "sha256:623647773652576e66f64c504339ca888c7a71c4794a8d60ddccbaa6de5c0c6f"
+        },
+        "rule_checks": {
+          "no_unresolved_core_contract_violation": true,
+          "overall_score_ge_7_0": true,
+          "zero_critical_findings": true,
+          "zero_high_findings": true
+        },
+        "rule_outcome_consistent_with_reviewer_verdict": true,
+        "run_id": "20261228T184403Z-pingpong-9ceec0",
+        "snapshot_digest_method": "find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum (workspace excluding .factory)",
+        "unresolved_core_contract_violations": 0,
+        "workspace_snapshot_digest": "sha256:c63dfc8beb53adfc474c94a51e0201fae95c362ca1a42b15b7fa75471b585182"
+      },
+      {
+        "accepted": false,
+        "confirmed_blockers": 1,
+        "dimensions": {
+          "Architecture & maintainability": 8.0,
+          "Correctness & robustness": 6.0,
+          "Functional fidelity": 8.0,
+          "Operability": 6.0,
+          "Security & observability": 6.0,
+          "Test quality": 7.0
+        },
+        "disproven_blockers": 0,
+        "factory_git_sha": "a0bbe78db08181f44c2cc524843445c4880f2411",
+        "final_verdict": "Rejected",
+        "finding_counts": {
+          "High": 1,
+          "Low": 2,
+          "Medium": 5
+        },
+        "model": "Muse Ember 1.1",
+        "model_id": "muse-ember-1.1",
+        "notes": "R2 High blocker confirmed; overall 6.8 below 7.0 and one High finding. Shared worker-pool risk also present in the identical protected code of R1/R3, where reviewers classified it Medium; recorded as inter-rater severity limitation.",
+        "overall_score": 6.8,
+        "primary_verification": "confirmed blocker in R2 (synchronous publish blocks shared worker pool; probes can starve); no Critical/High blockers in R1/R3; score arithmetic and citations validated.",
+        "primary_verification_completed_at": "2026-12-28T18:56:00Z",
+        "provider": "opencode",
+        "quality_threshold": 7.0,
+        "review_completed_at": "2026-12-28T18:55:13Z",
+        "review_evidence": "docs/research/m01-reevaluation/reviews/R2.md",
+        "review_evidence_sha256": "sha256:96d236bd4350b3a954d701e82f66403684ffd8b55d61b4d5d9cce37f2d0c8fa6",
+        "review_label": "R2",
+        "reviewer_identity": "m01-reeval-independent-reviewer (final-reviewer agent, fresh isolated context, openai/gpt-6.2-sol)",
+        "reviewer_model_record": {
+          "id": "gpt-6.2-sol",
+          "providerID": "openai"
+        },
+        "reviewer_session_id": "ses_d42007244ffeU7mJOPrCOcoRl0",
+        "reviewer_verdict": "Rejected",
+        "rubric": {
+          "path": "docs/research/m01/RUBRIC.md",
+          "sha256": "sha256:623647773652576e66f64c504339ca888c7a71c4794a8d60ddccbaa6de5c0c6f"
+        },
+        "rule_checks": {
+          "no_unresolved_core_contract_violation": true,
+          "overall_score_ge_7_0": false,
+          "zero_critical_findings": true,
+          "zero_high_findings": false
+        },
+        "rule_outcome_consistent_with_reviewer_verdict": true,
+        "run_id": "20261228T184403Z-pingpong-210c82",
+        "snapshot_digest_method": "find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum (workspace excluding .factory)",
+        "unresolved_core_contract_violations": 0,
+        "workspace_snapshot_digest": "sha256:5d44aebb6cae4be6fe6625fc6e89b21de9e2efe59cafa12405b5328014f21358"
+      },
+      {
+        "accepted": true,
+        "confirmed_blockers": 0,
+        "dimensions": {
+          "Architecture & maintainability": 8.0,
+          "Correctness & robustness": 7.0,
+          "Functional fidelity": 8.0,
+          "Operability": 7.0,
+          "Security & observability": 6.0,
+          "Test quality": 7.0
+        },
+        "disproven_blockers": 0,
+        "factory_git_sha": "a0bbe78db08181f44c2cc524843445c4880f2411",
+        "final_verdict": "Accepted",
+        "finding_counts": {
+          "Low": 3,
+          "Medium": 6
+        },
+        "model": "Hy4.1 Flash",
+        "model_id": "hy4-flash",
+        "notes": "No Critical/High findings; overall meets threshold. Shared worker-pool risk classified Medium by this reviewer (same shared protected code as R2 where it was High); recorded as inter-rater severity limitation.",
+        "overall_score": 7.2,
+        "primary_verification": "confirmed blocker in R2 (synchronous publish blocks shared worker pool; probes can starve); no Critical/High blockers in R1/R3; score arithmetic and citations validated.",
+        "primary_verification_completed_at": "2026-12-28T18:56:00Z",
+        "provider": "opencode",
+        "quality_threshold": 7.0,
+        "review_completed_at": "2026-12-28T18:55:04Z",
+        "review_evidence": "docs/research/m01-reevaluation/reviews/R3.md",
+        "review_evidence_sha256": "sha256:9c7e57765ee5f803152ef721b217804e367fbf47e04e6bf3519d3a9047ae3333",
+        "review_label": "R3",
+        "reviewer_identity": "m01-reeval-independent-reviewer (final-reviewer agent, fresh isolated context, openai/gpt-6.2-sol)",
+        "reviewer_model_record": {
+          "id": "gpt-6.2-sol",
+          "providerID": "openai"
+        },
+        "reviewer_session_id": "ses_d42007243ffeelF9JdU7Q81KbK",
+        "reviewer_verdict": "Accepted",
+        "rubric": {
+          "path": "docs/research/m01/RUBRIC.md",
+          "sha256": "sha256:623647773652576e66f64c504339ca888c7a71c4794a8d60ddccbaa6de5c0c6f"
+        },
+        "rule_checks": {
+          "no_unresolved_core_contract_violation": true,
+          "overall_score_ge_7_0": true,
+          "zero_critical_findings": true,
+          "zero_high_findings": true
+        },
+        "rule_outcome_consistent_with_reviewer_verdict": true,
+        "run_id": "20261228T184403Z-pingpong-60924b",
+        "snapshot_digest_method": "find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum (workspace excluding .factory)",
+        "unresolved_core_contract_violations": 0,
+        "workspace_snapshot_digest": "sha256:3fe19ce79672b44fa1a582db9ef38839c9640277aa5a9b8a21ea851e272e86fd"
+      }
+    ],
+    "rejected_services": 1,
+    "reviewed_services": 3,
+    "rubric_sha256": "sha256:623647773652576e66f64c504339ca888c7a71c4794a8d60ddccbaa6de5c0c6f",
+    "schema_version": "1"
+  },
+  "artifacts": {
+    "acceptance": [
+      "acceptance-records.json",
+      "acceptance-records.md"
+    ],
+    "before_after": [
+      "before-after.json",
+      "before-after.md"
+    ],
+    "economics": [
+      "economic-report.json",
+      "economic-report.md"
+    ],
+    "failure_registry": [
+      "failure-registry.json",
+      "failure-registry.md"
+    ],
+    "infrastructure": [
+      "infrastructure-report.json",
+      "infrastructure-report.md"
+    ],
+    "isolation": [
+      "isolation-report.json",
+      "isolation-report.md"
+    ],
+    "live_run_evidence": "docs/live-runs/m01-reevaluation/<model_id>/ and docs/live-runs/economics/2026-12-28-m01-reevaluation.*",
+    "manifest": [
+      "experiment-manifest.json",
+      "experiment-manifest.md"
+    ],
+    "per_run": [
+      "per-run-summaries.json",
+      "per-run-summaries.md"
+    ],
+    "reviews": [
+      "reviews/R1.md",
+      "reviews/R2.md",
+      "reviews/R3.md"
+    ],
+    "timeline": [
+      "execution-timeline.json",
+      "execution-timeline.md"
+    ]
+  },
+  "before_after": {
+    "acceptance_summary": {
+      "acceptance_rate_among_all_attempts": "2/3 = 0.666667 (all three attempts succeeded and were reviewed; reported separately from reviewed-services rate)",
+      "acceptance_rate_among_reviewed": 0.666667,
+      "accepted_services": 2,
+      "rejected_services": 1,
+      "reviewed_services": 3
+    },
+    "after_source": "docs/research/m01-reevaluation/acceptance-records.json and reviews/R*.md",
+    "before_source": "docs/research/m01/SUMMARY.md (original M01 baseline; verdicts unchanged)",
+    "experiment_id": "m01-reeval-20261228T184345Z",
+    "failure_classes": [
+      {
+        "class": "producer-wide-delivery-ack",
+        "evidence": "All three live snapshots contain _Delivery per-record state, a shared poll loop, bounded per-record wait and shutdown-only flush (src/pingpong/adapters/outbound/kafka.py:56-144,173-177); deterministic mutation evidence in remediation VERIFICATION/REPRODUCTION; no reviewer reproduced producer-wide flush.",
+        "id": "M01-F01",
+        "severity": "High",
+        "status": "Confirmed fixed"
+      },
+      {
+        "class": "unbounded-http-metric-cardinality",
+        "evidence": "All three snapshots contain fixed unmatched route label, method allowlist/OTHER and status normalization (src/pingpong/infrastructure/metrics.py:23-26,51-82); reviewers confirm bounded labels; no finding reproduced.",
+        "id": "M01-F02",
+        "severity": "High",
+        "status": "Confirmed fixed"
+      },
+      {
+        "class": "readiness-ignores-output-topic",
+        "evidence": "All snapshots validate OUTPUT_TOPICS, topic errors and partition leaders (kafka.py:146-171); reviewers do not report topic-blind readiness. New sibling readiness timeout/poller findings are recorded separately.",
+        "id": "M01-F03",
+        "severity": "Medium",
+        "status": "Confirmed fixed"
+      },
+      {
+        "class": "served-openapi-drifts-from-spec",
+        "evidence": "Canonical OPENAPI_CONTRACT generated and served (infrastructure/openapi.py exists; bootstrap/app.py:27,219-220); reviewers report only Low metadata title drift (PingPong vs pingpong API) and a self-referential test oracle; executable paths/response schemas are no longer FastAPI-derived. Metadata normalization is a documented remediation limitation.",
+        "id": "M01-F04",
+        "severity": "Medium",
+        "status": "Confirmed fixed"
+      },
+      {
+        "class": "delivery-and-contract-tests-too-weak",
+        "evidence": "Per-record/overlap/delayed callback coverage was added and runs (tests/integration/test_runtime_surfaces.py), but all reviewers still flag that the real-broker test returns on the first matching record and the exactly-one assertion is only on a fake enqueue list (tests/integration/test_contract.py:631-647,758-769; runtime:287-301).",
+        "id": "M01-F05",
+        "severity": "Medium",
+        "status": "Reproduced (residual)"
+      },
+      {
+        "class": "example-env-breaks-startup",
+        "evidence": ".env.example has valid defaults; settings uses env_ignore_empty=True; no reviewer finding.",
+        "id": "M01-F06",
+        "severity": "Medium",
+        "status": "Confirmed fixed"
+      },
+      {
+        "class": "kubernetes-prerequisites-undocumented",
+        "evidence": "Generated README documents image placeholder, kafka-connection Secret, topic provisioning and readiness limits; no reviewer finding.",
+        "id": "M01-F07",
+        "severity": "Medium",
+        "status": "Confirmed fixed"
+      },
+      {
+        "class": "dod-timeout-ignored",
+        "evidence": "Generated contract test loads tests/fixtures/dod_checks.json and computes timeout_s = max(declared); no reviewer finding.",
+        "id": "M01-F08",
+        "severity": "Low",
+        "status": "Confirmed fixed"
+      },
+      {
+        "class": "unused-consumer-scaffolding",
+        "evidence": "Producer-only snapshots have no production consumer entrypoint/port; remaining consumer text is test support/documentation only; no reviewer finding.",
+        "id": "M01-F09",
+        "severity": "Low",
+        "status": "Confirmed fixed"
+      },
+      {
+        "class": "embedded-dod-definition-drift",
+        "evidence": "DoD fixture is single-source (tests/fixtures/dod_checks.json loaded by contract test); OpenAPI metadata/oracle residual Low is recorded as a new finding; domain/transport representations remain a documented limitation.",
+        "id": "M01-F10",
+        "severity": "Low",
+        "status": "Confirmed fixed"
+      },
+      {
+        "class": "problem-response-drops-headers",
+        "evidence": "Problem helper forwards headers and HTTPException handler pass exc.headers; runtime test test_http_exception_headers_are_preserved present; no reviewer finding.",
+        "id": "M01-F11",
+        "severity": "Low",
+        "status": "Confirmed fixed"
+      },
+      {
+        "class": "unhandled-500-bypasses-metrics",
+        "evidence": "Middleware records status 500 before reraising; runtime test test_http_internal_errors_are_recorded present; no reviewer finding.",
+        "id": "M01-F12",
+        "severity": "Low",
+        "status": "Confirmed fixed"
+      },
+      {
+        "class": "docker-build-context-leaks-dotenv",
+        "evidence": ".dockerignore excludes .env and .env.* while retaining .env.example in all snapshots; no reviewer finding.",
+        "id": "M01-F13",
+        "severity": "Low",
+        "status": "Confirmed fixed"
+      }
+    ],
+    "metrics": [
+      {
+        "after": "2/3",
+        "after_detail": "R1 DeepSeek 7.0 Accepted; R3 Hy4 7.2 Accepted; R2 Muse 6.8 Rejected",
+        "before": "0/3",
+        "metric": "Accepted services"
+      },
+      {
+        "after": "1",
+        "after_detail": "1 High finding in R2; the same shared worker-pool risk was reported as Medium in R1/R3 (inter-rater severity disagreement). Critical findings: 0",
+        "before": "6",
+        "metric": "High finding manifestations"
+      },
+      {
+        "after": "7.00",
+        "after_detail": "R1 7.0, R2 6.8, R3 7.2 (mean 7.000000)",
+        "before": "6.33",
+        "metric": "Mean quality score"
+      },
+      {
+        "after": "3/3 reviewed services",
+        "after_detail": "All three attempts passed G1-G9; historically the baseline series had 3/11 attempts pass (the 3 reviewed services are the successful subset).",
+        "before": "3/3 reviewed services",
+        "metric": "Gate pass rate"
+      },
+      {
+        "after": "$0.039389 estimated (generation-only)",
+        "after_detail": "All generation attempts incl. failures: $0.078778409 / 2 accepted. Total pipeline CPAS unavailable because independent review monetary cost unavailable (zero-denominator baseline reason: 0 accepted).",
+        "before": "Unavailable",
+        "metric": "Cost per Accepted Service"
+      }
+    ],
+    "new_review_findings": [
+      {
+        "failure_class": "worker-pool-probe-starvation",
+        "id": "NEW-01",
+        "manifestations": 3,
+        "severity_by_review": {
+          "R1": "Medium",
+          "R2": "High",
+          "R3": "Medium"
+        },
+        "shared_origin": true,
+        "summary": "Synchronous /ping blocks up to 10s while sync liveness/readiness/metrics handlers share the same FastAPI worker pool; probe timeouts can starve a healthy process. Confirmed in R2 source verification; severity disagreement recorded."
+      },
+      {
+        "failure_class": "poller-failure-unsupervised",
+        "id": "NEW-02",
+        "manifestations": 3,
+        "severity_by_review": {
+          "R1": "Medium",
+          "R2": "Medium",
+          "R3": "Medium"
+        },
+        "shared_origin": true,
+        "summary": "Any exception in Kafka _poll_loop silently exits the only callback poller; readiness checks separate AdminClient metadata and does not detect it; pending/future publishes time out."
+      },
+      {
+        "failure_class": "unbounded-request-body-before-parse",
+        "id": "NEW-03",
+        "manifestations": 3,
+        "severity_by_review": {
+          "R1": "Medium",
+          "R2": "Medium",
+          "R3": "Medium"
+        },
+        "shared_origin": true,
+        "summary": "Field max_length=256 is enforced only after FastAPI parses JSON; no pre-parse byte limit exists in the app/ingress."
+      },
+      {
+        "failure_class": "readiness-timeout-budget-and-side-effect",
+        "id": "NEW-04",
+        "manifestations": 3,
+        "severity_by_review": {
+          "R1": "Medium",
+          "R2": "Medium",
+          "R3": "Medium"
+        },
+        "shared_origin": true,
+        "summary": "Readiness can make two sequential 2s metadata calls (4s budget) while Compose/Kubernetes probe clients time out at 2s/3s; a readiness lookup may create a missing topic on auto-creation brokers."
+      },
+      {
+        "failure_class": "late-ack-metric-and-undifferentiated-503-logging",
+        "id": "NEW-05",
+        "manifestations": 3,
+        "severity_by_review": {
+          "R1": "Medium",
+          "R2": "Medium",
+          "R3": "Low"
+        },
+        "shared_origin": true,
+        "summary": "events_produced_total increments only in the waiting request thread, so a late positive callback after timeout is uncounted; 503 logs collapse enqueue error/delivery error/timeout and omit the response trace_id."
+      },
+      {
+        "failure_class": "openapi-metadata-drift-and-self-referential-test",
+        "id": "NEW-06",
+        "manifestations": 3,
+        "severity_by_review": {
+          "R1": "Low",
+          "R2": "Low",
+          "R3": "Low"
+        },
+        "shared_origin": true,
+        "summary": "Served OpenAPI title is pingpong API rather than PingPong; runtime test compares app.openapi() to the same constant object assigned to the app and not to the source contract. Executable wire shapes match."
+      },
+      {
+        "failure_class": "compose-kafka-healthcheck-host-listener",
+        "id": "NEW-07",
+        "manifestations": 1,
+        "severity_by_review": {
+          "R3": "Medium"
+        },
+        "shared_origin": true,
+        "summary": "Compose Kafka health command uses localhost:9092 inside the broker container (HOST listener advertising configurable host port); non-default KAFKA_HOST_PORT can break health bootstrap follow-up."
+      },
+      {
+        "failure_class": "native-kafka-client-endpoint-logging",
+        "id": "NEW-08",
+        "manifestations": 1,
+        "severity_by_review": {
+          "R3": "Low"
+        },
+        "shared_origin": true,
+        "summary": "Architecture docs say broker endpoints are never logged, but librdkafka default logging is not routed through the structlog redaction policy; no credential leak established."
+      },
+      {
+        "failure_class": "model-specific-domain-timestamp-semantics",
+        "id": "NEW-09",
+        "manifestations": 2,
+        "severity_by_review": {
+          "R1": "Low",
+          "R2": "Low"
+        },
+        "shared_origin": false,
+        "summary": "R1: ponged_at comment implies acknowledgement time but value is sampled before publish. R2: normalize_timestamp accepts broader fromisoformat grammar than RFC3339; no effect on generated live path."
+      }
+    ],
+    "notes": [
+      "Absence of a finding in a review does not by itself prove a defect is fixed; Confirmed fixed statuses cite generated-artifact evidence and/or deterministic remediation tests in addition to review observations.",
+      "Single reviewer per service; R2 High vs R1/R3 Medium on identical shared protected code demonstrates inter-rater severity variance; a second-opinion review is a limitation and next-step recommendation.",
+      "Single attempts per model are not statistically significant; comparison with historical sequential runs is not a controlled parallelism benchmark."
+    ],
+    "schema_version": "1"
+  },
+  "economics": {
+    "accounting_distinctions": {
+      "actual_charge": "Unavailable; no provider invoice or billing export was accessed. Estimated costs are not actual charges.",
+      "estimated_cost": "Cost computed from measured usage and the frozen vendor-list pricing catalog; generation cost coverage complete for 3/3 attempts and 83/83 requests.",
+      "measured_usage": "Provider-reported token usage and physical request rows in the durable per-run request ledger (83/83 requests have provider-reported usage; cache_write token field is partial/unavailable for some requests, while input/output/total tokens are measured).",
+      "provider_reported_cost": "Unavailable for all generation requests.",
+      "review_cost": "Measured reviewer token usage and duration are available; monetary review cost is unavailable for tariff/actual-charge purposes because session-reported cost is $0.0 and no approved reviewer model tariff is in the catalog."
+    },
+    "experiment_id": "m01-reeval-20261228T184345Z",
+    "generated_at": "2026-12-28T18:57:00Z",
+    "generation_only": {
+      "accepted_services": 2,
+      "attempts": 3,
+      "by_model": [
+        {
+          "acceptance": "Rejected",
+          "cache_hit_ratio": 0.8550698899906685,
+          "caf": 7.757652422223336,
+          "cost_coverage": {
+            "estimated": 15,
+            "provider_reported": 0,
+            "requests": 15,
+            "unavailable": 0,
+            "zero_marginal": 0
+          },
+          "cost_status": "estimated",
+          "estimated_cost_usd": 0.013456182,
+          "model": "Muse Ember 1.1",
+          "model_id": "muse-ember-1.1",
+          "physical_requests": 15,
+          "pricing_sources": [
+            "meta-model-api"
+          ],
+          "pricing_versions": [
+            "2026-12-28"
+          ],
+          "run_id": "20261228T184403Z-pingpong-210c82",
+          "tokens": {
+            "cached_input_tokens": 264816.0,
+            "input_tokens": 309701.0,
+            "output_tokens": 27956.0,
+            "reasoning_tokens": 20776.0
+          },
+          "wall_clock_s": 138.516
+        },
+        {
+          "acceptance": "Accepted",
+          "cache_hit_ratio": 0.9530498877571321,
+          "caf": 24.45038207441395,
+          "cost_coverage": {
+            "estimated": 44,
+            "provider_reported": 0,
+            "requests": 44,
+            "unavailable": 0,
+            "zero_marginal": 0
+          },
+          "cost_status": "estimated",
+          "estimated_cost_usd": 0.019406939,
+          "model": "Hy4.1 Flash",
+          "model_id": "hy4-flash",
+          "physical_requests": 44,
+          "pricing_sources": [
+            "tencent-tokenhub"
+          ],
+          "pricing_versions": [
+            "2026-12-28"
+          ],
+          "run_id": "20261228T184403Z-pingpong-60924b",
+          "tokens": {
+            "cached_input_tokens": 1350912.0,
+            "input_tokens": 1417462.0,
+            "output_tokens": 38063.0,
+            "reasoning_tokens": 19202.0
+          },
+          "wall_clock_s": 408.191
+        },
+        {
+          "acceptance": "Accepted",
+          "cache_hit_ratio": 0.9213741617656633,
+          "caf": 14.614045868104423,
+          "cost_coverage": {
+            "estimated": 24,
+            "provider_reported": 0,
+            "requests": 24,
+            "unavailable": 0,
+            "zero_marginal": 0
+          },
+          "cost_status": "estimated",
+          "estimated_cost_usd": 0.045915288,
+          "model": "DeepSeek V4.1 Flash 1214",
+          "model_id": "deepseek-v4.1-flash",
+          "physical_requests": 24,
+          "pricing_sources": [
+            "deepseek-pricing-offpeak"
+          ],
+          "pricing_versions": [
+            "2026-12-28"
+          ],
+          "run_id": "20261228T184403Z-pingpong-9ceec0",
+          "tokens": {
+            "cached_input_tokens": 679296.0,
+            "input_tokens": 737264.0,
+            "output_tokens": 58637.0,
+            "reasoning_tokens": 39605.0
+          },
+          "wall_clock_s": 368.313
+        }
+      ],
+      "cohort_report_reference": "docs/live-runs/economics/2026-12-28-m01-reevaluation.json",
+      "cost_coverage": {
+        "complete": 3,
+        "total": 3
+      },
+      "cost_status": "estimated",
+      "failed_attempts": 0,
+      "kpis": {
+        "acceptance_rate_among_all_attempts": {
+          "denominator": 3,
+          "note": "equal numerically here because all three attempts succeeded and were reviewed; kept separate by definition",
+          "numerator": 2,
+          "status": "measured",
+          "value": 0.6666666666666666
+        },
+        "acceptance_rate_among_reviewed_services": {
+          "denominator": 3,
+          "numerator": 2,
+          "status": "measured",
+          "value": 0.6666666666666666
+        },
+        "cache_hit_ratio": {
+          "aggregate_cached_over_input": 0.931261,
+          "per_run": {
+            "deepseek-v4.1-flash": 0.9213741617656633,
+            "hy4-flash": 0.9530498877571321,
+            "muse-ember-1.1": 0.8550698899906685
+          },
+          "status": "measured",
+          "unweighted_mean": 0.909831
+        },
+        "context_amplification_factor": {
+          "basis": "char_div_4_v1 context proxy; see per-run values",
+          "mean": 15.607,
+          "per_run": {
+            "deepseek-v4.1-flash": 14.614045868104423,
+            "hy4-flash": 24.45038207441395,
+            "muse-ember-1.1": 7.757652422223336
+          },
+          "status": "estimated"
+        },
+        "cost_per_accepted_service": {
+          "coverage": {
+            "complete": 3,
+            "total": 3
+          },
+          "denominator": 2,
+          "numerator": 0.078778409,
+          "pricing_versions": [
+            "2026-12-28"
+          ],
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0393892045
+        },
+        "cost_per_attempt": {
+          "coverage": {
+            "complete": 3,
+            "total": 3
+          },
+          "denominator": 3,
+          "numerator": 0.078778409,
+          "pricing_versions": [
+            "2026-12-28"
+          ],
+          "reason": null,
+          "status": "estimated",
+          "value": 0.026259469666666663
+        },
+        "cost_per_quality_level": {
+          "coverage": {
+            "complete": 3,
+            "total": 3
+          },
+          "denominator": 2,
+          "numerator": 0.078778409,
+          "pricing_versions": [
+            "2026-12-28"
+          ],
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0393892045
+        },
+        "cost_per_successful_run": {
+          "coverage": {
+            "complete": 3,
+            "total": 3
+          },
+          "denominator": 3,
+          "numerator": 0.078778409,
+          "pricing_versions": [
+            "2026-12-28"
+          ],
+          "reason": null,
+          "status": "estimated",
+          "value": 0.026259469666666663
+        },
+        "failed_attempt_cost_usd": {
+          "coverage": {
+            "complete": 3,
+            "total": 3
+          },
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "failure_waste_ratio": {
+          "coverage": {
+            "complete": 3,
+            "total": 3
+          },
+          "denominator": 0.078778409,
+          "numerator": 0.0,
+          "pricing_versions": [
+            "2026-12-28"
+          ],
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "first_pass_success_rate": {
+          "denominator": 3,
+          "numerator": 3,
+          "reason": null,
+          "status": "measured",
+          "value": 1.0
+        },
+        "gate_pass_rate_attempts": {
+          "denominator": 3,
+          "note": "all three attempts passed G1-G9; all 9 final gate results passed for each attempt",
+          "numerator": 3,
+          "status": "measured",
+          "value": 1.0
+        },
+        "orchestration_span_launch_to_last_end_s": 439.0,
+        "overall_attempt_success_rate": {
+          "denominator": 3,
+          "numerator": 3,
+          "reason": null,
+          "status": "measured",
+          "value": 1.0
+        },
+        "repair_overhead": {
+          "note": "one repair cycle on Hy4.1 Flash (verifier_repair)",
+          "repair_attempts_total": 1,
+          "repair_cost_ratio": {
+            "coverage": {
+              "complete": 3,
+              "total": 3
+            },
+            "denominator": 0.078778409,
+            "numerator": 0.000999022,
+            "pricing_versions": [
+              "2026-12-28"
+            ],
+            "reason": null,
+            "status": "estimated",
+            "value": 0.012681418839012096
+          },
+          "repair_cost_usd": 0.000999022,
+          "status": "estimated"
+        },
+        "retry_overhead": {
+          "note": "one schema retry on DeepSeek V4.1 Flash",
+          "retry_cost_usd": 0.00021222000000000002,
+          "retry_overhead_ratio": {
+            "coverage": {
+              "complete": 3,
+              "total": 3
+            },
+            "denominator": 0.078778409,
+            "numerator": 0.00021222000000000002,
+            "pricing_versions": [
+              "2026-12-28"
+            ],
+            "reason": null,
+            "status": "estimated",
+            "value": 0.002693885325863842
+          },
+          "schema_retries_total": 1,
+          "status": "estimated"
+        },
+        "time_per_accepted_service_active_s": {
+          "denominator": 2,
+          "note": "sum of active generation wall-clock across all three attempts divided by 2 accepted services",
+          "numerator": 915.02,
+          "status": "measured",
+          "value": 457.51
+        },
+        "time_per_accepted_service_makespan_s": {
+          "denominator": 2,
+          "note": "parallel series makespan divided by 2 accepted services; not a serial benchmark",
+          "numerator": 436.0,
+          "status": "measured",
+          "value": 218.0
+        },
+        "time_per_successful_service_s": {
+          "denominator": 3,
+          "numerator": 915.02,
+          "pricing_versions": [
+            "2026-12-28"
+          ],
+          "reason": null,
+          "status": "estimated",
+          "value": 305.00666666666666
+        },
+        "total_experiment_makespan_s": 436.0
+      },
+      "rejected_services": 1,
+      "reviewed_services": 3,
+      "successful_attempts": 3,
+      "total_estimated_cost_usd": 0.078778409,
+      "total_physical_provider_requests": 83,
+      "usage_totals": {
+        "cache_write_tokens": {
+          "note": "cache_write tokens measured as 0 for one run; absent for others; not folded into input/output",
+          "status": "unavailable_partial"
+        },
+        "cached_input_tokens": 2295024.0,
+        "input_tokens": 2464427.0,
+        "output_tokens": 124656.0,
+        "physical_request_count_status": "verified",
+        "provider_usage_sources": {
+          "provider_reported": 83
+        },
+        "reasoning_tokens": 79583.0,
+        "total_tokens": 2589083.0
+      }
+    },
+    "independent_review": {
+      "cost_status": {
+        "note": "OpenCode session records report $0.0 for gpt-6.2-sol; no approved reviewer tariff exists in the experiment pricing catalog; actual incremental charge is unavailable.",
+        "reason": "reviewer_tariff_unavailable",
+        "session_reported_cost_sum": 0.0,
+        "status": "unavailable"
+      },
+      "estimated_tariff_cost_usd": null,
+      "parallel": true,
+      "parallel_wall_clock_s": 141.753,
+      "reviewed_services": 3,
+      "reviewer_model": "openai/gpt-6.2-sol",
+      "session_reported_cost_usd": 0.0,
+      "sessions": [
+        {
+          "agent": "final-reviewer",
+          "duration_s": 134.03,
+          "ended_at": "2026-12-28T18:55:05Z",
+          "label": "R1",
+          "model": {
+            "id": "gpt-6.2-sol",
+            "providerID": "openai"
+          },
+          "model_under_review": "deepseek-v4.1-flash",
+          "run_id": "20261228T184403Z-pingpong-9ceec0",
+          "session_id": "ses_d42007245ffeqeOlsp7VH5Z5hD",
+          "session_reported_cost": 0.0,
+          "started_at": "2026-12-28T18:52:51Z",
+          "tokens": {
+            "cache_read": 464194,
+            "cache_write": 0,
+            "input": 73426,
+            "output": 4565,
+            "reasoning": 1179
+          },
+          "tool_calls_count": 24
+        },
+        {
+          "agent": "final-reviewer",
+          "duration_s": 141.741,
+          "ended_at": "2026-12-28T18:55:13Z",
+          "label": "R2",
+          "model": {
+            "id": "gpt-6.2-sol",
+            "providerID": "openai"
+          },
+          "model_under_review": "muse-ember-1.1",
+          "run_id": "20261228T184403Z-pingpong-210c82",
+          "session_id": "ses_d42007244ffeU7mJOPrCOcoRl0",
+          "session_reported_cost": 0.0,
+          "started_at": "2026-12-28T18:52:51Z",
+          "tokens": {
+            "cache_read": 456934,
+            "cache_write": 0,
+            "input": 62032,
+            "output": 4738,
+            "reasoning": 1182
+          },
+          "tool_calls_count": 27
+        },
+        {
+          "agent": "final-reviewer",
+          "duration_s": 132.749,
+          "ended_at": "2026-12-28T18:55:04Z",
+          "label": "R3",
+          "model": {
+            "id": "gpt-6.2-sol",
+            "providerID": "openai"
+          },
+          "model_under_review": "hy4-flash",
+          "run_id": "20261228T184403Z-pingpong-60924b",
+          "session_id": "ses_d42007243ffeelF9JdU7Q81KbK",
+          "session_reported_cost": 0.0,
+          "started_at": "2026-12-28T18:52:51Z",
+          "tokens": {
+            "cache_read": 493565,
+            "cache_write": 0,
+            "input": 95349,
+            "output": 4799,
+            "reasoning": 862
+          },
+          "tool_calls_count": 21
+        }
+      ],
+      "sum_session_durations_s": 408.52,
+      "tokens": {
+        "cache_read": 1414693,
+        "cache_write": 0,
+        "input": 230807,
+        "output": 14102,
+        "reasoning": 3223
+      }
+    },
+    "pricing_catalog": {
+      "basis": "off-peak / base rates; run window is outside DeepSeek 06:00-10:00 UTC peak",
+      "file": "config/pricing.json",
+      "pricing_version": "2026-12-28",
+      "sha256": "sha256:e2161a867ac6a1fa2dafc9f122d417c5b8514c89a06d58d56556893d84711815",
+      "source": "vendor-list-2026-12-28"
+    },
+    "schema_version": "1",
+    "total_acceptance_pipeline": {
+      "actual_charge_usd": null,
+      "cost_per_accepted_service_generation_only_usd": 0.0393892045,
+      "cost_per_accepted_service_total_pipeline": {
+        "reason": "independent_review_cost_unavailable",
+        "status": "unavailable",
+        "value": null
+      },
+      "generation_only_estimated_cost_usd": 0.078778409,
+      "generation_only_lower_bound_usd": 0.078778409,
+      "independent_review_cost_reason": "reviewer_tariff_unavailable",
+      "independent_review_cost_status": "unavailable",
+      "independent_review_estimated_cost_usd": null,
+      "note": "Generation-only estimated cost is complete. Total acceptance pipeline monetary cost cannot be stated because independent review monetary cost is unavailable; reviewer usage/time are reported separately.",
+      "total_estimated_cost_reason": "independent_review_cost_unavailable",
+      "total_estimated_cost_status": "unavailable",
+      "total_estimated_cost_usd": null
+    }
+  },
+  "execution": {
+    "isolation": {
+      "approval_isolation": {
+        "approval_binds_new_template_digest": "sha256:11188390eba026eebc31ee6e70d2accd522f0cae484a293e4d5913469408dd78",
+        "approver": "Al",
+        "decision": "yes",
+        "each_run_exact_one_approval": true
+      },
+      "cleanup_verification": {
+        "after_completion_containers": "only docker-vm-cadvisor-1 and docker-vm-node-exporter-1 (docker ps -a)",
+        "after_compose_projects": "docker-vm only (running 2)",
+        "after_networks": "bridge, docker-vm_default, host, none",
+        "after_volumes": "none",
+        "before_launch_containers": "only docker-vm-cadvisor-1 and docker-vm-node-exporter-1",
+        "leftover_run_resources": "none",
+        "note": "Docker Compose/LocalTarget `down --volumes --remove-orphans`, container --rm, and testcontainers/Ryuk cleanup removed per-run resources. Raw run evidence under /srv/factory/runs remains retained."
+      },
+      "compose_projects_unique": true,
+      "evidence": {
+        "gate_evidence": "Per-run G7 compose ps commands show distinct project names and per-run compose files; no shared containers/networks.",
+        "monitor_log": "monitor.log (30 s snapshots; retained local staging evidence) (30s snapshots recorded 3 concurrent sf-resume containers, then 2, then 0; final container state only monitoring)",
+        "provider_prompt_cache": "Provider-side prompt caching was left enabled by design and is not a cross-run artifact reuse; session affinity header is derived from run_id; no approval/state/evidence reuse across runs.",
+        "testcontainers": "Generated integration tests start random-named Kafka/Ryuk containers with ephemeral host ports per run; four Ryuk cleanup containers observed in cAdvisor over the window; no shared broker/topic namespace."
+      },
+      "experiment_id": "m01-reeval-20261228T184345Z",
+      "image_tags_unique": true,
+      "limitations": [
+        "Isolation is process/container/filesystem/port isolation on one dedicated VM, not a hostile multi-tenant OS sandbox.",
+        "The generated pytest integration tests use random testcontainers container names, so three short-lived containers could not be attributed to one run from Prometheus labels alone.",
+        "Approval records are in per-run SQLite files and bind digests; the approver name came from the owner authorization in the session."
+      ],
+      "per_run": {},
+      "port_and_resource_isolation": {
+        "deepseek-v4.1-flash": {
+          "g5_testcontainer_port": 38701,
+          "published_compose_ports": [
+            44841,
+            56807
+          ]
+        },
+        "hy4-flash": {
+          "g5_testcontainer_port": 45273,
+          "published_compose_ports": [
+            37145,
+            44555
+          ]
+        },
+        "muse-ember-1.1": {
+          "g5_testcontainer_port": 55523,
+          "published_compose_ports": [
+            46599,
+            48433
+          ]
+        }
+      },
+      "port_conflict_check": {
+        "all_host_ports_unique": true,
+        "all_ports": [
+          37145,
+          38701,
+          44555,
+          44841,
+          45273,
+          46599,
+          48433,
+          55523,
+          56807
+        ],
+        "note": "Ephemeral free-port selection by LocalTarget and generated test fixture; no overlap among observed host ports."
+      },
+      "run_id_model_attribution_isolated": true,
+      "runs": {
+        "deepseek-v4.1-flash": {
+          "api_request_count": 24,
+          "api_requests_model_ids": [
+            "deepseek-v4.1-flash"
+          ],
+          "approval_approver": [
+            "Al"
+          ],
+          "approval_count": 1,
+          "approval_decision": [
+            "yes"
+          ],
+          "approval_digests": [
+            {
+              "dod_digest": "sha256:a0baa23130bfe29b60a508db36167785828581de87e0af9b2956c9ab5979f595",
+              "plan_digest": "sha256:3825e295a7ff4d3e5950e3725c7e9b5c8e8828731039b095b08dd739cf0a3c37",
+              "spec_digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8",
+              "template_manifest_digest": "sha256:11188390eba026eebc31ee6e70d2accd522f0cae484a293e4d5913469408dd78"
+            }
+          ],
+          "approval_run_ids": [
+            "20261228T184403Z-pingpong-9ceec0"
+          ],
+          "checks_run_id_matches": true,
+          "compose_project": "sf-pingpong-0639419c33d6",
+          "gate_attempts": [
+            [
+              "G3",
+              "pass",
+              "2026-12-28T18:50:43Z",
+              "2026-12-28T18:50:44Z"
+            ],
+            [
+              "G4",
+              "pass",
+              "2026-12-28T18:50:43Z",
+              "2026-12-28T18:50:45Z"
+            ],
+            [
+              "G5",
+              "pass",
+              "2026-12-28T18:50:44Z",
+              "2026-12-28T18:50:55Z"
+            ],
+            [
+              "G1",
+              "pass",
+              "2026-12-28T18:51:19Z",
+              "2026-12-28T18:51:19Z"
+            ],
+            [
+              "G2",
+              "pass",
+              "2026-12-28T18:51:19Z",
+              "2026-12-28T18:51:19Z"
+            ],
+            [
+              "G6",
+              "pass",
+              "2026-12-28T18:51:17Z",
+              "2026-12-28T18:51:17Z"
+            ],
+            [
+              "G7",
+              "pass",
+              "2026-12-28T18:51:17Z",
+              "2026-12-28T18:51:17Z"
+            ],
+            [
+              "G8",
+              "pass",
+              "2026-12-28T18:51:17Z",
+              "2026-12-28T18:51:17Z"
+            ],
+            [
+              "G9",
+              "pass",
+              "2026-12-28T18:51:17Z",
+              "2026-12-28T18:51:17Z"
+            ]
+          ],
+          "gate_count": 9,
+          "image_tag": "pingpong:factory-0639419c33d6",
+          "mode": "live",
+          "run_id": "20261228T184403Z-pingpong-9ceec0",
+          "run_row_run_id_matches": true,
+          "run_status": "completed",
+          "span_count": 12,
+          "state_database_sha256": "sha256:6a3db7f460d3f53ebf8f1ddd7b64d965b44b1c9b4576fca604ab071723d81345",
+          "state_path": "/srv/factory/runs/20261228T184403Z-pingpong-9ceec0/state.sqlite3",
+          "tool_calls_count": 42,
+          "tool_calls_run_id_matches": true,
+          "workspace_path": "/srv/factory/runs/20261228T184403Z-pingpong-9ceec0/workspace/"
+        },
+        "hy4-flash": {
+          "api_request_count": 44,
+          "api_requests_model_ids": [
+            "hy4-flash"
+          ],
+          "approval_approver": [
+            "Al"
+          ],
+          "approval_count": 1,
+          "approval_decision": [
+            "yes"
+          ],
+          "approval_digests": [
+            {
+              "dod_digest": "sha256:ddaa51e0bfac642c7b5ae8e1092d43267ef654147b526e89ca13bab4b1eab5b2",
+              "plan_digest": "sha256:3825e295a7ff4d3e5950e3725c7e9b5c8e8828731039b095b08dd739cf0a3c37",
+              "spec_digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8",
+              "template_manifest_digest": "sha256:11188390eba026eebc31ee6e70d2accd522f0cae484a293e4d5913469408dd78"
+            }
+          ],
+          "approval_run_ids": [
+            "20261228T184403Z-pingpong-60924b"
+          ],
+          "checks_run_id_matches": true,
+          "compose_project": "sf-pingpong-291547e1f477",
+          "gate_attempts": [
+            [
+              "G3",
+              "fail",
+              "2026-12-28T18:50:13Z",
+              "2026-12-28T18:50:13Z"
+            ],
+            [
+              "G4",
+              "pass",
+              "2026-12-28T18:50:13Z",
+              "2026-12-28T18:50:15Z"
+            ],
+            [
+              "G5",
+              "pass",
+              "2026-12-28T18:50:13Z",
+              "2026-12-28T18:50:24Z"
+            ],
+            [
+              "G3",
+              "pass",
+              "2026-12-28T18:50:41Z",
+              "2026-12-28T18:50:41Z"
+            ],
+            [
+              "G4",
+              "pass",
+              "2026-12-28T18:50:41Z",
+              "2026-12-28T18:50:43Z"
+            ],
+            [
+              "G5",
+              "pass",
+              "2026-12-28T18:50:41Z",
+              "2026-12-28T18:50:52Z"
+            ],
+            [
+              "G1",
+              "pass",
+              "2026-12-28T18:51:17Z",
+              "2026-12-28T18:51:17Z"
+            ],
+            [
+              "G2",
+              "pass",
+              "2026-12-28T18:51:17Z",
+              "2026-12-28T18:51:17Z"
+            ],
+            [
+              "G6",
+              "pass",
+              "2026-12-28T18:51:15Z",
+              "2026-12-28T18:51:15Z"
+            ],
+            [
+              "G7",
+              "pass",
+              "2026-12-28T18:51:15Z",
+              "2026-12-28T18:51:15Z"
+            ],
+            [
+              "G8",
+              "pass",
+              "2026-12-28T18:51:15Z",
+              "2026-12-28T18:51:15Z"
+            ],
+            [
+              "G9",
+              "pass",
+              "2026-12-28T18:51:15Z",
+              "2026-12-28T18:51:15Z"
+            ]
+          ],
+          "gate_count": 12,
+          "image_tag": "pingpong:factory-291547e1f477",
+          "mode": "live",
+          "run_id": "20261228T184403Z-pingpong-60924b",
+          "run_row_run_id_matches": true,
+          "run_status": "completed",
+          "span_count": 16,
+          "state_database_sha256": "sha256:ea357104a6e873fa7981af61d558a9bc07d10678f6d997c093532e7d1da61846",
+          "state_path": "/srv/factory/runs/20261228T184403Z-pingpong-60924b/state.sqlite3",
+          "tool_calls_count": 54,
+          "tool_calls_run_id_matches": true,
+          "workspace_path": "/srv/factory/runs/20261228T184403Z-pingpong-60924b/workspace/"
+        },
+        "muse-ember-1.1": {
+          "api_request_count": 15,
+          "api_requests_model_ids": [
+            "muse-ember-1.1"
+          ],
+          "approval_approver": [
+            "Al"
+          ],
+          "approval_count": 1,
+          "approval_decision": [
+            "yes"
+          ],
+          "approval_digests": [
+            {
+              "dod_digest": "sha256:9a045f895f10fd38b9d3b0f2e1a84b3893f336e15db7c313442eb33c114cd8c0",
+              "plan_digest": "sha256:3825e295a7ff4d3e5950e3725c7e9b5c8e8828731039b095b08dd739cf0a3c37",
+              "spec_digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8",
+              "template_manifest_digest": "sha256:11188390eba026eebc31ee6e70d2accd522f0cae484a293e4d5913469408dd78"
+            }
+          ],
+          "approval_run_ids": [
+            "20261228T184403Z-pingpong-210c82"
+          ],
+          "checks_run_id_matches": true,
+          "compose_project": "sf-pingpong-421f52758ca7",
+          "gate_attempts": [
+            [
+              "G3",
+              "pass",
+              "2026-12-28T18:47:07Z",
+              "2026-12-28T18:47:08Z"
+            ],
+            [
+              "G4",
+              "pass",
+              "2026-12-28T18:47:07Z",
+              "2026-12-28T18:47:08Z"
+            ],
+            [
+              "G5",
+              "pass",
+              "2026-12-28T18:47:07Z",
+              "2026-12-28T18:47:19Z"
+            ],
+            [
+              "G1",
+              "pass",
+              "2026-12-28T18:47:43Z",
+              "2026-12-28T18:47:43Z"
+            ],
+            [
+              "G2",
+              "pass",
+              "2026-12-28T18:47:43Z",
+              "2026-12-28T18:47:43Z"
+            ],
+            [
+              "G6",
+              "pass",
+              "2026-12-28T18:47:41Z",
+              "2026-12-28T18:47:41Z"
+            ],
+            [
+              "G7",
+              "pass",
+              "2026-12-28T18:47:41Z",
+              "2026-12-28T18:47:41Z"
+            ],
+            [
+              "G8",
+              "pass",
+              "2026-12-28T18:47:41Z",
+              "2026-12-28T18:47:41Z"
+            ],
+            [
+              "G9",
+              "pass",
+              "2026-12-28T18:47:41Z",
+              "2026-12-28T18:47:41Z"
+            ]
+          ],
+          "gate_count": 9,
+          "image_tag": "pingpong:factory-421f52758ca7",
+          "mode": "live",
+          "run_id": "20261228T184403Z-pingpong-210c82",
+          "run_row_run_id_matches": true,
+          "run_status": "completed",
+          "span_count": 12,
+          "state_database_sha256": "sha256:a31908b2e10a455f6fee32c3f3ff8719c4316d0c87a4496b520b8b3cdc01db41",
+          "state_path": "/srv/factory/runs/20261228T184403Z-pingpong-210c82/state.sqlite3",
+          "tool_calls_count": 42,
+          "tool_calls_run_id_matches": true,
+          "workspace_path": "/srv/factory/runs/20261228T184403Z-pingpong-210c82/workspace/"
+        }
+      },
+      "schema_version": "1",
+      "summary": "Three concurrent attempts had independent run IDs, workspaces, SQLite state, approval records, evidence/tool/economic ledgers, traces, Compose projects, images, containers, networks, volumes, Kafka resources, host ports and temporary directories. No cross-run result, cache, verification artifact or approval reuse was observed. Cleanup was scoped to each run; after completion only the pre-existing monitoring containers/network remained."
+    },
+    "per_run": [
+      {
+        "acceptance": "Rejected",
+        "active_wall_clock_s": 138.516,
+        "cache_hit_ratio": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.8550698899906685
+        },
+        "caf": {
+          "reason": null,
+          "status": "estimated",
+          "value": 7.757652422223336
+        },
+        "cost": {
+          "accounted": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.013456182
+          },
+          "coverage": {
+            "estimated": 15,
+            "provider_reported": 0,
+            "requests": 15,
+            "unavailable": 0,
+            "zero_marginal": 0
+          },
+          "effective": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.013456182
+          },
+          "estimated": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.013456182
+          },
+          "measurement_pricing_source": "vendor-list-2026-12-28",
+          "measurement_pricing_version": "2026-12-28",
+          "pricing_sources": [
+            "meta-model-api"
+          ],
+          "pricing_versions": [
+            "2026-12-28"
+          ],
+          "provider_reported": {
+            "reason": "no_provider_reported_cost",
+            "status": "unavailable",
+            "value": null
+          },
+          "reason": null,
+          "status": "estimated"
+        },
+        "ended_at": "2026-12-28T18:47:43Z",
+        "external_wall_clock_s": 220.0,
+        "gates_passed": 9,
+        "gates_total": 9,
+        "human_gate_wait_s": 79.0,
+        "model": "Muse Ember 1.1",
+        "model_id": "muse-ember-1.1",
+        "physical_provider_requests": 15,
+        "repair_attempts": 0,
+        "run_id": "20261228T184403Z-pingpong-210c82",
+        "schema_retries": 0,
+        "snapshot": {
+          "label": "R2",
+          "snapshot_digest": "sha256:5d44aebb6cae4be6fe6625fc6e89b21de9e2efe59cafa12405b5328014f21358",
+          "snapshot_method": "find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum (workspace excluding .factory)"
+        },
+        "started_at": "2026-12-28T18:44:03Z",
+        "terminal_status": "completed",
+        "tokens": {
+          "cache_write_tokens": {
+            "reason": "usage_field_unavailable",
+            "status": "unavailable",
+            "value": null
+          },
+          "cached_input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 264816.0
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 309701.0
+          },
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 27956.0
+          },
+          "reasoning_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 20776.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 337657.0
+          }
+        },
+        "tool_calls_total": 42,
+        "usage_coverage": {
+          "cost_coverage": {
+            "estimated": 15,
+            "provider_reported": 0,
+            "requests": 15,
+            "unavailable": 0,
+            "zero_marginal": 0
+          },
+          "physical_request_count_status": "verified",
+          "request_source": "ledger",
+          "token_statuses": {
+            "cache_write_tokens": "unavailable",
+            "cached_input_tokens": "measured",
+            "input_tokens": "measured",
+            "output_tokens": "measured",
+            "reasoning_tokens": "measured",
+            "total_tokens": "measured"
+          },
+          "usage_sources": {
+            "provider_reported": 15
+          },
+          "warnings": []
+        }
+      },
+      {
+        "acceptance": "Accepted",
+        "active_wall_clock_s": 408.191,
+        "cache_hit_ratio": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.9530498877571321
+        },
+        "caf": {
+          "reason": null,
+          "status": "estimated",
+          "value": 24.45038207441395
+        },
+        "cost": {
+          "accounted": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.019406939
+          },
+          "coverage": {
+            "estimated": 44,
+            "provider_reported": 0,
+            "requests": 44,
+            "unavailable": 0,
+            "zero_marginal": 0
+          },
+          "effective": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.019406939
+          },
+          "estimated": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.019406939
+          },
+          "measurement_pricing_source": "vendor-list-2026-12-28",
+          "measurement_pricing_version": "2026-12-28",
+          "pricing_sources": [
+            "tencent-tokenhub"
+          ],
+          "pricing_versions": [
+            "2026-12-28"
+          ],
+          "provider_reported": {
+            "reason": "no_provider_reported_cost",
+            "status": "unavailable",
+            "value": null
+          },
+          "reason": null,
+          "status": "estimated"
+        },
+        "ended_at": "2026-12-28T18:51:17Z",
+        "external_wall_clock_s": 434.0,
+        "gates_passed": 9,
+        "gates_total": 9,
+        "human_gate_wait_s": 23.0,
+        "model": "Hy4.1 Flash",
+        "model_id": "hy4-flash",
+        "physical_provider_requests": 44,
+        "repair_attempts": 1,
+        "run_id": "20261228T184403Z-pingpong-60924b",
+        "schema_retries": 0,
+        "snapshot": {
+          "label": "R3",
+          "snapshot_digest": "sha256:3fe19ce79672b44fa1a582db9ef38839c9640277aa5a9b8a21ea851e272e86fd",
+          "snapshot_method": "find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum (workspace excluding .factory)"
+        },
+        "started_at": "2026-12-28T18:44:03Z",
+        "terminal_status": "completed",
+        "tokens": {
+          "cache_write_tokens": {
+            "reason": "usage_field_unavailable",
+            "status": "unavailable",
+            "value": null
+          },
+          "cached_input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 1350912.0
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 1417462.0
+          },
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 38063.0
+          },
+          "reasoning_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 19202.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 1455525.0
+          }
+        },
+        "tool_calls_total": 54,
+        "usage_coverage": {
+          "cost_coverage": {
+            "estimated": 44,
+            "provider_reported": 0,
+            "requests": 44,
+            "unavailable": 0,
+            "zero_marginal": 0
+          },
+          "physical_request_count_status": "verified",
+          "request_source": "ledger",
+          "token_statuses": {
+            "cache_write_tokens": "unavailable",
+            "cached_input_tokens": "measured",
+            "input_tokens": "measured",
+            "output_tokens": "measured",
+            "reasoning_tokens": "measured",
+            "total_tokens": "measured"
+          },
+          "usage_sources": {
+            "provider_reported": 44
+          },
+          "warnings": []
+        }
+      },
+      {
+        "acceptance": "Accepted",
+        "active_wall_clock_s": 368.313,
+        "cache_hit_ratio": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.9213741617656633
+        },
+        "caf": {
+          "reason": null,
+          "status": "estimated",
+          "value": 14.614045868104423
+        },
+        "cost": {
+          "accounted": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.045915288
+          },
+          "coverage": {
+            "estimated": 24,
+            "provider_reported": 0,
+            "requests": 24,
+            "unavailable": 0,
+            "zero_marginal": 0
+          },
+          "effective": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.045915288
+          },
+          "estimated": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.045915288
+          },
+          "measurement_pricing_source": "vendor-list-2026-12-28",
+          "measurement_pricing_version": "2026-12-28",
+          "pricing_sources": [
+            "deepseek-pricing-offpeak"
+          ],
+          "pricing_versions": [
+            "2026-12-28"
+          ],
+          "provider_reported": {
+            "reason": "no_provider_reported_cost",
+            "status": "unavailable",
+            "value": null
+          },
+          "reason": null,
+          "status": "estimated"
+        },
+        "ended_at": "2026-12-28T18:51:19Z",
+        "external_wall_clock_s": 436.0,
+        "gates_passed": 9,
+        "gates_total": 9,
+        "human_gate_wait_s": 65.0,
+        "model": "DeepSeek V4.1 Flash 1214",
+        "model_id": "deepseek-v4.1-flash",
+        "physical_provider_requests": 24,
+        "repair_attempts": 0,
+        "run_id": "20261228T184403Z-pingpong-9ceec0",
+        "schema_retries": 1,
+        "snapshot": {
+          "label": "R1",
+          "snapshot_digest": "sha256:c63dfc8beb53adfc474c94a51e0201fae95c362ca1a42b15b7fa75471b585182",
+          "snapshot_method": "find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum (workspace excluding .factory)"
+        },
+        "started_at": "2026-12-28T18:44:03Z",
+        "terminal_status": "completed",
+        "tokens": {
+          "cache_write_tokens": {
+            "reason": "some_requests_missing_usage_field",
+            "status": "partial",
+            "value": 0.0
+          },
+          "cached_input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 679296.0
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 737264.0
+          },
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 58637.0
+          },
+          "reasoning_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 39605.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 795901.0
+          }
+        },
+        "tool_calls_total": 42,
+        "usage_coverage": {
+          "cost_coverage": {
+            "estimated": 24,
+            "provider_reported": 0,
+            "requests": 24,
+            "unavailable": 0,
+            "zero_marginal": 0
+          },
+          "physical_request_count_status": "verified",
+          "request_source": "ledger",
+          "token_statuses": {
+            "cache_write_tokens": "partial",
+            "cached_input_tokens": "measured",
+            "input_tokens": "measured",
+            "output_tokens": "measured",
+            "reasoning_tokens": "measured",
+            "total_tokens": "measured"
+          },
+          "usage_sources": {
+            "provider_reported": 24
+          },
+          "warnings": []
+        }
+      }
+    ],
+    "timeline": {
+      "approvals_returned_at": "2026-12-28T18:45:34Z",
+      "approvals_started_at": "2026-12-28T18:45:30Z",
+      "concurrency_factor_total_run_time_over_makespan": 2.5,
+      "concurrency_segments": [
+        {
+          "concurrent_runs": 3,
+          "duration_s": 220.0,
+          "end": "2026-12-28T18:47:43Z",
+          "models": [
+            "deepseek-v4.1-flash",
+            "hy4-flash",
+            "muse-ember-1.1"
+          ],
+          "start": "2026-12-28T18:44:03Z"
+        },
+        {
+          "concurrent_runs": 2,
+          "duration_s": 214.0,
+          "end": "2026-12-28T18:51:17Z",
+          "models": [
+            "deepseek-v4.1-flash",
+            "hy4-flash"
+          ],
+          "start": "2026-12-28T18:47:43Z"
+        },
+        {
+          "concurrent_runs": 1,
+          "duration_s": 2.0,
+          "end": "2026-12-28T18:51:19Z",
+          "models": [
+            "deepseek-v4.1-flash"
+          ],
+          "start": "2026-12-28T18:51:17Z"
+        }
+      ],
+      "experiment_id": "m01-reeval-20261228T184345Z",
+      "launch_started_at": "2026-12-28T18:44:00Z",
+      "orchestration_span_launch_to_last_end_s": 439.0,
+      "overlap_fraction_of_total_run_time": 0.3982,
+      "overlap_seconds_ge2": 434.0,
+      "overlap_seconds_ge3": 220.0,
+      "overlap_union_seconds_ge2": 434.0,
+      "peak_concurrency_events": [
+        {
+          "active": [
+            "deepseek-v4.1-flash",
+            "hy4-flash",
+            "muse-ember-1.1"
+          ],
+          "at": "2026-12-28T18:44:03Z"
+        }
+      ],
+      "peak_concurrent_runs": 3,
+      "phase1_exit_code": 0,
+      "phase1_returned_at": "2026-12-28T18:45:10Z",
+      "runs": [
+        {
+          "duration_s": 220.0,
+          "ended_at": "2026-12-28T18:47:43Z",
+          "model": "Muse Ember 1.1",
+          "model_id": "muse-ember-1.1",
+          "run_id": "20261228T184403Z-pingpong-210c82",
+          "started_at": "2026-12-28T18:44:03Z"
+        },
+        {
+          "duration_s": 434.0,
+          "ended_at": "2026-12-28T18:51:17Z",
+          "model": "Hy4.1 Flash",
+          "model_id": "hy4-flash",
+          "run_id": "20261228T184403Z-pingpong-60924b",
+          "started_at": "2026-12-28T18:44:03Z"
+        },
+        {
+          "duration_s": 436.0,
+          "ended_at": "2026-12-28T18:51:19Z",
+          "model": "DeepSeek V4.1 Flash 1214",
+          "model_id": "deepseek-v4.1-flash",
+          "run_id": "20261228T184403Z-pingpong-9ceec0",
+          "started_at": "2026-12-28T18:44:03Z"
+        }
+      ],
+      "series_first_run_start": "2026-12-28T18:44:03Z",
+      "series_last_run_end": "2026-12-28T18:51:19Z",
+      "total_makespan_s": 436.0,
+      "total_run_duration_s": 1090.0
+    }
+  },
+  "experiment_id": "m01-reeval-20261228T184345Z",
+  "factory_git_sha": "a0bbe78db08181f44c2cc524843445c4880f2411",
+  "failure_registry": {
+    "attempts_failed": 0,
+    "attempts_total": 3,
+    "experiment_id": "m01-reeval-20261228T184345Z",
+    "failure_classes_defined": [
+      "model_failure",
+      "harness_failure",
+      "generator_failure",
+      "specification_failure",
+      "verification_failure",
+      "infrastructure_failure",
+      "provider_failure",
+      "resource_contention",
+      "unknown"
+    ],
+    "failures": [],
+    "no_failure_note": "All three attempts completed terminal status without a recorded failure classification.",
+    "review_findings_summary": {
+      "new_failure_classes_from_before_after": [
+        {
+          "class": "worker-pool-probe-starvation",
+          "id": "NEW-01",
+          "manifestations": 3,
+          "severity_by_review": {
+            "R1": "Medium",
+            "R2": "High",
+            "R3": "Medium"
+          }
+        },
+        {
+          "class": "poller-failure-unsupervised",
+          "id": "NEW-02",
+          "manifestations": 3,
+          "severity_by_review": {
+            "R1": "Medium",
+            "R2": "Medium",
+            "R3": "Medium"
+          }
+        },
+        {
+          "class": "unbounded-request-body-before-parse",
+          "id": "NEW-03",
+          "manifestations": 3,
+          "severity_by_review": {
+            "R1": "Medium",
+            "R2": "Medium",
+            "R3": "Medium"
+          }
+        },
+        {
+          "class": "readiness-timeout-budget-and-side-effect",
+          "id": "NEW-04",
+          "manifestations": 3,
+          "severity_by_review": {
+            "R1": "Medium",
+            "R2": "Medium",
+            "R3": "Medium"
+          }
+        },
+        {
+          "class": "late-ack-metric-and-undifferentiated-503-logging",
+          "id": "NEW-05",
+          "manifestations": 3,
+          "severity_by_review": {
+            "R1": "Medium",
+            "R2": "Medium",
+            "R3": "Low"
+          }
+        },
+        {
+          "class": "openapi-metadata-drift-and-self-referential-test",
+          "id": "NEW-06",
+          "manifestations": 3,
+          "severity_by_review": {
+            "R1": "Low",
+            "R2": "Low",
+            "R3": "Low"
+          }
+        },
+        {
+          "class": "compose-kafka-healthcheck-host-listener",
+          "id": "NEW-07",
+          "manifestations": 1,
+          "severity_by_review": {
+            "R3": "Medium"
+          }
+        },
+        {
+          "class": "native-kafka-client-endpoint-logging",
+          "id": "NEW-08",
+          "manifestations": 1,
+          "severity_by_review": {
+            "R3": "Low"
+          }
+        },
+        {
+          "class": "model-specific-domain-timestamp-semantics",
+          "id": "NEW-09",
+          "manifestations": 2,
+          "severity_by_review": {
+            "R1": "Low",
+            "R2": "Low"
+          }
+        }
+      ],
+      "note": "No generation attempt failed; independent review findings (including shared residual/new classes) are tracked in before-after.json and the review reports.",
+      "review_count": 3
+    },
+    "schema_version": "1"
+  },
+  "generated_at": "2026-12-28T18:58:00Z",
+  "infrastructure": {
+    "container_metrics": {
+      "container_cpu_cfs_throttled_seconds_per_s": {
+        "containers": {},
+        "status": "no_series"
+      },
+      "container_cpu_cores": {
+        "by_attribution": {
+          "deepseek-v4.1-flash": {
+            "avg_of_peaks": null,
+            "container_count": 1,
+            "max_value": null,
+            "names": [
+              "sf-resume-20261228T184403Z-pingpong-9ceec0"
+            ],
+            "peak_container": "sf-resume-20261228T184403Z-pingpong-9ceec0",
+            "peak_value": 0.20594265334922798
+          },
+          "hy4-flash": {
+            "avg_of_peaks": null,
+            "container_count": 2,
+            "max_value": null,
+            "names": [
+              "sf-resume-20261228T184403Z-pingpong-60924b",
+              "sf-run-hy4-flash-5a8db173"
+            ],
+            "peak_container": "sf-resume-20261228T184403Z-pingpong-60924b",
+            "peak_value": 0.27665031217810804
+          },
+          "monitoring": {
+            "avg_of_peaks": null,
+            "container_count": 2,
+            "max_value": null,
+            "names": [
+              "docker-vm-cadvisor-1",
+              "docker-vm-node-exporter-1"
+            ],
+            "peak_container": "docker-vm-cadvisor-1",
+            "peak_value": 0.0165207967063552
+          },
+          "muse-ember-1.1": {
+            "avg_of_peaks": null,
+            "container_count": 1,
+            "max_value": null,
+            "names": [
+              "sf-resume-20261228T184403Z-pingpong-210c82"
+            ],
+            "peak_container": "sf-resume-20261228T184403Z-pingpong-210c82",
+            "peak_value": 0.16595291250000002
+          },
+          "other-container": {
+            "avg_of_peaks": null,
+            "container_count": 1,
+            "max_value": null,
+            "names": [
+              "affectionate_shockley"
+            ],
+            "peak_container": "affectionate_shockley",
+            "peak_value": 0.03249410648805222
+          },
+          "testcontainers-ryuk": {
+            "avg_of_peaks": null,
+            "container_count": 2,
+            "max_value": null,
+            "names": [
+              "testcontainers-ryuk-6bdd4045-3725-49f3-a111-e9dea824206c",
+              "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd"
+            ],
+            "peak_container": "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd",
+            "peak_value": 0.003377825
+          }
+        },
+        "status": "ok",
+        "top_containers": [
+          {
+            "attribution": "hy4-flash",
+            "avg": 0.04193384245713445,
+            "max": 0.27665031217810804,
+            "name": "sf-resume-20261228T184403Z-pingpong-60924b",
+            "peak_at": "2026-12-28T18:51:00Z"
+          },
+          {
+            "attribution": "deepseek-v4.1-flash",
+            "avg": 0.022210895514265878,
+            "max": 0.20594265334922798,
+            "name": "sf-resume-20261228T184403Z-pingpong-9ceec0",
+            "peak_at": "2026-12-28T18:51:30Z"
+          },
+          {
+            "attribution": "muse-ember-1.1",
+            "avg": 0.05408186954253416,
+            "max": 0.16595291250000002,
+            "name": "sf-resume-20261228T184403Z-pingpong-210c82",
+            "peak_at": "2026-12-28T18:47:45Z"
+          },
+          {
+            "attribution": "other-container",
+            "avg": 0.02657051298614305,
+            "max": 0.03249410648805222,
+            "name": "affectionate_shockley",
+            "peak_at": "2026-12-28T18:43:00Z"
+          },
+          {
+            "attribution": "monitoring",
+            "avg": 0.011221623453275325,
+            "max": 0.0165207967063552,
+            "name": "docker-vm-cadvisor-1",
+            "peak_at": "2026-12-28T18:51:30Z"
+          },
+          {
+            "attribution": "testcontainers-ryuk",
+            "avg": 0.0031378588360846706,
+            "max": 0.003377825,
+            "name": "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd",
+            "peak_at": "2026-12-28T18:51:15Z"
+          },
+          {
+            "attribution": "hy4-flash",
+            "avg": 0.00028219035260608033,
+            "max": 0.0006124465510199755,
+            "name": "sf-run-hy4-flash-5a8db173",
+            "peak_at": "2026-12-28T18:45:30Z"
+          },
+          {
+            "attribution": "monitoring",
+            "avg": 0.0004439112574389404,
+            "max": 0.0005820163366776083,
+            "name": "docker-vm-node-exporter-1",
+            "peak_at": "2026-12-28T18:42:00Z"
+          },
+          {
+            "attribution": "testcontainers-ryuk",
+            "avg": 7.433502263666463e-06,
+            "max": 8.916477464693558e-06,
+            "name": "testcontainers-ryuk-6bdd4045-3725-49f3-a111-e9dea824206c",
+            "peak_at": "2026-12-28T18:48:00Z"
+          }
+        ]
+      },
+      "container_memory_working_set_bytes": {
+        "by_attribution": {
+          "deepseek-v4.1-flash": {
+            "avg_of_peaks": null,
+            "container_count": 4,
+            "max_value": null,
+            "names": [
+              "sf-pingpong-0639419c33d6-api-1",
+              "sf-pingpong-0639419c33d6-kafka-1",
+              "sf-resume-20261228T184403Z-pingpong-9ceec0",
+              "sf-run-deepseek-v4.1-flash-4783bc54"
+            ],
+            "peak_container": "sf-pingpong-0639419c33d6-kafka-1",
+            "peak_value": 301006848.0
+          },
+          "hy4-flash": {
+            "avg_of_peaks": null,
+            "container_count": 4,
+            "max_value": null,
+            "names": [
+              "sf-pingpong-291547e1f477-api-1",
+              "sf-pingpong-291547e1f477-kafka-1",
+              "sf-resume-20261228T184403Z-pingpong-60924b",
+              "sf-run-hy4-flash-5a8db173"
+            ],
+            "peak_container": "sf-pingpong-291547e1f477-kafka-1",
+            "peak_value": 310177792.0
+          },
+          "monitoring": {
+            "avg_of_peaks": null,
+            "container_count": 2,
+            "max_value": null,
+            "names": [
+              "docker-vm-cadvisor-1",
+              "docker-vm-node-exporter-1"
+            ],
+            "peak_container": "docker-vm-cadvisor-1",
+            "peak_value": 55304192.0
+          },
+          "muse-ember-1.1": {
+            "avg_of_peaks": null,
+            "container_count": 3,
+            "max_value": null,
+            "names": [
+              "sf-pingpong-421f52758ca7-kafka-1",
+              "sf-resume-20261228T184403Z-pingpong-210c82",
+              "sf-run-muse-ember-1.1-740143e1"
+            ],
+            "peak_container": "sf-pingpong-421f52758ca7-kafka-1",
+            "peak_value": 308715520.0
+          },
+          "other-container": {
+            "avg_of_peaks": null,
+            "container_count": 3,
+            "max_value": null,
+            "names": [
+              "affectionate_shockley",
+              "agitated_wilbur",
+              "happy_borg"
+            ],
+            "peak_container": "affectionate_shockley",
+            "peak_value": 49582080.0
+          },
+          "testcontainers-ryuk": {
+            "avg_of_peaks": null,
+            "container_count": 4,
+            "max_value": null,
+            "names": [
+              "testcontainers-ryuk-6bdd4045-3725-49f3-a111-e9dea824206c",
+              "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd",
+              "testcontainers-ryuk-e88a488c-2458-4aa8-bd47-01ffe93a45c4",
+              "testcontainers-ryuk-f02a5256-da36-42e3-8895-4a8867f9abc9"
+            ],
+            "peak_container": "testcontainers-ryuk-e88a488c-2458-4aa8-bd47-01ffe93a45c4",
+            "peak_value": 9973760.0
+          }
+        },
+        "status": "ok",
+        "top_containers": [
+          {
+            "attribution": "hy4-flash",
+            "avg": 310177792.0,
+            "max": 310177792.0,
+            "name": "sf-pingpong-291547e1f477-kafka-1",
+            "peak_at": "2026-12-28T18:51:15Z"
+          },
+          {
+            "attribution": "muse-ember-1.1",
+            "avg": 308715520.0,
+            "max": 308715520.0,
+            "name": "sf-pingpong-421f52758ca7-kafka-1",
+            "peak_at": "2026-12-28T18:47:30Z"
+          },
+          {
+            "attribution": "deepseek-v4.1-flash",
+            "avg": 301006848.0,
+            "max": 301006848.0,
+            "name": "sf-pingpong-0639419c33d6-kafka-1",
+            "peak_at": "2026-12-28T18:51:15Z"
+          },
+          {
+            "attribution": "hy4-flash",
+            "avg": 70745760.91428572,
+            "max": 148283392.0,
+            "name": "sf-resume-20261228T184403Z-pingpong-60924b",
+            "peak_at": "2026-12-28T18:50:45Z"
+          },
+          {
+            "attribution": "muse-ember-1.1",
+            "avg": 81798788.74074075,
+            "max": 141320192.0,
+            "name": "sf-resume-20261228T184403Z-pingpong-210c82",
+            "peak_at": "2026-12-28T18:47:15Z"
+          },
+          {
+            "attribution": "deepseek-v4.1-flash",
+            "avg": 64506616.68571428,
+            "max": 79093760.0,
+            "name": "sf-resume-20261228T184403Z-pingpong-9ceec0",
+            "peak_at": "2026-12-28T18:51:00Z"
+          },
+          {
+            "attribution": "hy4-flash",
+            "avg": 65716224.0,
+            "max": 65716224.0,
+            "name": "sf-pingpong-291547e1f477-api-1",
+            "peak_at": "2026-12-28T18:51:15Z"
+          },
+          {
+            "attribution": "monitoring",
+            "avg": 40612085.76,
+            "max": 55304192.0,
+            "name": "docker-vm-cadvisor-1",
+            "peak_at": "2026-12-28T18:47:30Z"
+          },
+          {
+            "attribution": "deepseek-v4.1-flash",
+            "avg": 54087680.0,
+            "max": 54087680.0,
+            "name": "sf-run-deepseek-v4.1-flash-4783bc54",
+            "peak_at": "2026-12-28T18:44:15Z"
+          },
+          {
+            "attribution": "hy4-flash",
+            "avg": 53592598.26086956,
+            "max": 53719040.0,
+            "name": "sf-run-hy4-flash-5a8db173",
+            "peak_at": "2026-12-28T18:44:15Z"
+          }
+        ]
+      },
+      "container_network_receive_bytes_per_s": {
+        "by_attribution": {
+          "deepseek-v4.1-flash": {
+            "avg_of_peaks": null,
+            "container_count": 1,
+            "max_value": null,
+            "names": [
+              "sf-resume-20261228T184403Z-pingpong-9ceec0"
+            ],
+            "peak_container": "sf-resume-20261228T184403Z-pingpong-9ceec0",
+            "peak_value": 627894.7385493707
+          },
+          "hy4-flash": {
+            "avg_of_peaks": null,
+            "container_count": 2,
+            "max_value": null,
+            "names": [
+              "sf-resume-20261228T184403Z-pingpong-60924b",
+              "sf-run-hy4-flash-5a8db173"
+            ],
+            "peak_container": "sf-resume-20261228T184403Z-pingpong-60924b",
+            "peak_value": 638604.4340338492
+          },
+          "monitoring": {
+            "avg_of_peaks": null,
+            "container_count": 2,
+            "max_value": null,
+            "names": [
+              "docker-vm-cadvisor-1",
+              "docker-vm-node-exporter-1"
+            ],
+            "peak_container": "docker-vm-cadvisor-1",
+            "peak_value": 280.0194673037784
+          },
+          "muse-ember-1.1": {
+            "avg_of_peaks": null,
+            "container_count": 1,
+            "max_value": null,
+            "names": [
+              "sf-resume-20261228T184403Z-pingpong-210c82"
+            ],
+            "peak_container": "sf-resume-20261228T184403Z-pingpong-210c82",
+            "peak_value": 393973.6348479139
+          },
+          "other-container": {
+            "avg_of_peaks": null,
+            "container_count": 1,
+            "max_value": null,
+            "names": [
+              "affectionate_shockley"
+            ],
+            "peak_container": "affectionate_shockley",
+            "peak_value": 1276592.939446306
+          },
+          "testcontainers-ryuk": {
+            "avg_of_peaks": null,
+            "container_count": 2,
+            "max_value": null,
+            "names": [
+              "testcontainers-ryuk-6bdd4045-3725-49f3-a111-e9dea824206c",
+              "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd"
+            ],
+            "peak_container": "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd",
+            "peak_value": 56.33333333333334
+          }
+        },
+        "status": "ok",
+        "top_containers": [
+          {
+            "attribution": "other-container",
+            "avg": 972456.1025322877,
+            "max": 1276592.939446306,
+            "name": "affectionate_shockley",
+            "peak_at": "2026-12-28T18:43:00Z"
+          },
+          {
+            "attribution": "hy4-flash",
+            "avg": 45571.23360378391,
+            "max": 638604.4340338492,
+            "name": "sf-resume-20261228T184403Z-pingpong-60924b",
+            "peak_at": "2026-12-28T18:51:30Z"
+          },
+          {
+            "attribution": "deepseek-v4.1-flash",
+            "avg": 48376.613315072515,
+            "max": 627894.7385493707,
+            "name": "sf-resume-20261228T184403Z-pingpong-9ceec0",
+            "peak_at": "2026-12-28T18:51:30Z"
+          },
+          {
+            "attribution": "muse-ember-1.1",
+            "avg": 53282.977564310335,
+            "max": 393973.6348479139,
+            "name": "sf-resume-20261228T184403Z-pingpong-210c82",
+            "peak_at": "2026-12-28T18:48:00Z"
+          },
+          {
+            "attribution": "hy4-flash",
+            "avg": 2206.2463134946383,
+            "max": 5183.380243326676,
+            "name": "sf-run-hy4-flash-5a8db173",
+            "peak_at": "2026-12-28T18:45:00Z"
+          },
+          {
+            "attribution": "monitoring",
+            "avg": 100.46310119185614,
+            "max": 280.0194673037784,
+            "name": "docker-vm-cadvisor-1",
+            "peak_at": "2026-12-28T18:42:00Z"
+          },
+          {
+            "attribution": "monitoring",
+            "avg": 43.1264981286438,
+            "max": 86.12270265471012,
+            "name": "docker-vm-node-exporter-1",
+            "peak_at": "2026-12-28T18:42:00Z"
+          },
+          {
+            "attribution": "testcontainers-ryuk",
+            "avg": 51.87178308119129,
+            "max": 56.33333333333334,
+            "name": "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd",
+            "peak_at": "2026-12-28T18:51:15Z"
+          },
+          {
+            "attribution": "testcontainers-ryuk",
+            "avg": 45.471603937202964,
+            "max": 54.54313692366601,
+            "name": "testcontainers-ryuk-6bdd4045-3725-49f3-a111-e9dea824206c",
+            "peak_at": "2026-12-28T18:48:00Z"
+          }
+        ]
+      },
+      "container_network_transmit_bytes_per_s": {
+        "by_attribution": {
+          "deepseek-v4.1-flash": {
+            "avg_of_peaks": null,
+            "container_count": 1,
+            "max_value": null,
+            "names": [
+              "sf-resume-20261228T184403Z-pingpong-9ceec0"
+            ],
+            "peak_container": "sf-resume-20261228T184403Z-pingpong-9ceec0",
+            "peak_value": 53195.73535101672
+          },
+          "hy4-flash": {
+            "avg_of_peaks": null,
+            "container_count": 2,
+            "max_value": null,
+            "names": [
+              "sf-resume-20261228T184403Z-pingpong-60924b",
+              "sf-run-hy4-flash-5a8db173"
+            ],
+            "peak_container": "sf-resume-20261228T184403Z-pingpong-60924b",
+            "peak_value": 53185.44626163203
+          },
+          "monitoring": {
+            "avg_of_peaks": null,
+            "container_count": 2,
+            "max_value": null,
+            "names": [
+              "docker-vm-cadvisor-1",
+              "docker-vm-node-exporter-1"
+            ],
+            "peak_container": "docker-vm-cadvisor-1",
+            "peak_value": 38664.63144854437
+          },
+          "muse-ember-1.1": {
+            "avg_of_peaks": null,
+            "container_count": 1,
+            "max_value": null,
+            "names": [
+              "sf-resume-20261228T184403Z-pingpong-210c82"
+            ],
+            "peak_container": "sf-resume-20261228T184403Z-pingpong-210c82",
+            "peak_value": 43660.233041844665
+          },
+          "other-container": {
+            "avg_of_peaks": null,
+            "container_count": 1,
+            "max_value": null,
+            "names": [
+              "affectionate_shockley"
+            ],
+            "peak_container": "affectionate_shockley",
+            "peak_value": 18387.201278007753
+          },
+          "testcontainers-ryuk": {
+            "avg_of_peaks": null,
+            "container_count": 2,
+            "max_value": null,
+            "names": [
+              "testcontainers-ryuk-6bdd4045-3725-49f3-a111-e9dea824206c",
+              "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd"
+            ],
+            "peak_container": "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd",
+            "peak_value": 11.799999999999999
+          }
+        },
+        "status": "ok",
+        "top_containers": [
+          {
+            "attribution": "deepseek-v4.1-flash",
+            "avg": 17417.548256739276,
+            "max": 53195.73535101672,
+            "name": "sf-resume-20261228T184403Z-pingpong-9ceec0",
+            "peak_at": "2026-12-28T18:50:30Z"
+          },
+          {
+            "attribution": "hy4-flash",
+            "avg": 16388.4111903976,
+            "max": 53185.44626163203,
+            "name": "sf-resume-20261228T184403Z-pingpong-60924b",
+            "peak_at": "2026-12-28T18:50:30Z"
+          },
+          {
+            "attribution": "muse-ember-1.1",
+            "avg": 15962.372452896014,
+            "max": 43660.233041844665,
+            "name": "sf-resume-20261228T184403Z-pingpong-210c82",
+            "peak_at": "2026-12-28T18:47:30Z"
+          },
+          {
+            "attribution": "monitoring",
+            "avg": 5075.527633410408,
+            "max": 38664.63144854437,
+            "name": "docker-vm-cadvisor-1",
+            "peak_at": "2026-12-28T18:42:00Z"
+          },
+          {
+            "attribution": "other-container",
+            "avg": 14487.804354206362,
+            "max": 18387.201278007753,
+            "name": "affectionate_shockley",
+            "peak_at": "2026-12-28T18:43:00Z"
+          },
+          {
+            "attribution": "hy4-flash",
+            "avg": 2352.4929949462507,
+            "max": 6742.464136553478,
+            "name": "sf-run-hy4-flash-5a8db173",
+            "peak_at": "2026-12-28T18:45:00Z"
+          },
+          {
+            "attribution": "monitoring",
+            "avg": 763.5248714703914,
+            "max": 2199.3474207582353,
+            "name": "docker-vm-node-exporter-1",
+            "peak_at": "2026-12-28T18:42:00Z"
+          },
+          {
+            "attribution": "testcontainers-ryuk",
+            "avg": 10.865599852853267,
+            "max": 11.799999999999999,
+            "name": "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd",
+            "peak_at": "2026-12-28T18:51:15Z"
+          },
+          {
+            "attribution": "testcontainers-ryuk",
+            "avg": 3.6162983985404415,
+            "max": 4.337745793634705,
+            "name": "testcontainers-ryuk-6bdd4045-3725-49f3-a111-e9dea824206c",
+            "peak_at": "2026-12-28T18:48:00Z"
+          }
+        ]
+      },
+      "container_oom_events_total": {
+        "series": [
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "container_label_com_docker_compose_config_hash": "4f1773e4a2480c3f944aa12a0103a8d415e5917000a3afc280889f8fb6530249",
+              "container_label_com_docker_compose_container_number": "1",
+              "container_label_com_docker_compose_image": "sha256:71dc9668b154bd072420bf69f59140ceeac04b88cf300bfa24053eb02a04f169",
+              "container_label_com_docker_compose_oneoff": "False",
+              "container_label_com_docker_compose_project": "docker-vm",
+              "container_label_com_docker_compose_project_config_files": "/srv/factory/repo/deploy/docker-vm/monitoring.compose.yaml",
+              "container_label_com_docker_compose_project_working_dir": "/srv/factory/repo/deploy/docker-vm",
+              "container_label_com_docker_compose_service": "node-exporter",
+              "container_label_com_docker_compose_version": "2.40.3",
+              "container_label_maintainer": "The Prometheus Authors <prometheus-developers@googlegroups.com>",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-4c070e4c2186dca08205b057dc4acd27154496256138e19c9336ed8a3b45978b.scope",
+              "image": "prom/node-exporter:v1.8.2",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "docker-vm-node-exporter-1"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:42:00Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:42:00Z",
+              "samples": 50
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "container_label_com_docker_compose_config_hash": "720211291f4e7135af5daa1b34d356395d49c60138d1e3ac02a3993afcca552d",
+              "container_label_com_docker_compose_container_number": "1",
+              "container_label_com_docker_compose_depends_on": "kafka:service_healthy:false",
+              "container_label_com_docker_compose_image": "sha256:281a865390615626352c90102a9ddeba6ba1b84508a9084e7370fb5d219aa406",
+              "container_label_com_docker_compose_oneoff": "False",
+              "container_label_com_docker_compose_project": "sf-pingpong-291547e1f477",
+              "container_label_com_docker_compose_project_config_files": "/runs/20261228T184403Z-pingpong-60924b/workspace/pingpong/compose.yaml",
+              "container_label_com_docker_compose_project_working_dir": "/runs/20261228T184403Z-pingpong-60924b/workspace/pingpong",
+              "container_label_com_docker_compose_service": "api",
+              "container_label_com_docker_compose_version": "5.8.1",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-acd87df0dfb79f3a721d65836c680aa401b11f7f99961f316d8c342856a4d52f.scope",
+              "image": "pingpong:factory-291547e1f477",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "sf-pingpong-291547e1f477-api-1"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:51:15Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:51:15Z",
+              "samples": 13
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "container_label_com_docker_compose_config_hash": "75fd3d98c4dcc555fd0ee1bee3c10bf99a9ad49bf6cbfd44320b63a2d52cd05f",
+              "container_label_com_docker_compose_container_number": "1",
+              "container_label_com_docker_compose_image": "sha256:de1f4a4d7753c17e3434de26a9473fc95743267c9010e572bbdeb90df11c050e",
+              "container_label_com_docker_compose_oneoff": "False",
+              "container_label_com_docker_compose_project": "docker-vm",
+              "container_label_com_docker_compose_project_config_files": "/srv/factory/repo/deploy/docker-vm/monitoring.compose.yaml",
+              "container_label_com_docker_compose_project_working_dir": "/srv/factory/repo/deploy/docker-vm",
+              "container_label_com_docker_compose_service": "cadvisor",
+              "container_label_com_docker_compose_version": "2.40.3",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-f6830bc28bcc1eb4d9b80f235dc325a347f38ba4b6a4836e8d1b5a217e759d53.scope",
+              "image": "gcr.io/cadvisor/cadvisor:v0.52.1",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "docker-vm-cadvisor-1"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:42:00Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:42:00Z",
+              "samples": 50
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "container_label_com_docker_compose_config_hash": "78dd1a6304a2190a602cbbcc76c34a66913102d768e5cf8dcdc389d3d7a007a3",
+              "container_label_com_docker_compose_container_number": "1",
+              "container_label_com_docker_compose_image": "sha256:5f903e08de3eaa781db23c1ca43c274b50accc969f8b46effe5da0c7be73a968",
+              "container_label_com_docker_compose_oneoff": "False",
+              "container_label_com_docker_compose_project": "sf-pingpong-0639419c33d6",
+              "container_label_com_docker_compose_project_config_files": "/runs/20261228T184403Z-pingpong-9ceec0/workspace/pingpong/compose.yaml",
+              "container_label_com_docker_compose_project_working_dir": "/runs/20261228T184403Z-pingpong-9ceec0/workspace/pingpong",
+              "container_label_com_docker_compose_service": "kafka",
+              "container_label_com_docker_compose_version": "5.8.1",
+              "container_label_org_label_schema_build_date": "2026-10-11",
+              "container_label_org_label_schema_description": "Apache Kafka",
+              "container_label_org_label_schema_name": "kafka",
+              "container_label_org_label_schema_vcs_url": "https://github.com/apache/kafka",
+              "container_label_org_opencontainers_image_authors": "Apache Kafka",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-fd922c124560278eab686604309267988b19bf127a482bb2659b0c88fec97548.scope",
+              "image": "apache/kafka:4.3.2",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "sf-pingpong-0639419c33d6-kafka-1"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:51:15Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:51:15Z",
+              "samples": 13
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "container_label_com_docker_compose_config_hash": "88b9edc3b548c9a311826b4a64e81429094765ae487ea1de99e325899bb11afa",
+              "container_label_com_docker_compose_container_number": "1",
+              "container_label_com_docker_compose_image": "sha256:5f903e08de3eaa781db23c1ca43c274b50accc969f8b46effe5da0c7be73a968",
+              "container_label_com_docker_compose_oneoff": "False",
+              "container_label_com_docker_compose_project": "sf-pingpong-421f52758ca7",
+              "container_label_com_docker_compose_project_config_files": "/runs/20261228T184403Z-pingpong-210c82/workspace/pingpong/compose.yaml",
+              "container_label_com_docker_compose_project_working_dir": "/runs/20261228T184403Z-pingpong-210c82/workspace/pingpong",
+              "container_label_com_docker_compose_service": "kafka",
+              "container_label_com_docker_compose_version": "5.8.1",
+              "container_label_org_label_schema_build_date": "2026-10-11",
+              "container_label_org_label_schema_description": "Apache Kafka",
+              "container_label_org_label_schema_name": "kafka",
+              "container_label_org_label_schema_vcs_url": "https://github.com/apache/kafka",
+              "container_label_org_opencontainers_image_authors": "Apache Kafka",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-a73b3eae7bea6be1563437ac3416057b1303ee9ee7cc29c53c2a7253ade78929.scope",
+              "image": "apache/kafka:4.3.2",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "sf-pingpong-421f52758ca7-kafka-1"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:47:30Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:47:30Z",
+              "samples": 20
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "container_label_com_docker_compose_config_hash": "ec4e07d1684675e35e30263fe99b07815923f3b98c5d6c6118c2143863e302ac",
+              "container_label_com_docker_compose_container_number": "1",
+              "container_label_com_docker_compose_depends_on": "kafka:service_healthy:false",
+              "container_label_com_docker_compose_image": "sha256:2a0a7495cb3a1a3459eca645318f76fb984542a86ef33611a483ea9d2a365ff5",
+              "container_label_com_docker_compose_oneoff": "False",
+              "container_label_com_docker_compose_project": "sf-pingpong-0639419c33d6",
+              "container_label_com_docker_compose_project_config_files": "/runs/20261228T184403Z-pingpong-9ceec0/workspace/pingpong/compose.yaml",
+              "container_label_com_docker_compose_project_working_dir": "/runs/20261228T184403Z-pingpong-9ceec0/workspace/pingpong",
+              "container_label_com_docker_compose_service": "api",
+              "container_label_com_docker_compose_version": "5.8.1",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-239bff09ae34071c751acb67b5e59d8e115a8d14a60e20444075a4a27eb52db7.scope",
+              "image": "pingpong:factory-0639419c33d6",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "sf-pingpong-0639419c33d6-api-1"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:51:15Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:51:15Z",
+              "samples": 13
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "container_label_com_docker_compose_config_hash": "f4900e25e59ad600c8b94f488bec1c789e2e3045cef07d816b9941f529c4e689",
+              "container_label_com_docker_compose_container_number": "1",
+              "container_label_com_docker_compose_image": "sha256:5f903e08de3eaa781db23c1ca43c274b50accc969f8b46effe5da0c7be73a968",
+              "container_label_com_docker_compose_oneoff": "False",
+              "container_label_com_docker_compose_project": "sf-pingpong-291547e1f477",
+              "container_label_com_docker_compose_project_config_files": "/runs/20261228T184403Z-pingpong-60924b/workspace/pingpong/compose.yaml",
+              "container_label_com_docker_compose_project_working_dir": "/runs/20261228T184403Z-pingpong-60924b/workspace/pingpong",
+              "container_label_com_docker_compose_service": "kafka",
+              "container_label_com_docker_compose_version": "5.8.1",
+              "container_label_org_label_schema_build_date": "2026-10-11",
+              "container_label_org_label_schema_description": "Apache Kafka",
+              "container_label_org_label_schema_name": "kafka",
+              "container_label_org_label_schema_vcs_url": "https://github.com/apache/kafka",
+              "container_label_org_opencontainers_image_authors": "Apache Kafka",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-97c6740de6eb9d478b3ccef855a03900357787df7411a2ca17c1e54a1a8ce793.scope",
+              "image": "apache/kafka:4.3.2",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "sf-pingpong-291547e1f477-kafka-1"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:51:15Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:51:15Z",
+              "samples": 13
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "container_label_org_label_schema_build_date": "2026-10-11",
+              "container_label_org_label_schema_description": "Apache Kafka",
+              "container_label_org_label_schema_name": "kafka",
+              "container_label_org_label_schema_vcs_url": "https://github.com/apache/kafka",
+              "container_label_org_opencontainers_image_authors": "Apache Kafka",
+              "container_label_org_testcontainers": "true",
+              "container_label_org_testcontainers_lang": "python",
+              "container_label_org_testcontainers_session_id": "6bdd4045-3725-49f3-a111-e9dea824206c",
+              "container_label_org_testcontainers_version": "4.16.0",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-da851ef55143802f432d4c5f483b0ba81f5bf212b6233841a9ea5601bf36907e.scope",
+              "image": "apache/kafka:4.3.2",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "agitated_wilbur"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:47:15Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:47:15Z",
+              "samples": 20
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "container_label_org_testcontainers": "true",
+              "container_label_org_testcontainers_lang": "python",
+              "container_label_org_testcontainers_ryuk": "true",
+              "container_label_org_testcontainers_version": "4.16.0",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-1888f3906b37d78317b00d53bfe3723810179d3ba2fea4b1353e8280a5e483da.scope",
+              "image": "testcontainers/ryuk:0.14.0",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "testcontainers-ryuk-6bdd4045-3725-49f3-a111-e9dea824206c"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:47:15Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:47:15Z",
+              "samples": 21
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "container_label_org_testcontainers": "true",
+              "container_label_org_testcontainers_lang": "python",
+              "container_label_org_testcontainers_ryuk": "true",
+              "container_label_org_testcontainers_version": "4.16.0",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-789c7c22326f66b040dd05fe501d70a5758c4a09d134ccfbb05de7084fe9e9a5.scope",
+              "image": "testcontainers/ryuk:0.14.0",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "testcontainers-ryuk-f02a5256-da36-42e3-8895-4a8867f9abc9"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:51:00Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:51:00Z",
+              "samples": 14
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "container_label_org_testcontainers": "true",
+              "container_label_org_testcontainers_lang": "python",
+              "container_label_org_testcontainers_ryuk": "true",
+              "container_label_org_testcontainers_version": "4.16.0",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-95391df2560148a064603d7c85242ab71cee1253eb31fa0391a3b3df7e3c90ba.scope",
+              "image": "testcontainers/ryuk:0.14.0",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "testcontainers-ryuk-9ddcb15c-7483-48c5-ab1c-cd7f20fc4abd"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:50:45Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:50:45Z",
+              "samples": 15
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "container_label_org_testcontainers": "true",
+              "container_label_org_testcontainers_lang": "python",
+              "container_label_org_testcontainers_ryuk": "true",
+              "container_label_org_testcontainers_version": "4.16.0",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-ba86437644e2110b9acc3549b6ebcf0888af060a62bad1a1e4281ac09f5da961.scope",
+              "image": "testcontainers/ryuk:0.14.0",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "testcontainers-ryuk-e88a488c-2458-4aa8-bd47-01ffe93a45c4"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:50:30Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:50:30Z",
+              "samples": 16
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-2006518f9e91a9ce418de421647e2b7f9f10e15f431e862e11f3e44c949b95ae.scope",
+              "image": "service-factory-runner:a0bbe78db081",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "sf-resume-20261228T184403Z-pingpong-9ceec0"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:45:45Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:45:45Z",
+              "samples": 35
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-44675b577bca9106c1beeab6feafcb38f45eae26a2dae7508987d60543a27d32.scope",
+              "image": "service-factory-runner:a0bbe78db081",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "sf-run-muse-ember-1.1-740143e1"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:44:15Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:44:15Z",
+              "samples": 20
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-4b5426fce6c729e537b41c8a5c1214feba474274b938346281171f6d2d604e87.scope",
+              "image": "service-factory-runner:a0bbe78db081",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "sf-run-hy4-flash-5a8db173"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:44:15Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:44:15Z",
+              "samples": 23
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-698c0877ab364e4c858e966e2fe5b148bd19d83c33ddddb67d0d592b49d65d15.scope",
+              "image": "service-factory-runner:a0bbe78db081",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "sf-run-deepseek-v4.1-flash-4783bc54"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:44:15Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:44:15Z",
+              "samples": 20
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-98d26e805c14e669f9835ea0bc734ac042a9d3159b2cccff4b8caa5a648af0b9.scope",
+              "image": "sha256:bd2a79b75d2d8b0a03ad1601d562f1cb27d4e80489ec4281a84195af42e8097f",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "happy_borg"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:43:00Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:43:00Z",
+              "samples": 20
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-a01838a35e159272534dd057f3033e96dc70d6c337c3b9bc20143bb46201e6e7.scope",
+              "image": "sha256:38fe04605b4d53f6abaa2a537247fa78e70aa7b59230d007a9042d72517196c9",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "affectionate_shockley"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:42:30Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:42:30Z",
+              "samples": 21
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-e6a7454ce3c3f757d8668cef62621b225b40a2060dbdceca5bf8fe44a4b9bb28.scope",
+              "image": "service-factory-runner:a0bbe78db081",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "sf-resume-20261228T184403Z-pingpong-210c82"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:45:45Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:45:45Z",
+              "samples": 27
+            }
+          },
+          {
+            "metric": {
+              "__name__": "container_oom_events_total",
+              "host_role": "factory-vm",
+              "id": "/system.slice/docker-ef12d7ae095b3ac70ed78c143b71b87d4576e33c7d12cd672bbe985909fae2a7.scope",
+              "image": "service-factory-runner:a0bbe78db081",
+              "instance": "factory-docker",
+              "job": "factory-vm-cadvisor",
+              "name": "sf-resume-20261228T184403Z-pingpong-60924b"
+            },
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:45:45Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:45:45Z",
+              "samples": 35
+            }
+          }
+        ],
+        "status": "ok"
+      }
+    },
+    "factory_run_metric_snapshot_status": {
+      "factory_run_api_requests": [
+        "success",
+        58
+      ],
+      "factory_run_caf": [
+        "success",
+        27
+      ],
+      "factory_run_cost_usd": [
+        "success",
+        40
+      ],
+      "factory_run_gate_status": [
+        "success",
+        69
+      ],
+      "factory_run_info": [
+        "success",
+        15
+      ],
+      "factory_run_parallel_overlap_seconds": [
+        "success",
+        15
+      ],
+      "factory_run_repairs": [
+        "success",
+        15
+      ],
+      "factory_run_schema_retries": [
+        "success",
+        15
+      ],
+      "factory_run_tokens": [
+        "success",
+        359
+      ],
+      "factory_run_wall_clock_seconds": [
+        "success",
+        15
+      ]
+    },
+    "gate_execution_overlap": {
+      "fingerprint": "792da6a7d0db2fa0207037dc37d416905113004002774d3b545cd0b907d943cc",
+      "gate_evidence_available": true,
+      "gate_intervals_count": 30,
+      "gate_overlap_seconds_ge2": 14.0,
+      "peak_concurrent_gate_operations": 3
+    },
+    "interpretation": {
+      "container_attribution": {
+        "cfs_throttling_metric": "no_series (container_cpu_cfs_throttled_seconds_total not exposed by this cAdvisor/VM configuration)",
+        "note": "Per-run attribution includes runner container, per-run Compose kafka/api containers and vertical-scaled phase-1 runner; sum of per-container peaks is not simultaneous total. Three random-named testcontainers containers could not be mapped to a specific run by labels; they are reported as other-container. Four testcontainers-ryuk cleanup containers are separate.",
+        "other_container_sum_of_peak_memory_mib": 81.2,
+        "per_run_sum_of_peak_memory_mib": {
+          "deepseek-v4.1-flash": 463.2,
+          "hy4-flash": 551.1,
+          "muse-ember-1.1": 480.4
+        },
+        "testcontainers_ryuk_sum_of_peak_memory_mib": 36.9
+      },
+      "gate_execution_contention": {
+        "fingerprint": "792da6a7d0db2fa0207037dc37d416905113004002774d3b545cd0b907d943cc",
+        "gate_evidence_available": true,
+        "gate_intervals_count": 30,
+        "gate_overlap_seconds_ge2": 14.0,
+        "interpretation": "Gate evidence shows overlap (30 gate intervals; 14.0 s with >=2 concurrent gate operations; peak 3), but no gate failed for resource contention and node metrics stayed below saturation. Without a controlled serial run, contention effects on latency cannot be isolated.",
+        "peak_concurrent_gate_operations": 3
+      },
+      "node_cpu": {
+        "avg_busy_pct": 8.1088,
+        "load1_max": 1.42,
+        "max_approx_cores_used": 1.57,
+        "max_busy_pct": 39.3167,
+        "note": "4 vCPU VM; no sustained host saturation; max sampled during concurrent gate/build/deploy activity.",
+        "peak_at": "2026-12-28T18:51:15Z"
+      },
+      "node_disk": {
+        "max_filesystem_used_pct": 14.8854,
+        "max_io_util_pct": 20.92,
+        "max_read_bytes_per_s": 343608.89,
+        "max_write_bytes_per_s": 16453449.96,
+        "note": "short write burst during concurrent container/image/deploy work; no saturation."
+      },
+      "node_memory": {
+        "avg_used_pct": 11.0,
+        "max_used_approx_gib": 1.69,
+        "max_used_pct": 21.9598,
+        "min_available_bytes": 6494085120,
+        "note": "~6.05 GiB available at worst point; no swap."
+      },
+      "node_network": {
+        "container_rx_peak_bytes_per_s": 1276592.94,
+        "container_tx_peak_bytes_per_s": 53195.74,
+        "host_rx_max_bytes_per_s": 86.22,
+        "host_tx_max_bytes_per_s": 2201.89,
+        "note": "host filter excludes veth/docker/br interfaces; container series capture in-container traffic."
+      },
+      "observability_integrity": {
+        "factory_run_snapshot_groups_returned": 15,
+        "jobs_up_at_preflight": [
+          "factory-vm-cadvisor",
+          "factory-vm-node",
+          "prometheus-pushgateway"
+        ],
+        "new_high_cardinality_labels_added": false,
+        "note": "factory_run_* snapshots include retained sibling groups; per-experiment series are identified by the three new run_id labels.",
+        "scrape_interval_s": 15,
+        "shared_home_lab_infrastructure_modified": false
+      },
+      "oom": {
+        "container_oom_events_nonzero": [],
+        "node_oom_kills_total_observed": 0,
+        "note": "no OOM events recorded for any container during the window."
+      },
+      "provider_throttling": {
+        "note": "All 83 physical provider requests completed successfully in the durable request ledgers; no 429/rate-limit or provider error was recorded.",
+        "provider_request_errors": 0,
+        "rate_limit_events": 0
+      },
+      "resource_contention_summary": "No OOM events, no CPU/memory/disk saturation, and no failed attempt attributable to infrastructure contention. CPU/disk bursts coincided with overlapping build/deploy gates; causal latency effect is unmeasured without a controlled serial/parallel benchmark.",
+      "window": {
+        "end": "2026-12-28T18:54:19Z",
+        "end_epoch": 1798484059.0,
+        "start": "2026-12-28T18:42:00Z",
+        "start_epoch": 1798483320.0,
+        "step_s": 15
+      }
+    },
+    "prometheus_metrics": {
+      "node_cpu_busy_pct": {
+        "series": [
+          {
+            "metric": {
+              "instance": "factory-docker"
+            },
+            "stats": {
+              "avg": 8.108798787879499,
+              "first": 0.9999999999935394,
+              "last": 37.95103555556282,
+              "low_at": "2026-12-28T18:44:00Z",
+              "max": 39.31666666666085,
+              "min": 0.3555555555471601,
+              "peak_at": "2026-12-28T18:51:15Z",
+              "samples": 44
+            }
+          }
+        ],
+        "status": "ok"
+      },
+      "node_disk_io_util_pct": {
+        "series": [
+          {
+            "metric": {},
+            "stats": {
+              "avg": 3.714359325757576,
+              "first": 0.10888888888890354,
+              "last": 0.0706992222222052,
+              "low_at": "2026-12-28T18:44:00Z",
+              "max": 20.91999999999997,
+              "min": 0.020000000000000753,
+              "peak_at": "2026-12-28T18:51:30Z",
+              "samples": 44
+            }
+          }
+        ],
+        "status": "ok"
+      },
+      "node_disk_read_bytes_per_s": {
+        "series": [
+          {
+            "metric": {},
+            "stats": {
+              "avg": 57483.51886222221,
+              "first": 209624.17777777775,
+              "last": 2725.4966044444445,
+              "low_at": "2026-12-28T18:44:00Z",
+              "max": 343608.8888888889,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:42:45Z",
+              "samples": 44
+            }
+          }
+        ],
+        "status": "ok"
+      },
+      "node_disk_written_bytes_per_s": {
+        "series": [
+          {
+            "metric": {},
+            "stats": {
+              "avg": 2933000.571086868,
+              "first": 175763.91111111108,
+              "last": 287028.8611555556,
+              "low_at": "2026-12-28T18:49:30Z",
+              "max": 16453449.955555554,
+              "min": 60529.777777777774,
+              "peak_at": "2026-12-28T18:51:30Z",
+              "samples": 44
+            }
+          }
+        ],
+        "status": "ok"
+      },
+      "node_filesystem_used_pct": {
+        "series": [
+          {
+            "metric": {
+              "device": "/dev/sda1",
+              "fstype": "ext4",
+              "host_role": "factory-vm",
+              "instance": "factory-docker",
+              "job": "factory-vm-node",
+              "mountpoint": "/"
+            },
+            "stats": {
+              "avg": 14.490494920509377,
+              "first": 13.947900232473142,
+              "last": 14.738620511371359,
+              "low_at": "2026-12-28T18:42:00Z",
+              "max": 14.885449171459209,
+              "min": 13.947900232473142,
+              "peak_at": "2026-12-28T18:51:15Z",
+              "samples": 50
+            }
+          }
+        ],
+        "status": "ok"
+      },
+      "node_load1": {
+        "series": [
+          {
+            "metric": {
+              "__name__": "node_load1",
+              "host_role": "factory-vm",
+              "instance": "factory-docker",
+              "job": "factory-vm-node"
+            },
+            "stats": {
+              "avg": 0.3382,
+              "first": 0.0,
+              "last": 0.6,
+              "low_at": "2026-12-28T18:42:00Z",
+              "max": 1.42,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:51:15Z",
+              "samples": 50
+            }
+          }
+        ],
+        "status": "ok"
+      },
+      "node_mem_available_bytes": {
+        "series": [
+          {
+            "metric": {
+              "__name__": "node_memory_MemAvailable_bytes",
+              "host_role": "factory-vm",
+              "instance": "factory-docker",
+              "job": "factory-vm-node"
+            },
+            "stats": {
+              "avg": 7406100561.92,
+              "first": 7565701120.0,
+              "last": 7527075840.0,
+              "low_at": "2026-12-28T18:51:15Z",
+              "max": 7565701120.0,
+              "min": 6494085120.0,
+              "peak_at": "2026-12-28T18:42:00Z",
+              "samples": 50
+            }
+          }
+        ],
+        "status": "ok"
+      },
+      "node_mem_used_pct": {
+        "series": [
+          {
+            "metric": {
+              "host_role": "factory-vm",
+              "instance": "factory-docker",
+              "job": "factory-vm-node"
+            },
+            "stats": {
+              "avg": 11.000010336644834,
+              "first": 9.08207148331346,
+              "last": 9.546236058450287,
+              "low_at": "2026-12-28T18:42:00Z",
+              "max": 21.959808171560734,
+              "min": 9.08207148331346,
+              "peak_at": "2026-12-28T18:51:15Z",
+              "samples": 50
+            }
+          }
+        ],
+        "status": "ok"
+      },
+      "node_network_receive_bytes_per_s": {
+        "series": [
+          {
+            "metric": {},
+            "stats": {
+              "avg": 43.252972196969694,
+              "first": 86.22222222222221,
+              "last": 26.24188777777778,
+              "low_at": "2026-12-28T18:52:45Z",
+              "max": 86.22222222222221,
+              "min": 26.24188777777778,
+              "peak_at": "2026-12-28T18:42:00Z",
+              "samples": 44
+            }
+          }
+        ],
+        "status": "ok"
+      },
+      "node_network_transmit_bytes_per_s": {
+        "series": [
+          {
+            "metric": {},
+            "stats": {
+              "avg": 765.7985324494948,
+              "first": 2201.8888888888887,
+              "last": 460.1687611111111,
+              "low_at": "2026-12-28T18:52:45Z",
+              "max": 2201.8888888888887,
+              "min": 460.1687611111111,
+              "peak_at": "2026-12-28T18:42:00Z",
+              "samples": 44
+            }
+          }
+        ],
+        "status": "ok"
+      },
+      "node_oom_kills_5m": {
+        "series": [
+          {
+            "metric": {},
+            "stats": {
+              "avg": 0.0,
+              "first": 0.0,
+              "last": 0.0,
+              "low_at": "2026-12-28T18:42:00Z",
+              "max": 0.0,
+              "min": 0.0,
+              "peak_at": "2026-12-28T18:42:00Z",
+              "samples": 50
+            }
+          }
+        ],
+        "status": "ok"
+      }
+    },
+    "window": {
+      "end": "2026-12-28T18:54:19Z",
+      "end_epoch": 1798484059.0,
+      "start": "2026-12-28T18:42:00Z",
+      "start_epoch": 1798483320.0,
+      "step_s": 15
+    }
+  },
+  "limitations": [
+    "One attempt per model; no statistical significance, model ranking or repeated-trial confidence claim.",
+    "Comparison with historical sequential runs is uncontrolled; no causal parallelism effect is established without a controlled serial/parallel benchmark.",
+    "One independent reviewer per service; R2 rated the shared worker-pool risk High while R1/R3 rated identical protected code Medium. Acceptance of R1/R3 depends on that single-reviewer severity classification; second-opinion/inter-rater calibration is needed.",
+    "Reviewer isolation is context/path isolation audited from tool-call records, not an OS security sandbox; reviewers could run non-mutating unit/static checks but did not rerun Docker/Kafka/Kubernetes gates.",
+    "Cost is tariff-estimated from measured usage; provider-reported cost and actual billing charge are unavailable; independent review monetary cost unavailable; provider prompt caching left enabled.",
+    "Four-vCPU/eight-GiB VM series is short; CFS throttling metric was not exported; random testcontainers containers cannot be fully attributed per run; gate overlap was observed but causal contention effects were not measured.",
+    "Produced workspaces share protected generator files; improvements are generator-level, while writable domain/use-case/unit-test files vary by model.",
+    "Acceptance is research-baseline quality, not production readiness."
+  ],
+  "manifest": {
+    "acceptance_rubric": {
+      "critical_findings_allowed": 0,
+      "high_findings_allowed": 0,
+      "path": "docs/research/m01/RUBRIC.md",
+      "sha256": "sha256:623647773652576e66f64c504339ca888c7a71c4794a8d60ddccbaa6de5c0c6f",
+      "threshold": 7.0,
+      "unchanged_from_m01": true,
+      "unresolved_core_contract_violations_allowed": 0
+    },
+    "configuration": {
+      "combined_configuration_digest": "sha256:720ec8e973758f6a48623f279037e10739094a2b773e9e580097ef2ce46aa8c7",
+      "default_config_file": "config/factory.toml",
+      "files_sha256": {
+        "config/factory.live.toml": "sha256:7aea2cc34afa8526cb7429e19838be3be83a5c045380e8e50d1f4dce25a2a494",
+        "config/factory.toml": "sha256:ef8a60d7dca4a7cbf6ddd82770a4447fdaae0c2fba6491c2f1eeb1d6043405a6"
+      },
+      "live_config_file": "config/factory.live.toml",
+      "remote_config": "/srv/factory/config",
+      "remote_live_config_verified_match": true
+    },
+    "docker": {
+      "daemon": {
+        "cgroup_version": "2",
+        "compose_version": "2.40.3+ds1-0ubuntu1",
+        "containerd_snapshotter": false,
+        "registry_mirror": "https://mirror.gcr.io",
+        "storage_driver": "overlay2",
+        "version": "29.1.3"
+      },
+      "images": {
+        "apache/kafka:4.3.2": {
+          "id": "sha256:5f903e08de3eaa781db23c1ca43c274b50accc969f8b46effe5da0c7be73a968",
+          "repo_digest": "sha256:852a0d49fc4e656b022e7f23785411802c9a088c78a7c5e39f33969de9c227a7"
+        },
+        "gcr.io/cadvisor/cadvisor:v0.52.1": {
+          "id": "sha256:de1f4a4d7753c17e3434de26a9473fc95743267c9010e572bbdeb90df11c050e",
+          "repo_digest": "sha256:f40e65878e25c2e78ea037f73a449527a0fb994e303dc3e34cb6b187b4b91435"
+        },
+        "ghcr.io/astral-sh/uv:python3.14-bookworm-slim": {
+          "id": "sha256:cd90433e3ff5766cd1cd210610cf2fc411a2718a9ea8ef1b90a41d6ba019b2ff",
+          "repo_digest": "sha256:7cf77f594be8042dab6daa9fe326f90962252268b4f120a7f5dccce4d947e6c1"
+        },
+        "prom/node-exporter:v1.8.2": {
+          "id": "sha256:71dc9668b154bd072420bf69f59140ceeac04b88cf300bfa24053eb02a04f169",
+          "repo_digest": "sha256:4032c6d5bfd752342c3e631c2f1de93ba6b86c41db6b167b9a35372c139e7706"
+        },
+        "python:3.14-slim": {
+          "id": "sha256:a99c02734fa49f927511fed6a1a2783574127e7d4b58958e547cdf004a7f0bec",
+          "repo_digest": "sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0"
+        },
+        "testcontainers/ryuk:0.14.0": {
+          "id": "sha256:9a5f93e8f9300530b91866bcf41c0b8a5d72f0e5a7b4365167a48df9816cd36e",
+          "repo_digest": "sha256:7c1a8a9a47c780ed0f983770a662f80deb115d95cce3e2daa3d12115b8cd28f0"
+        }
+      },
+      "runner_image": {
+        "built_at_utc": "2026-12-28T18:43:02.179826073Z",
+        "image_id": "sha256:05e2b8e0e1f155479b7d2cda8e61cd7a44796b6712e043fd87137aa377ffa873",
+        "note": "locally built image; no registry RepoDigest; image ID recorded",
+        "registry_digest": null,
+        "tag": "service-factory-runner:a0bbe78db081"
+      },
+      "vm_host_required": "Docker CE"
+    },
+    "execution": {
+      "attempts_per_model": 1,
+      "automatic_rerun_of_failed_runs": false,
+      "concurrency": 3,
+      "human_approval": "explicit digest-bound approval per run via factory_vm.py approve after phase-1 reaches human gate; no auto-approval",
+      "internal_retries": "only within frozen factory configuration",
+      "manual_generated_workspace_edits": false,
+      "parallel_dispatch": "one wrapper invocation with three --model arguments; ThreadPoolExecutor(max_workers=3)"
+    },
+    "experiment_id": "m01-reeval-20261228T184345Z",
+    "factory": {
+      "branch": "research/m01-reevaluation",
+      "deployment_revision_matches_head": true,
+      "factory_version": "0.1.0",
+      "git_sha": "a0bbe78db08181f44c2cc524843445c4880f2411",
+      "tag": null,
+      "tracked_worktree_clean": true,
+      "untracked_ignored_for_deploy": [
+        "docs/superpowers/"
+      ]
+    },
+    "frozen_at_utc": "2026-12-28T18:43:45Z",
+    "isolation": {
+      "approvals": "per-run run_id-bound approval rows in per-run SQLite state",
+      "cleanup_scope": "only run-owned resources; no deletion of sibling run artifacts",
+      "compose_projects": "LocalTarget derives sf-<service>-<hash> from run id",
+      "containers_networks_volumes": "per-run Compose project-derived names; ephemeral localhost ports",
+      "durable_state_and_sqlite": "per-run /runs/<run_id>/state.sqlite3",
+      "evidence_tool_and_economic_ledgers": "per-run artifacts and state ledgers under /runs/<run_id>",
+      "kafka_topics_and_groups": "per-run local Kafka container in isolated Compose project; no shared broker",
+      "logs_and_traces": "per-run trace.jsonl and container logs; runner phase-1 containers removed after exit, resume containers named per run_id",
+      "published_artifacts": "per-run report/metrics/trace; publication stage separately sanitized",
+      "run_id_and_workspace": "unique per run under /runs/<run_id>/workspace",
+      "temporary_directories": "per-run workspace and gate rooms under run dir"
+    },
+    "limits": {
+      "budget_authorization": "one parallel generation series of three attempts plus necessary independent reviews; no extra paid generation attempts or new paid providers",
+      "max_cost_usd": 0,
+      "max_iterations": 120,
+      "max_repair_attempts": 5,
+      "max_schema_retries": 2,
+      "max_tokens": 7000000,
+      "max_tool_calls": 400,
+      "max_wall_clock_s": 5400,
+      "model_call_timeout_s": 480,
+      "provider_retry_policy": {
+        "notes": "OpenAI-compatible adapter performs one HTTP POST per call; structured-call retry budget is 1+max_schema_retries; builder/verifier tool loop has its own bounded invalid-response retries.",
+        "schema_retries_per_structured_call": 2,
+        "transport_http_retries": 0,
+        "unavailable_retries_within_structured_attempt_budget": 2
+      },
+      "smoke_timeout_s": 60,
+      "stage_limits": {
+        "builder": {
+          "max_calls": 60,
+          "max_tokens": 3000000,
+          "max_tool_calls": 200,
+          "max_wall_clock_s": 2400
+        },
+        "dod_report": {
+          "max_wall_clock_s": 30
+        },
+        "human_gate": {
+          "wait_exempt": true
+        },
+        "planner": {
+          "max_calls": 6,
+          "max_tokens": 60000,
+          "max_wall_clock_s": 300
+        },
+        "release_verify": {
+          "max_wall_clock_s": 900
+        },
+        "spec_gate": {
+          "max_calls": 5,
+          "max_tokens": 40000,
+          "max_wall_clock_s": 300
+        },
+        "verifier_repair": {
+          "max_calls": 50,
+          "max_tokens": 2500000,
+          "max_tool_calls": 160,
+          "max_wall_clock_s": 3000
+        }
+      },
+      "tool_timeout_s": 120
+    },
+    "models": [
+      {
+        "display_name": "Muse Ember 1.1",
+        "endpoint": "OpenCode Go default OpenAI-compatible base URL",
+        "model_id": "muse-ember-1.1",
+        "provider": "opencode",
+        "provider_kind": "opencode",
+        "settings": {
+          "max_output_tokens": {
+            "structured_stages": 32768,
+            "tool_loop_stages": 65536
+          },
+          "provider_prompt_caching": "left enabled; not disabled by experiment",
+          "reasoning": "not specified by factory; provider/model default",
+          "session_affinity_header": "x-opencode-session derived from run_id",
+          "temperature": "not specified by factory; provider/model default",
+          "top_p": "not specified by factory; provider/model default"
+        }
+      },
+      {
+        "display_name": "Hy4.1 Flash",
+        "endpoint": "OpenCode Go default OpenAI-compatible base URL",
+        "model_id": "hy4-flash",
+        "provider": "opencode",
+        "provider_kind": "opencode",
+        "settings": {
+          "max_output_tokens": {
+            "structured_stages": 32768,
+            "tool_loop_stages": 65536
+          },
+          "provider_prompt_caching": "left enabled; not disabled by experiment",
+          "reasoning": "not specified by factory; provider/model default",
+          "session_affinity_header": "x-opencode-session derived from run_id",
+          "temperature": "not specified by factory; provider/model default",
+          "top_p": "not specified by factory; provider/model default"
+        }
+      },
+      {
+        "display_name": "DeepSeek V4.1 Flash 1214",
+        "endpoint": "OpenCode Go default OpenAI-compatible base URL",
+        "model_id": "deepseek-v4.1-flash",
+        "provider": "opencode",
+        "provider_kind": "opencode",
+        "settings": {
+          "max_output_tokens": {
+            "structured_stages": 32768,
+            "tool_loop_stages": 65536
+          },
+          "provider_prompt_caching": "left enabled; not disabled by experiment",
+          "reasoning": "not specified by factory; provider/model default",
+          "session_affinity_header": "x-opencode-session derived from run_id",
+          "temperature": "not specified by factory; provider/model default",
+          "top_p": "not specified by factory; provider/model default"
+        }
+      }
+    ],
+    "observability": {
+      "factory_run_metric_groups": "pushed by runner via FACTORY_PUSHGATEWAY_URL at run/validate/approve/resume finalization",
+      "grafana_dashboard_uid": "service-factory",
+      "high_cardinality_labels_added": false,
+      "jobs_up_at_preflight": [
+        "factory-vm-cadvisor",
+        "factory-vm-node",
+        "prometheus-pushgateway"
+      ],
+      "prometheus_scrape_interval_s": 15,
+      "prometheus_version": "3.16.0",
+      "pushgateway_ready_at_preflight": true,
+      "shared_home_lab_infrastructure_modified": false
+    },
+    "preflight": {
+      "no_existing_sf_containers": true,
+      "no_existing_sf_networks": true,
+      "no_existing_sf_volumes": true,
+      "preflight_resources_note": "4 vCPU / 8 GiB / ~49 GiB free; only monitoring containers running; per-run Kafka+service containers use ephemeral ports and isolated Compose projects.",
+      "provider_endpoint_reachable": true,
+      "provider_key_file_mode": "0600",
+      "provider_key_file_present": true,
+      "vm_resources_sufficient_for_three_parallel_runs": true
+    },
+    "pricing_catalog": {
+      "actual_charge_available": false,
+      "basis": "off-peak / base rates; run window is outside DeepSeek 06:00-10:00 UTC peak",
+      "estimated_cost_available": true,
+      "file": "config/pricing.json",
+      "installed_on_vm": "/srv/factory/config/pricing.json",
+      "pricing_version": "2026-12-28",
+      "remote_verified_match": true,
+      "sha256": "sha256:e2161a867ac6a1fa2dafc9f122d417c5b8514c89a06d58d56556893d84711815",
+      "source": "vendor-list-2026-12-28"
+    },
+    "schema_version": "1",
+    "specification": {
+      "files_sha256": {
+        "specs/pingpong/contracts/events.yaml": "sha256:45f0daba8ff9aa90c978b2f9ed96098f847adf6073dba8999f8e85763138733d",
+        "specs/pingpong/contracts/openapi.yaml": "sha256:41b486626d3a22a4682a553e1e9f01a11b7e72a307d72ceb6c2b39b84a42a0d8",
+        "specs/pingpong/spec.yaml": "sha256:15bfa0bd15a535d498d32d42b2158c11ceca7bb8c31216475f3d95661cedf3f8"
+      },
+      "name": "pingpong",
+      "spec_digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8"
+    },
+    "status": "frozen_before_first_run",
+    "template": {
+      "canonical_manifest_digest": "sha256:11188390eba026eebc31ee6e70d2accd522f0cae484a293e4d5913469408dd78",
+      "manifest_drift": [],
+      "manifest_file": "packages/factory/src/service_factory/golden_path/template_manifest.json",
+      "manifest_file_sha256": "sha256:62145ce0e6ded095dc5917dc75ca22500e5f50c4188f6d22944578f4e2344759",
+      "version": "0.3.0"
+    },
+    "vm": {
+      "address_policy": "private lab addresses withheld from published artifacts",
+      "cpu": {
+        "model": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+        "vcpus": 4
+      },
+      "disk": {
+        "root_available_gib": 49,
+        "root_size_gib": 58,
+        "root_used_gib": 8.2
+      },
+      "kernel": "7.0.0-43-generic",
+      "memory_available_mib_before_run": 7164,
+      "memory_mib": 8192,
+      "monitoring_containers": [
+        "docker-vm-cadvisor-1",
+        "docker-vm-node-exporter-1"
+      ],
+      "name": "factory-docker",
+      "os": "Ubuntu 26.04.1 LTS",
+      "proxmox_node": "debian",
+      "status_at_preflight": "running",
+      "swap_mib": 0,
+      "vmid": 305
+    }
+  },
+  "manifest_sha256": "sha256:46d5f362dda2c6813893c172336fdd1d5acb958a23c11f386da2c8f9fa76e486",
+  "recommendations": [
+    "Create an executable M02 remediation lesson set for the new shared generator findings: poller failure supervision/readiness propagation, bounded publish concurrency and async liveness probes, pre-parse request byte budget, single readiness deadline without topic-creation side effects, callback-side acknowledgement metric/log correlation, and independent real-broker exactly-one assertion.",
+    "Close the residual M01-F05 test gap by asserting exactly one correlated broker record from a controlled offset window, in addition to fake-producer checks.",
+    "Run a second-opinion/inter-rater review on the shared worker-pool finding and establish reviewer severity calibration before treating Accepted verdicts as production quality.",
+    "Run a controlled repeated serial-versus-parallel benchmark with predeclared sample size and provider billing capture to estimate parallelism effects, variance and true cost per accepted service.",
+    "Resolve OpenAPI info metadata drift and replace the self-referential OpenAPI test with a comparison against an independent source contract fixture.",
+    "Keep provider prompt caching enabled; record cache-hit ratio and CAF with the same estimator in future cohorts."
+  ],
+  "reviews": {
+    "parallel_wall_clock_s": 141.753,
+    "reports": [
+      {
+        "finding_counts": {
+          "Low": 2,
+          "Medium": 6
+        },
+        "label": "R1",
+        "model": "deepseek-v4.1-flash",
+        "overall": 7.0,
+        "report": "docs/research/m01-reevaluation/reviews/R1.md",
+        "run_id": "20261228T184403Z-pingpong-9ceec0",
+        "snapshot_digest": "sha256:c63dfc8beb53adfc474c94a51e0201fae95c362ca1a42b15b7fa75471b585182",
+        "verdict": "Accepted"
+      },
+      {
+        "finding_counts": {
+          "High": 1,
+          "Low": 2,
+          "Medium": 5
+        },
+        "label": "R2",
+        "model": "muse-ember-1.1",
+        "overall": 6.8,
+        "report": "docs/research/m01-reevaluation/reviews/R2.md",
+        "run_id": "20261228T184403Z-pingpong-210c82",
+        "snapshot_digest": "sha256:5d44aebb6cae4be6fe6625fc6e89b21de9e2efe59cafa12405b5328014f21358",
+        "verdict": "Rejected"
+      },
+      {
+        "finding_counts": {
+          "Low": 3,
+          "Medium": 6
+        },
+        "label": "R3",
+        "model": "hy4-flash",
+        "overall": 7.2,
+        "report": "docs/research/m01-reevaluation/reviews/R3.md",
+        "run_id": "20261228T184403Z-pingpong-60924b",
+        "snapshot_digest": "sha256:3fe19ce79672b44fa1a582db9ef38839c9640277aa5a9b8a21ea851e272e86fd",
+        "verdict": "Accepted"
+      }
+    ],
+    "reviewer_identity": "independent-reviewer-final-reviewer (fresh context; configured final-reviewer agent)",
+    "reviewer_model": "openai/gpt-6.2-sol",
+    "session_audit": {
+      "cost_note": "session-reported cost is 0.0 for all reviewer sessions; no approved tariff entry exists for gpt-6.2-sol in the experiment pricing catalog; actual incremental charge unavailable.",
+      "experiment_id": "m01-reeval-20261228T184345Z",
+      "isolation_audit": "Tool-call audit found all read/glob/grep paths within the assigned anonymous workspace, shared spec, rubric and report path; no repository, runs store, VM state, mapping, other reviews or model identity accessed. Context isolation only, not OS sandbox.",
+      "reviewer_identity": "independent-reviewer-final-reviewer (fresh context; configured final-reviewer agent)",
+      "reviewer_model": "openai/gpt-6.2-sol",
+      "reviewers_parallel": true,
+      "schema_version": "1",
+      "sessions": [
+        {
+          "agent": "final-reviewer",
+          "duration_s": 134.03,
+          "ended_at": "2026-12-28T18:55:05Z",
+          "label": "R1",
+          "model": {
+            "id": "gpt-6.2-sol",
+            "providerID": "openai"
+          },
+          "model_under_review": "deepseek-v4.1-flash",
+          "run_id": "20261228T184403Z-pingpong-9ceec0",
+          "session_id": "ses_d42007245ffeqeOlsp7VH5Z5hD",
+          "session_reported_cost": 0.0,
+          "started_at": "2026-12-28T18:52:51Z",
+          "tokens": {
+            "cache_read": 464194,
+            "cache_write": 0,
+            "input": 73426,
+            "output": 4565,
+            "reasoning": 1179
+          },
+          "tool_calls_count": 24
+        },
+        {
+          "agent": "final-reviewer",
+          "duration_s": 141.741,
+          "ended_at": "2026-12-28T18:55:13Z",
+          "label": "R2",
+          "model": {
+            "id": "gpt-6.2-sol",
+            "providerID": "openai"
+          },
+          "model_under_review": "muse-ember-1.1",
+          "run_id": "20261228T184403Z-pingpong-210c82",
+          "session_id": "ses_d42007244ffeU7mJOPrCOcoRl0",
+          "session_reported_cost": 0.0,
+          "started_at": "2026-12-28T18:52:51Z",
+          "tokens": {
+            "cache_read": 456934,
+            "cache_write": 0,
+            "input": 62032,
+            "output": 4738,
+            "reasoning": 1182
+          },
+          "tool_calls_count": 27
+        },
+        {
+          "agent": "final-reviewer",
+          "duration_s": 132.749,
+          "ended_at": "2026-12-28T18:55:04Z",
+          "label": "R3",
+          "model": {
+            "id": "gpt-6.2-sol",
+            "providerID": "openai"
+          },
+          "model_under_review": "hy4-flash",
+          "run_id": "20261228T184403Z-pingpong-60924b",
+          "session_id": "ses_d42007243ffeelF9JdU7Q81KbK",
+          "session_reported_cost": 0.0,
+          "started_at": "2026-12-28T18:52:51Z",
+          "tokens": {
+            "cache_read": 493565,
+            "cache_write": 0,
+            "input": 95349,
+            "output": 4799,
+            "reasoning": 862
+          },
+          "tool_calls_count": 21
+        }
+      ],
+      "totals": {
+        "parallel_wall_clock_s": 141.753,
+        "session_reported_cost_sum": 0.0,
+        "sum_session_durations_s": 408.52,
+        "tokens_cache_read": 1414693,
+        "tokens_input": 230807,
+        "tokens_output": 14102,
+        "tokens_reasoning": 3223
+      }
+    }
+  },
+  "schema_version": "1",
+  "status": {
+    "deterministic_verification": "passed (remediation evidence unchanged)",
+    "independent_blinded_review": "completed: 3/3 successful services reviewed in parallel fresh contexts",
+    "live_reevaluation": "completed: 3/3 attempts terminal completed, G1\u2013G9 pass",
+    "original_m01_verdicts": "unchanged: 0/3 Accepted",
+    "quality_acceptance": "2/3 reviewed services Accepted under frozen M01 rule (DeepSeek 7.0, Hy4 7.2; Muse 6.8 Rejected with 1 High); acceptance is single-attempt research evidence, not production certification",
+    "remediation_implementation": "complete",
+    "total_acceptance_pipeline_cost": "unavailable (reviewer tariff/actual charge unavailable; generation-only estimated cost available)"
+  }
+}

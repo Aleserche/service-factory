@@ -23,6 +23,10 @@ Variables are read from the environment or a local `.env` file (see `.env.exampl
 - `{{ service_env_prefix }}_API_PORT`
 {% if consumed_events %}- `{{ service_env_prefix }}_CONSUMER_METRICS_PORT`
 {% endif %}- `{{ service_env_prefix }}_LOG_LEVEL`
+- `{{ service_env_prefix }}_MAX_REQUEST_BODY_BYTES` (pre-parse body ceiling; default {{ request_body_limit_bytes }})
+- `{{ service_env_prefix }}_PUBLISH_MAX_CONCURRENCY` (default 8)
+- `{{ service_env_prefix }}_PUBLISH_ADMISSION_TIMEOUT_SECONDS` (default 0.25)
+- `{{ service_env_prefix }}_READINESS_TIMEOUT_SECONDS` (default 1.0, must stay below probe timeouts)
 - `KAFKA_BOOTSTRAP_SERVERS`
 - `{{ service_env_prefix }}_KAFKA_BOOTSTRAP_SERVERS`
 - `{{ service_env_prefix }}_KAFKA_SECURITY_PROTOCOL`
@@ -42,9 +46,13 @@ The HTTP success response is returned only after a positive delivery acknowledge
 for the request's own Kafka record. Records are acknowledged independently, so an
 unrelated in-flight publish cannot turn an acknowledged request into a failure.
 
-The producer has a bounded per-record delivery deadline. If the deadline expires the
+The producer poller is supervised: a poll-loop exception marks the publisher unhealthy,
+fails pending waiters promptly, fails new publishes with a bounded reason, and makes
+liveness/readiness report unavailable until the process is restarted. The producer has
+a bounded per-record delivery deadline. If the deadline expires the
 service returns a problem response, but the broker may still accept the record; the
-delivery outcome is then ambiguous. A client retry creates a new event and correlation
+delivery outcome is then ambiguous. Positive broker acknowledgements, including late
+ones after the HTTP wait expired, increment `events_produced_total` in the callback. A client retry creates a new event and correlation
 identifier, so the service does not promise end-to-end exactly-once delivery and cannot
 provide safe automatic retries. Clients must not blindly retry ambiguous failures unless
 they add an idempotency mechanism outside this contract; consumers cannot infer a stable
@@ -63,12 +71,23 @@ kubectl create secret generic kafka-connection \
 ```
 
 Add the optional SASL/TLS keys from the settings list to the same Secret when the
-broker requires them. If the broker disables topic auto-creation, create the output
-topic(s) before rollout and grant the service produce permission. The readiness probe
-checks the configured output topic metadata and partition leaders; it does not prove
-publish authorization. When broker auto-creation is enabled, the readiness metadata
-request may provision a missing output topic; when it is disabled, create the topic
-before rollout.
+broker requires them. Create these output topic(s) before rollout and grant the service
+produce permission:
+{% for topic in output_topics %}- `{{ topic }}`
+{% endfor %}
+The readiness probe uses one read-only metadata request with a single bounded deadline
+and checks the configured output topics and partition leaders; it does not create
+topics as a side effect and it does not prove publish authorization. Docker Compose
+provisions the listed topics explicitly with a one-shot `kafka-init` service and disables
+broker topic auto-creation; in Kubernetes provision the topics in the cluster before
+rollout.
+
+Request bodies larger than `{{ service_env_prefix }}_MAX_REQUEST_BODY_BYTES` are rejected
+with a `413` problem response before JSON parsing, including streamed/chunked bodies
+without a trustworthy `Content-Length`. Publish concurrency is bounded by
+`{{ service_env_prefix }}_PUBLISH_MAX_CONCURRENCY`; requests admitted when capacity is
+full fail fast with a bounded `503` rather than holding shared worker threads. Liveness,
+readiness and metrics are async and isolated from the publish executor.
 
 ## Commands
 

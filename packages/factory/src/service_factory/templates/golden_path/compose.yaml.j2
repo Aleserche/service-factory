@@ -9,10 +9,20 @@ services:
       {{ service_env_prefix }}_API_HOST: 0.0.0.0
       {{ service_env_prefix }}_API_PORT: "8000"
       {{ service_env_prefix }}_LOG_LEVEL: INFO
+      {{ service_env_prefix }}_MAX_REQUEST_BODY_BYTES: "${ {{- service_env_prefix }}_MAX_REQUEST_BODY_BYTES:-{{ request_body_limit_bytes }}}"
+      {{ service_env_prefix }}_PUBLISH_MAX_CONCURRENCY: "${ {{- service_env_prefix }}_PUBLISH_MAX_CONCURRENCY:-8}"
+      {{ service_env_prefix }}_PUBLISH_ADMISSION_TIMEOUT_SECONDS: "${ {{- service_env_prefix }}_PUBLISH_ADMISSION_TIMEOUT_SECONDS:-0.25}"
+      {{ service_env_prefix }}_READINESS_TIMEOUT_SECONDS: "${ {{- service_env_prefix }}_READINESS_TIMEOUT_SECONDS:-1.0}"
+      {{ service_env_prefix }}_KAFKA_SECURITY_PROTOCOL: "${ {{- service_env_prefix }}_KAFKA_SECURITY_PROTOCOL:-}"
+      {{ service_env_prefix }}_KAFKA_SASL_MECHANISM: "${ {{- service_env_prefix }}_KAFKA_SASL_MECHANISM:-}"
+      {{ service_env_prefix }}_KAFKA_SASL_USERNAME: "${ {{- service_env_prefix }}_KAFKA_SASL_USERNAME:-}"
+      {{ service_env_prefix }}_KAFKA_SASL_PASSWORD: "${ {{- service_env_prefix }}_KAFKA_SASL_PASSWORD:-}"
     depends_on:
       kafka:
         condition: service_healthy
-    healthcheck:
+{% if output_topics %}      kafka-init:
+        condition: service_completed_successfully
+{% endif %}    healthcheck:
       test:
         [
           "CMD",
@@ -35,10 +45,16 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
       {{ service_env_prefix }}_CONSUMER_METRICS_PORT: "8001"
       {{ service_env_prefix }}_LOG_LEVEL: INFO
+      {{ service_env_prefix }}_KAFKA_SECURITY_PROTOCOL: "${ {{- service_env_prefix }}_KAFKA_SECURITY_PROTOCOL:-}"
+      {{ service_env_prefix }}_KAFKA_SASL_MECHANISM: "${ {{- service_env_prefix }}_KAFKA_SASL_MECHANISM:-}"
+      {{ service_env_prefix }}_KAFKA_SASL_USERNAME: "${ {{- service_env_prefix }}_KAFKA_SASL_USERNAME:-}"
+      {{ service_env_prefix }}_KAFKA_SASL_PASSWORD: "${ {{- service_env_prefix }}_KAFKA_SASL_PASSWORD:-}"
     depends_on:
       kafka:
         condition: service_healthy
-    healthcheck:
+{% if output_topics %}      kafka-init:
+        condition: service_completed_successfully
+{% endif %}    healthcheck:
       test:
         [
           "CMD",
@@ -50,8 +66,7 @@ services:
       timeout: 3s
       retries: 30
       start_period: 5s
-{% endif %}
-  kafka:
+{% endif %}  kafka:
     image: apache/kafka:4.3.2
     environment:
       KAFKA_NODE_ID: 1
@@ -67,7 +82,7 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_NUM_PARTITIONS: 1
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_LOG_DIRS: /var/lib/kafka/data
     ports:
       - "127.0.0.1:${KAFKA_HOST_PORT:-9092}:9092"
@@ -77,12 +92,24 @@ services:
       test:
         [
           "CMD-SHELL",
-          "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1",
+          "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:19092 >/dev/null 2>&1",
         ]
       interval: 3s
       timeout: 10s
       retries: 40
       start_period: 10s
-
+{% if output_topics %}
+  kafka-init:
+    image: apache/kafka:4.3.2
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+{% for topic in output_topics %}        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic "{{ topic }}" --partitions 1 --replication-factor 1
+{% endfor %}    restart: "no"
+{% endif %}
 volumes:
   kafka-data:

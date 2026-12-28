@@ -1,0 +1,248 @@
+{
+  "acceptance_summary": {
+    "acceptance_rate_among_all_attempts": "2/3 = 0.666667 (all three attempts succeeded and were reviewed; reported separately from reviewed-services rate)",
+    "acceptance_rate_among_reviewed": 0.666667,
+    "accepted_services": 2,
+    "rejected_services": 1,
+    "reviewed_services": 3
+  },
+  "after_source": "docs/research/m01-reevaluation/acceptance-records.json and reviews/R*.md",
+  "before_source": "docs/research/m01/SUMMARY.md (original M01 baseline; verdicts unchanged)",
+  "experiment_id": "m01-reeval-20261228T184345Z",
+  "failure_classes": [
+    {
+      "class": "producer-wide-delivery-ack",
+      "evidence": "All three live snapshots contain _Delivery per-record state, a shared poll loop, bounded per-record wait and shutdown-only flush (src/pingpong/adapters/outbound/kafka.py:56-144,173-177); deterministic mutation evidence in remediation VERIFICATION/REPRODUCTION; no reviewer reproduced producer-wide flush.",
+      "id": "M01-F01",
+      "severity": "High",
+      "status": "Confirmed fixed"
+    },
+    {
+      "class": "unbounded-http-metric-cardinality",
+      "evidence": "All three snapshots contain fixed unmatched route label, method allowlist/OTHER and status normalization (src/pingpong/infrastructure/metrics.py:23-26,51-82); reviewers confirm bounded labels; no finding reproduced.",
+      "id": "M01-F02",
+      "severity": "High",
+      "status": "Confirmed fixed"
+    },
+    {
+      "class": "readiness-ignores-output-topic",
+      "evidence": "All snapshots validate OUTPUT_TOPICS, topic errors and partition leaders (kafka.py:146-171); reviewers do not report topic-blind readiness. New sibling readiness timeout/poller findings are recorded separately.",
+      "id": "M01-F03",
+      "severity": "Medium",
+      "status": "Confirmed fixed"
+    },
+    {
+      "class": "served-openapi-drifts-from-spec",
+      "evidence": "Canonical OPENAPI_CONTRACT generated and served (infrastructure/openapi.py exists; bootstrap/app.py:27,219-220); reviewers report only Low metadata title drift (PingPong vs pingpong API) and a self-referential test oracle; executable paths/response schemas are no longer FastAPI-derived. Metadata normalization is a documented remediation limitation.",
+      "id": "M01-F04",
+      "severity": "Medium",
+      "status": "Confirmed fixed"
+    },
+    {
+      "class": "delivery-and-contract-tests-too-weak",
+      "evidence": "Per-record/overlap/delayed callback coverage was added and runs (tests/integration/test_runtime_surfaces.py), but all reviewers still flag that the real-broker test returns on the first matching record and the exactly-one assertion is only on a fake enqueue list (tests/integration/test_contract.py:631-647,758-769; runtime:287-301).",
+      "id": "M01-F05",
+      "severity": "Medium",
+      "status": "Reproduced (residual)"
+    },
+    {
+      "class": "example-env-breaks-startup",
+      "evidence": ".env.example has valid defaults; settings uses env_ignore_empty=True; no reviewer finding.",
+      "id": "M01-F06",
+      "severity": "Medium",
+      "status": "Confirmed fixed"
+    },
+    {
+      "class": "kubernetes-prerequisites-undocumented",
+      "evidence": "Generated README documents image placeholder, kafka-connection Secret, topic provisioning and readiness limits; no reviewer finding.",
+      "id": "M01-F07",
+      "severity": "Medium",
+      "status": "Confirmed fixed"
+    },
+    {
+      "class": "dod-timeout-ignored",
+      "evidence": "Generated contract test loads tests/fixtures/dod_checks.json and computes timeout_s = max(declared); no reviewer finding.",
+      "id": "M01-F08",
+      "severity": "Low",
+      "status": "Confirmed fixed"
+    },
+    {
+      "class": "unused-consumer-scaffolding",
+      "evidence": "Producer-only snapshots have no production consumer entrypoint/port; remaining consumer text is test support/documentation only; no reviewer finding.",
+      "id": "M01-F09",
+      "severity": "Low",
+      "status": "Confirmed fixed"
+    },
+    {
+      "class": "embedded-dod-definition-drift",
+      "evidence": "DoD fixture is single-source (tests/fixtures/dod_checks.json loaded by contract test); OpenAPI metadata/oracle residual Low is recorded as a new finding; domain/transport representations remain a documented limitation.",
+      "id": "M01-F10",
+      "severity": "Low",
+      "status": "Confirmed fixed"
+    },
+    {
+      "class": "problem-response-drops-headers",
+      "evidence": "Problem helper forwards headers and HTTPException handler pass exc.headers; runtime test test_http_exception_headers_are_preserved present; no reviewer finding.",
+      "id": "M01-F11",
+      "severity": "Low",
+      "status": "Confirmed fixed"
+    },
+    {
+      "class": "unhandled-500-bypasses-metrics",
+      "evidence": "Middleware records status 500 before reraising; runtime test test_http_internal_errors_are_recorded present; no reviewer finding.",
+      "id": "M01-F12",
+      "severity": "Low",
+      "status": "Confirmed fixed"
+    },
+    {
+      "class": "docker-build-context-leaks-dotenv",
+      "evidence": ".dockerignore excludes .env and .env.* while retaining .env.example in all snapshots; no reviewer finding.",
+      "id": "M01-F13",
+      "severity": "Low",
+      "status": "Confirmed fixed"
+    }
+  ],
+  "metrics": [
+    {
+      "after": "2/3",
+      "after_detail": "R1 DeepSeek 7.0 Accepted; R3 Hy4 7.2 Accepted; R2 Muse 6.8 Rejected",
+      "before": "0/3",
+      "metric": "Accepted services"
+    },
+    {
+      "after": "1",
+      "after_detail": "1 High finding in R2; the same shared worker-pool risk was reported as Medium in R1/R3 (inter-rater severity disagreement). Critical findings: 0",
+      "before": "6",
+      "metric": "High finding manifestations"
+    },
+    {
+      "after": "7.00",
+      "after_detail": "R1 7.0, R2 6.8, R3 7.2 (mean 7.000000)",
+      "before": "6.33",
+      "metric": "Mean quality score"
+    },
+    {
+      "after": "3/3 reviewed services",
+      "after_detail": "All three attempts passed G1-G9; historically the baseline series had 3/11 attempts pass (the 3 reviewed services are the successful subset).",
+      "before": "3/3 reviewed services",
+      "metric": "Gate pass rate"
+    },
+    {
+      "after": "$0.039389 estimated (generation-only)",
+      "after_detail": "All generation attempts incl. failures: $0.078778409 / 2 accepted. Total pipeline CPAS unavailable because independent review monetary cost unavailable (zero-denominator baseline reason: 0 accepted).",
+      "before": "Unavailable",
+      "metric": "Cost per Accepted Service"
+    }
+  ],
+  "new_review_findings": [
+    {
+      "failure_class": "worker-pool-probe-starvation",
+      "id": "NEW-01",
+      "manifestations": 3,
+      "severity_by_review": {
+        "R1": "Medium",
+        "R2": "High",
+        "R3": "Medium"
+      },
+      "shared_origin": true,
+      "summary": "Synchronous /ping blocks up to 10s while sync liveness/readiness/metrics handlers share the same FastAPI worker pool; probe timeouts can starve a healthy process. Confirmed in R2 source verification; severity disagreement recorded."
+    },
+    {
+      "failure_class": "poller-failure-unsupervised",
+      "id": "NEW-02",
+      "manifestations": 3,
+      "severity_by_review": {
+        "R1": "Medium",
+        "R2": "Medium",
+        "R3": "Medium"
+      },
+      "shared_origin": true,
+      "summary": "Any exception in Kafka _poll_loop silently exits the only callback poller; readiness checks separate AdminClient metadata and does not detect it; pending/future publishes time out."
+    },
+    {
+      "failure_class": "unbounded-request-body-before-parse",
+      "id": "NEW-03",
+      "manifestations": 3,
+      "severity_by_review": {
+        "R1": "Medium",
+        "R2": "Medium",
+        "R3": "Medium"
+      },
+      "shared_origin": true,
+      "summary": "Field max_length=256 is enforced only after FastAPI parses JSON; no pre-parse byte limit exists in the app/ingress."
+    },
+    {
+      "failure_class": "readiness-timeout-budget-and-side-effect",
+      "id": "NEW-04",
+      "manifestations": 3,
+      "severity_by_review": {
+        "R1": "Medium",
+        "R2": "Medium",
+        "R3": "Medium"
+      },
+      "shared_origin": true,
+      "summary": "Readiness can make two sequential 2s metadata calls (4s budget) while Compose/Kubernetes probe clients time out at 2s/3s; a readiness lookup may create a missing topic on auto-creation brokers."
+    },
+    {
+      "failure_class": "late-ack-metric-and-undifferentiated-503-logging",
+      "id": "NEW-05",
+      "manifestations": 3,
+      "severity_by_review": {
+        "R1": "Medium",
+        "R2": "Medium",
+        "R3": "Low"
+      },
+      "shared_origin": true,
+      "summary": "events_produced_total increments only in the waiting request thread, so a late positive callback after timeout is uncounted; 503 logs collapse enqueue error/delivery error/timeout and omit the response trace_id."
+    },
+    {
+      "failure_class": "openapi-metadata-drift-and-self-referential-test",
+      "id": "NEW-06",
+      "manifestations": 3,
+      "severity_by_review": {
+        "R1": "Low",
+        "R2": "Low",
+        "R3": "Low"
+      },
+      "shared_origin": true,
+      "summary": "Served OpenAPI title is pingpong API rather than PingPong; runtime test compares app.openapi() to the same constant object assigned to the app and not to the source contract. Executable wire shapes match."
+    },
+    {
+      "failure_class": "compose-kafka-healthcheck-host-listener",
+      "id": "NEW-07",
+      "manifestations": 1,
+      "severity_by_review": {
+        "R3": "Medium"
+      },
+      "shared_origin": true,
+      "summary": "Compose Kafka health command uses localhost:9092 inside the broker container (HOST listener advertising configurable host port); non-default KAFKA_HOST_PORT can break health bootstrap follow-up."
+    },
+    {
+      "failure_class": "native-kafka-client-endpoint-logging",
+      "id": "NEW-08",
+      "manifestations": 1,
+      "severity_by_review": {
+        "R3": "Low"
+      },
+      "shared_origin": true,
+      "summary": "Architecture docs say broker endpoints are never logged, but librdkafka default logging is not routed through the structlog redaction policy; no credential leak established."
+    },
+    {
+      "failure_class": "model-specific-domain-timestamp-semantics",
+      "id": "NEW-09",
+      "manifestations": 2,
+      "severity_by_review": {
+        "R1": "Low",
+        "R2": "Low"
+      },
+      "shared_origin": false,
+      "summary": "R1: ponged_at comment implies acknowledgement time but value is sampled before publish. R2: normalize_timestamp accepts broader fromisoformat grammar than RFC3339; no effect on generated live path."
+    }
+  ],
+  "notes": [
+    "Absence of a finding in a review does not by itself prove a defect is fixed; Confirmed fixed statuses cite generated-artifact evidence and/or deterministic remediation tests in addition to review observations.",
+    "Single reviewer per service; R2 High vs R1/R3 Medium on identical shared protected code demonstrates inter-rater severity variance; a second-opinion review is a limitation and next-step recommendation.",
+    "Single attempts per model are not statistically significant; comparison with historical sequential runs is not a controlled parallelism benchmark."
+  ],
+  "schema_version": "1"
+}

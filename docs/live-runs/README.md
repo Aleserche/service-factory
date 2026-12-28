@@ -3,6 +3,17 @@
 Sanitized evidence for three successful live-mode PingPong runs on OpenCode Go models
 (2026-12-28, run in parallel on the home-lab Docker VM with the live limits config and
 planner identifier constraints). Each run passed all gates G1–G9 with zero manual edits.
+These runs are the **pre-remediation M01 baseline**; their independent review and
+remediation record are in [docs/research/m01/](../research/m01/SUMMARY.md), and their
+Rejected verdicts remain unchanged.
+
+A separate **post-remediation M01 parallel live re-evaluation** was run on the same date
+against factory SHA `a0bbe78db08181f44c2cc524843445c4880f2411`: three concurrent attempts
+passed G1–G9, two of three services were Accepted on independent blinded review (mean
+quality 7.00 vs baseline 6.33), and generation-only estimated cost per accepted service
+was `$0.039389`. Evidence is under [m01-reevaluation/](m01-reevaluation/README.md) with
+the full report in [docs/research/m01-reevaluation/SUMMARY.md](../research/m01-reevaluation/SUMMARY.md).
+The original verdicts and historical artifacts below are unchanged.
 
 The committed files are copies of `report.json`, `report.md`, `metrics.json`,
 `metrics.prom` and `trace.jsonl` from each run. Machine paths and credentials are

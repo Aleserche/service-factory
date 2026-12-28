@@ -123,9 +123,14 @@ def _mutate_text(relative: str, old: str, new: str) -> Callable[[Path], None]:
 
 _PER_RECORD_WAIT = (
     "        if not delivery.done.wait(self._delivery_timeout_seconds):\n"
-    '            raise EventPublishError("event publish timed out")\n'
+    "            with self._pending_lock:\n"
+    "                self._pending.discard(delivery)\n"
+    "            raise EventPublishError("
+    '"event publish timed out", reason="delivery_timeout")\n'
     "        if delivery.error is not None:\n"
-    '            raise EventPublishError("event publish failed")\n'
+    '            reason = "publisher_failed" if self._poller_failed.is_set() '
+    'else "delivery_error"\n'
+    '            raise EventPublishError("event publish failed", reason=reason)\n'
 )
 _KAFKA_REL = "src/pingpong/adapters/outbound/kafka.py"
 _METRICS_REL = "src/pingpong/infrastructure/metrics.py"
@@ -139,7 +144,9 @@ MUTATIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _PER_RECORD_WAIT,
         "        remaining = self._producer.flush(self._delivery_timeout_seconds)\n"
         "        if remaining > 0 or delivery.error is not None:\n"
-        '            raise EventPublishError("event publish failed")\n',
+        "            raise EventPublishError(\n"
+        '                "event publish failed", reason="delivery_error"\n'
+        "            )\n",
         "tests/integration/test_runtime_surfaces.py::test_kafka_publish_waits_for_per_record_ack",
     ),
     (
@@ -147,7 +154,9 @@ MUTATIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _KAFKA_REL,
         _PER_RECORD_WAIT,
         "        if delivery.error is not None:\n"
-        '            raise EventPublishError("event publish failed")\n',
+        '            reason = "publisher_failed" if self._poller_failed.is_set() '
+        'else "delivery_error"\n'
+        '            raise EventPublishError("event publish failed", reason=reason)\n',
         "tests/integration/test_runtime_surfaces.py::test_kafka_publish_waits_for_per_record_ack",
     ),
     (
@@ -235,25 +244,17 @@ MUTATIONS: tuple[tuple[str, str, str, str, str], ...] = (
     (
         "http-500-missing-from-metrics",
         _APP_REL,
-        "        except Exception:\n"
-        "            route_path = _metric_route(request)\n"
-        '            if route_path != "/metrics":\n'
-        "                record_http_request(\n"
-        "                    route=route_path,\n"
-        "                    method=request.method,\n"
-        "                    status=500,\n"
-        "                    duration_seconds=time.perf_counter() - started,\n"
-        "                )\n"
-        "            raise\n",
-        "        except Exception:\n            raise\n",
+        "        route_path = _metric_route_for_scope(scope)\n"
+        '        if route_path == "/metrics":\n',
+        "        route_path = _metric_route_for_scope(scope)\n"
+        '        if status == 500 or route_path == "/metrics":\n',
         "tests/integration/test_runtime_surfaces.py::test_http_internal_errors_are_recorded",
     ),
     (
         "weakened-served-openapi",
         _APP_REL,
-        "    app.openapi_schema = OPENAPI_CONTRACT\n"
-        "    app._openapi_routes_version = app.router._get_routes_version()\n",
-        "",
+        "    def openapi(self) -> dict[str, Any]:\n        return OPENAPI_CONTRACT\n",
+        "    def openapi(self) -> dict[str, Any]:\n        return super().openapi()\n",
         "tests/integration/test_runtime_surfaces.py::"
         "test_served_openapi_matches_generated_contract",
     ),

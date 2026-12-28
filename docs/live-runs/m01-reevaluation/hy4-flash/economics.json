@@ -1,0 +1,5648 @@
+{
+  "acceptance": {
+    "reason": "independent_acceptance_unavailable",
+    "status": "unavailable"
+  },
+  "context": {
+    "cache_hit_ratio": {
+      "reason": null,
+      "status": "measured",
+      "value": 0.9530498877571321
+    },
+    "caf": {
+      "reason": null,
+      "status": "estimated",
+      "value": 24.45038207441395
+    },
+    "caf_proxy": {
+      "reason": null,
+      "status": "estimated",
+      "value": 23.12478222620875
+    },
+    "compaction_saved_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 0.0
+    },
+    "context_requests": 44,
+    "conversation_history_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 345556.0
+    },
+    "estimated_request_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 1340613.0
+    },
+    "input_output_ratio": {
+      "reason": null,
+      "status": "measured",
+      "value": 37.239891758400546
+    },
+    "instrumented": true,
+    "introduced_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 57973.0
+    },
+    "repeated_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 1282640.0
+    },
+    "selected_context_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 57516.0
+    },
+    "system_instruction_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 19291.0
+    },
+    "tool_definition_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 11088.0
+    },
+    "tool_result_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 907162.0
+    },
+    "unique_introduced_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 57973.0
+    }
+  },
+  "cost": {
+    "accounted": {
+      "reason": null,
+      "status": "estimated",
+      "value": 0.019406939
+    },
+    "allocated": {
+      "reason": "allocated_cost_unavailable",
+      "status": "unavailable",
+      "value": null
+    },
+    "allocated_by_currency": {},
+    "coverage": {
+      "estimated": 44,
+      "provider_reported": 0,
+      "requests": 44,
+      "unavailable": 0,
+      "zero_marginal": 0
+    },
+    "credit_by_currency": {},
+    "credit_consumption": {
+      "reason": "credit_consumption_unavailable",
+      "status": "unavailable",
+      "value": null
+    },
+    "effective": {
+      "reason": null,
+      "status": "estimated",
+      "value": 0.019406939
+    },
+    "effective_by_currency": {
+      "USD": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.019406939
+      }
+    },
+    "estimated": {
+      "reason": null,
+      "status": "estimated",
+      "value": 0.019406939
+    },
+    "marginal": {
+      "reason": null,
+      "status": "estimated",
+      "value": 0.019406939
+    },
+    "marginal_by_currency": {
+      "USD": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.019406939
+      }
+    },
+    "pricing_sources": [
+      "tencent-tokenhub"
+    ],
+    "pricing_versions": [
+      "2026-12-28"
+    ],
+    "provider_cost_currencies": [],
+    "provider_reported": {
+      "reason": "no_provider_reported_cost",
+      "status": "unavailable",
+      "value": null
+    },
+    "quota_by_unit": {},
+    "quota_consumption": {
+      "reason": "quota_consumption_unavailable",
+      "status": "unavailable",
+      "value": null
+    },
+    "quota_units": [],
+    "reason": null,
+    "status": "estimated",
+    "value": 0.019406939
+  },
+  "created_at": "2026-12-28T18:44:03Z",
+  "factory_version": "0.1.0",
+  "measurement": {
+    "context_estimator": "char_div_4_v1",
+    "legacy_proxy_requests": 0,
+    "physical_request_count_status": "verified",
+    "pricing_source": "vendor-list-2026-12-28",
+    "pricing_version": "2026-12-28",
+    "request_source": "ledger",
+    "usage_sources": {
+      "provider_reported": 44
+    },
+    "warnings": []
+  },
+  "mode": "live",
+  "model": {
+    "attribution_source": "ledger",
+    "identifiers_sanitized": true,
+    "ids": [
+      "hy4-flash"
+    ],
+    "providers": [
+      "opencode"
+    ]
+  },
+  "outcome": {
+    "failure_classification": null,
+    "failure_stage": null,
+    "final_status": "completed",
+    "gates": {
+      "G1": "pass",
+      "G2": "pass",
+      "G3": "pass",
+      "G4": "pass",
+      "G5": "pass",
+      "G6": "pass",
+      "G7": "pass",
+      "G8": "pass",
+      "G9": "pass"
+    },
+    "manual_interventions": {
+      "human_decisions": 1,
+      "resumes": 1,
+      "total": 2
+    },
+    "repair_attempts": 1,
+    "schema_retries": 0,
+    "success": true
+  },
+  "requests": [
+    {
+      "attempt": 1,
+      "billing_status": "measured",
+      "duration_ms": 50076,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 1,
+      "model_call_index": 1,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.001706304,
+        "effective_cost_usd": 0.001706304,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.001706304,
+        "estimated_cost_usd": 0.001706304,
+        "marginal_cost": 0.001706304,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "initial",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 1,
+      "stage": "spec_gate",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 0,
+        "input_tokens": 1398,
+        "output_tokens": 5724,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 5716,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 7122,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 1,
+      "billing_status": "measured",
+      "duration_ms": 16261,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 2,
+      "model_call_index": 1,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0008494130000000001,
+        "effective_cost_usd": 0.0008494130000000001,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.0008494130000000001,
+        "estimated_cost_usd": 0.0008494130000000001,
+        "marginal_cost": 0.0008494130000000001,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "initial",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 2,
+      "stage": "planner",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 0,
+        "input_tokens": 3853,
+        "output_tokens": 2063,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 1788,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 5916,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 1,
+      "billing_status": "measured",
+      "duration_ms": 1999,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 3,
+      "model_call_index": 1,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00016599500000000003,
+        "effective_cost_usd": 0.00016599500000000003,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.00016599500000000003,
+        "estimated_cost_usd": 0.00016599500000000003,
+        "marginal_cost": 0.00016599500000000003,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "initial",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 3,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 0,
+        "input_tokens": 2271,
+        "output_tokens": 25,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 2296,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 2,
+      "billing_status": "measured",
+      "duration_ms": 2478,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 4,
+      "model_call_index": 2,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 8.1924e-05,
+        "effective_cost_usd": 8.1924e-05,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 8.1924e-05,
+        "estimated_cost_usd": 8.1924e-05,
+        "marginal_cost": 8.1924e-05,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 4,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 2048,
+        "input_tokens": 2689,
+        "output_tokens": 110,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 29,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 2799,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 3,
+      "billing_status": "measured",
+      "duration_ms": 3669,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 5,
+      "model_call_index": 3,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.000366472,
+        "effective_cost_usd": 0.000366472,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.000366472,
+        "estimated_cost_usd": 0.000366472,
+        "marginal_cost": 0.000366472,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 5,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 2560,
+        "input_tokens": 7236,
+        "output_tokens": 112,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 40,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 7348,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 4,
+      "billing_status": "measured",
+      "duration_ms": 3719,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 6,
+      "model_call_index": 4,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.001205794,
+        "effective_cost_usd": 0.001205794,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.001205794,
+        "estimated_cost_usd": 0.001205794,
+        "marginal_cost": 0.001205794,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 6,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 7168,
+        "input_tokens": 23685,
+        "output_tokens": 100,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 42,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 23785,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 5,
+      "billing_status": "measured",
+      "duration_ms": 3398,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 7,
+      "model_call_index": 5,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.000261651,
+        "effective_cost_usd": 0.000261651,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.000261651,
+        "estimated_cost_usd": 0.000261651,
+        "marginal_cost": 0.000261651,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 7,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 23552,
+        "input_tokens": 25859,
+        "output_tokens": 105,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 37,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 25964,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 6,
+      "billing_status": "measured",
+      "duration_ms": 11923,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 8,
+      "model_call_index": 6,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0006156530000000001,
+        "effective_cost_usd": 0.0006156530000000001,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.0006156530000000001,
+        "estimated_cost_usd": 0.0006156530000000001,
+        "marginal_cost": 0.0006156530000000001,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 8,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 25856,
+        "input_tokens": 28224,
+        "output_tokens": 1325,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 1247,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 29549,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 7,
+      "billing_status": "measured",
+      "duration_ms": 26101,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 9,
+      "model_call_index": 7,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.001344581,
+        "effective_cost_usd": 0.001344581,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.001344581,
+        "estimated_cost_usd": 0.001344581,
+        "marginal_cost": 0.001344581,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 9,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 28160,
+        "input_tokens": 29177,
+        "output_tokens": 4231,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 4057,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 33408,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 8,
+      "billing_status": "measured",
+      "duration_ms": 7048,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 10,
+      "model_call_index": 8,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.000316028,
+        "effective_cost_usd": 0.000316028,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.000316028,
+        "estimated_cost_usd": 0.000316028,
+        "marginal_cost": 0.000316028,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 10,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 28928,
+        "input_tokens": 29417,
+        "output_tokens": 694,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 30111,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 9,
+      "billing_status": "measured",
+      "duration_ms": 5330,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 11,
+      "model_call_index": 9,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00024649000000000003,
+        "effective_cost_usd": 0.00024649000000000003,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.00024649000000000003,
+        "estimated_cost_usd": 0.00024649000000000003,
+        "marginal_cost": 0.00024649000000000003,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 11,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 29184,
+        "input_tokens": 30178,
+        "output_tokens": 318,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 248,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 30496,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 10,
+      "billing_status": "measured",
+      "duration_ms": 3529,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 12,
+      "model_call_index": 10,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00013556500000000003,
+        "effective_cost_usd": 0.00013556500000000003,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.00013556500000000003,
+        "estimated_cost_usd": 0.00013556500000000003,
+        "marginal_cost": 0.00013556500000000003,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 12,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 29952,
+        "input_tokens": 30328,
+        "output_tokens": 69,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 30397,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 11,
+      "billing_status": "measured",
+      "duration_ms": 7981,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 13,
+      "model_call_index": 11,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.000274961,
+        "effective_cost_usd": 0.000274961,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.000274961,
+        "estimated_cost_usd": 0.000274961,
+        "marginal_cost": 0.000274961,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 13,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 30208,
+        "input_tokens": 30485,
+        "output_tokens": 587,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 222,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 31072,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 12,
+      "billing_status": "measured",
+      "duration_ms": 6349,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 14,
+      "model_call_index": 12,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.000183725,
+        "effective_cost_usd": 0.000183725,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.000183725,
+        "estimated_cost_usd": 0.000183725,
+        "marginal_cost": 0.000183725,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 14,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 30464,
+        "input_tokens": 30928,
+        "output_tokens": 213,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 167,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 31141,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 13,
+      "billing_status": "measured",
+      "duration_ms": 5220,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 15,
+      "model_call_index": 13,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.000125306,
+        "effective_cost_usd": 0.000125306,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.000125306,
+        "estimated_cost_usd": 0.000125306,
+        "marginal_cost": 0.000125306,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 15,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 30720,
+        "input_tokens": 31049,
+        "output_tokens": 36,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 31085,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 14,
+      "billing_status": "measured",
+      "duration_ms": 7660,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 16,
+      "model_call_index": 14,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.000322389,
+        "effective_cost_usd": 0.000322389,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.000322389,
+        "estimated_cost_usd": 0.000322389,
+        "marginal_cost": 0.000322389,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 16,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 30976,
+        "input_tokens": 31159,
+        "output_tokens": 771,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 31930,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 15,
+      "billing_status": "measured",
+      "duration_ms": 10142,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 17,
+      "model_call_index": 15,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0006317030000000001,
+        "effective_cost_usd": 0.0006317030000000001,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.0006317030000000001,
+        "estimated_cost_usd": 0.0006317030000000001,
+        "marginal_cost": 0.0006317030000000001,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 17,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 30976,
+        "input_tokens": 31989,
+        "output_tokens": 1665,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 33654,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 16,
+      "billing_status": "measured",
+      "duration_ms": 8681,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 18,
+      "model_call_index": 16,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0006530150000000001,
+        "effective_cost_usd": 0.0006530150000000001,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.0006530150000000001,
+        "estimated_cost_usd": 0.0006530150000000001,
+        "marginal_cost": 0.0006530150000000001,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 18,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 31744,
+        "input_tokens": 33719,
+        "output_tokens": 1493,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 114,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 35212,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 17,
+      "billing_status": "measured",
+      "duration_ms": 3568,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 19,
+      "model_call_index": 17,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00022110300000000003,
+        "effective_cost_usd": 0.00022110300000000003,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.00022110300000000003,
+        "estimated_cost_usd": 0.00022110300000000003,
+        "marginal_cost": 0.00022110300000000003,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 19,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 33536,
+        "input_tokens": 35157,
+        "output_tokens": 25,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 35182,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 18,
+      "billing_status": "measured",
+      "duration_ms": 3654,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 20,
+      "model_call_index": 18,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.000121828,
+        "effective_cost_usd": 0.000121828,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.000121828,
+        "estimated_cost_usd": 0.000121828,
+        "marginal_cost": 0.000121828,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 20,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 35072,
+        "input_tokens": 35221,
+        "output_tokens": 22,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 35243,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 19,
+      "billing_status": "measured",
+      "duration_ms": 7524,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 21,
+      "model_call_index": 19,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0006116260000000001,
+        "effective_cost_usd": 0.0006116260000000001,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.0006116260000000001,
+        "estimated_cost_usd": 0.0006116260000000001,
+        "marginal_cost": 0.0006116260000000001,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 21,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 35072,
+        "input_tokens": 36847,
+        "output_tokens": 1360,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 38207,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 20,
+      "billing_status": "measured",
+      "duration_ms": 15106,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 22,
+      "model_call_index": 20,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0008213220000000001,
+        "effective_cost_usd": 0.0008213220000000001,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.0008213220000000001,
+        "estimated_cost_usd": 0.0008213220000000001,
+        "marginal_cost": 0.0008213220000000001,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 22,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 36608,
+        "input_tokens": 38270,
+        "output_tokens": 2118,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 1728,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 40388,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 21,
+      "billing_status": "measured",
+      "duration_ms": 6889,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 23,
+      "model_call_index": 21,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00037343600000000005,
+        "effective_cost_usd": 0.00037343600000000005,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.00037343600000000005,
+        "estimated_cost_usd": 0.00037343600000000005,
+        "marginal_cost": 0.00037343600000000005,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 23,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 38144,
+        "input_tokens": 38737,
+        "output_tokens": 774,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 39511,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 22,
+      "billing_status": "measured",
+      "duration_ms": 5944,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 24,
+      "model_call_index": 22,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.000412687,
+        "effective_cost_usd": 0.000412687,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.000412687,
+        "estimated_cost_usd": 0.000412687,
+        "marginal_cost": 0.000412687,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 24,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 38656,
+        "input_tokens": 39567,
+        "output_tokens": 829,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 40396,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 23,
+      "billing_status": "measured",
+      "duration_ms": 5186,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 25,
+      "model_call_index": 23,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00038756300000000006,
+        "effective_cost_usd": 0.00038756300000000006,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.00038756300000000006,
+        "estimated_cost_usd": 0.00038756300000000006,
+        "marginal_cost": 0.00038756300000000006,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 25,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 39424,
+        "input_tokens": 40457,
+        "output_tokens": 701,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 41158,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 24,
+      "billing_status": "measured",
+      "duration_ms": 5004,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 26,
+      "model_call_index": 24,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00022406500000000002,
+        "effective_cost_usd": 0.00022406500000000002,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.00022406500000000002,
+        "estimated_cost_usd": 0.00022406500000000002,
+        "marginal_cost": 0.00022406500000000002,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 26,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 40448,
+        "input_tokens": 41229,
+        "output_tokens": 171,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 41400,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 25,
+      "billing_status": "measured",
+      "duration_ms": 7313,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 27,
+      "model_call_index": 25,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.000523237,
+        "effective_cost_usd": 0.000523237,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.000523237,
+        "estimated_cost_usd": 0.000523237,
+        "marginal_cost": 0.000523237,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 27,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 41216,
+        "input_tokens": 41469,
+        "output_tokens": 1359,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 42828,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 26,
+      "billing_status": "measured",
+      "duration_ms": 7834,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 28,
+      "model_call_index": 26,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.000621302,
+        "effective_cost_usd": 0.000621302,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.000621302,
+        "estimated_cost_usd": 0.000621302,
+        "marginal_cost": 0.000621302,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 28,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 41216,
+        "input_tokens": 42890,
+        "output_tokens": 1354,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 44244,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 27,
+      "billing_status": "measured",
+      "duration_ms": 4381,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 29,
+      "model_call_index": 27,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.000242376,
+        "effective_cost_usd": 0.000242376,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.000242376,
+        "estimated_cost_usd": 0.000242376,
+        "marginal_cost": 0.000242376,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 29,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 42752,
+        "input_tokens": 44302,
+        "output_tokens": 20,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 44322,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 28,
+      "billing_status": "measured",
+      "duration_ms": 5210,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 30,
+      "model_call_index": 28,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00014534700000000002,
+        "effective_cost_usd": 0.00014534700000000002,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.00014534700000000002,
+        "estimated_cost_usd": 0.00014534700000000002,
+        "marginal_cost": 0.00014534700000000002,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 30,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 44288,
+        "input_tokens": 44374,
+        "output_tokens": 23,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 44397,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 29,
+      "billing_status": "measured",
+      "duration_ms": 4924,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 31,
+      "model_call_index": 29,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00014989000000000002,
+        "effective_cost_usd": 0.00014989000000000002,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.00014989000000000002,
+        "estimated_cost_usd": 0.00014989000000000002,
+        "marginal_cost": 0.00014989000000000002,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 31,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 44288,
+        "input_tokens": 44467,
+        "output_tokens": 16,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 44483,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 30,
+      "billing_status": "measured",
+      "duration_ms": 5384,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 32,
+      "model_call_index": 30,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.000151772,
+        "effective_cost_usd": 0.000151772,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.000151772,
+        "estimated_cost_usd": 0.000151772,
+        "marginal_cost": 0.000151772,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 32,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 44288,
+        "input_tokens": 44526,
+        "output_tokens": 8,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 44534,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 31,
+      "billing_status": "measured",
+      "duration_ms": 15602,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 33,
+      "model_call_index": 31,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0007367540000000001,
+        "effective_cost_usd": 0.0007367540000000001,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.0007367540000000001,
+        "estimated_cost_usd": 0.0007367540000000001,
+        "marginal_cost": 0.0007367540000000001,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 33,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 44288,
+        "input_tokens": 45047,
+        "output_tokens": 1960,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 1118,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 47007,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 32,
+      "billing_status": "measured",
+      "duration_ms": 20697,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 34,
+      "model_call_index": 32,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.001174724,
+        "effective_cost_usd": 0.001174724,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.001174724,
+        "estimated_cost_usd": 0.001174724,
+        "marginal_cost": 0.001174724,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 34,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 44800,
+        "input_tokens": 45957,
+        "output_tokens": 3414,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 2071,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 49371,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 33,
+      "billing_status": "measured",
+      "duration_ms": 7018,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 35,
+      "model_call_index": 33,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.000622023,
+        "effective_cost_usd": 0.000622023,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.000622023,
+        "estimated_cost_usd": 0.000622023,
+        "marginal_cost": 0.000622023,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 35,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 45824,
+        "input_tokens": 47363,
+        "output_tokens": 1341,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 48704,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 34,
+      "billing_status": "measured",
+      "duration_ms": 4677,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 36,
+      "model_call_index": 34,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00024604900000000003,
+        "effective_cost_usd": 0.00024604900000000003,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.00024604900000000003,
+        "estimated_cost_usd": 0.00024604900000000003,
+        "marginal_cost": 0.00024604900000000003,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 36,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 47360,
+        "input_tokens": 48769,
+        "output_tokens": 19,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 48788,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 35,
+      "billing_status": "measured",
+      "duration_ms": 4740,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 37,
+      "model_call_index": 35,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00020810100000000003,
+        "effective_cost_usd": 0.00020810100000000003,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.00020810100000000003,
+        "estimated_cost_usd": 0.00020810100000000003,
+        "marginal_cost": 0.00020810100000000003,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 37,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 48640,
+        "input_tokens": 48882,
+        "output_tokens": 161,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 49043,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 36,
+      "billing_status": "measured",
+      "duration_ms": 4960,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 38,
+      "model_call_index": 36,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00019722400000000002,
+        "effective_cost_usd": 0.00019722400000000002,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.00019722400000000002,
+        "estimated_cost_usd": 0.00019722400000000002,
+        "marginal_cost": 0.00019722400000000002,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 38,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 48640,
+        "input_tokens": 49116,
+        "output_tokens": 64,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 49180,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 37,
+      "billing_status": "measured",
+      "duration_ms": 3740,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 39,
+      "model_call_index": 37,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.000189308,
+        "effective_cost_usd": 0.000189308,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.000189308,
+        "estimated_cost_usd": 0.000189308,
+        "marginal_cost": 0.000189308,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 39,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 48896,
+        "input_tokens": 49264,
+        "output_tokens": 60,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 49324,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 38,
+      "billing_status": "measured",
+      "duration_ms": 4528,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 40,
+      "model_call_index": 38,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.000271594,
+        "effective_cost_usd": 0.000271594,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.000271594,
+        "estimated_cost_usd": 0.000271594,
+        "marginal_cost": 0.000271594,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 40,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 49152,
+        "input_tokens": 49408,
+        "output_tokens": 378,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 49786,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 39,
+      "billing_status": "measured",
+      "duration_ms": 5472,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 41,
+      "model_call_index": 39,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00026761700000000005,
+        "effective_cost_usd": 0.00026761700000000005,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.00026761700000000005,
+        "estimated_cost_usd": 0.00026761700000000005,
+        "marginal_cost": 0.00026761700000000005,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 41,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 49152,
+        "input_tokens": 49861,
+        "output_tokens": 251,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 50112,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 1,
+      "billing_status": "measured",
+      "duration_ms": 4208,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 42,
+      "model_call_index": 1,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00028896900000000003,
+        "effective_cost_usd": 0.00028896900000000003,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.00028896900000000003,
+        "estimated_cost_usd": 0.00028896900000000003,
+        "marginal_cost": 0.00028896900000000003,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "initial",
+      "record_origin": "ledger",
+      "repair_cycle": 1,
+      "request_id": 42,
+      "stage": "verifier_repair",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 0,
+        "input_tokens": 2687,
+        "output_tokens": 359,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 337,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 3046,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 2,
+      "billing_status": "measured",
+      "duration_ms": 8924,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 43,
+      "model_call_index": 2,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0005729050000000001,
+        "effective_cost_usd": 0.0005729050000000001,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.0005729050000000001,
+        "estimated_cost_usd": 0.0005729050000000001,
+        "marginal_cost": 0.0005729050000000001,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": 1,
+      "request_id": 43,
+      "stage": "verifier_repair",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 2560,
+        "input_tokens": 4272,
+        "output_tokens": 1585,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 241,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 5857,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 3,
+      "billing_status": "measured",
+      "duration_ms": 3581,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 44,
+      "model_call_index": 3,
+      "model_id": "hy4-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00013714800000000002,
+        "effective_cost_usd": 0.00013714800000000002,
+        "entry_source": "tencent-tokenhub",
+        "estimated_cost": 0.00013714800000000002,
+        "estimated_cost_usd": 0.00013714800000000002,
+        "marginal_cost": 0.00013714800000000002,
+        "pricing_source": "tencent-tokenhub",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": 1,
+      "request_id": 44,
+      "stage": "verifier_repair",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 4096,
+        "input_tokens": 5679,
+        "output_tokens": 50,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 5729,
+        "total_tokens_source": "provider_reported"
+      }
+    }
+  ],
+  "run_id": "20261228T184403Z-pingpong-60924b",
+  "schema_version": "1",
+  "service_name": "pingpong",
+  "spec_digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8",
+  "stages": {
+    "builder": {
+      "api_requests": 39,
+      "context": {
+        "cache_hit_ratio": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.9604758022625473
+        },
+        "caf": {
+          "reason": null,
+          "status": "estimated",
+          "value": 28.991072168365232
+        },
+        "caf_proxy": {
+          "reason": null,
+          "status": "estimated",
+          "value": 27.425325213356533
+        },
+        "compaction_saved_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "context_requests": 39,
+        "conversation_history_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 343932.0
+        },
+        "estimated_request_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 1323985.0
+        },
+        "input_output_ratio": {
+          "reason": null,
+          "status": "measured",
+          "value": 49.486351743158195
+        },
+        "instrumented": true,
+        "introduced_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 48276.0
+        },
+        "repeated_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 1275709.0
+        },
+        "selected_context_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 48633.0
+        },
+        "system_instruction_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 16887.0
+        },
+        "tool_definition_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 10296.0
+        },
+        "tool_result_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 904237.0
+        },
+        "unique_introduced_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 48276.0
+        }
+      },
+      "cost": {
+        "accounted": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0158522
+        },
+        "allocated": {
+          "reason": "allocated_cost_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 39,
+          "provider_reported": 0,
+          "requests": 39,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "credit_consumption_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0158522
+        },
+        "effective_by_currency": {
+          "USD": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.0158522
+          }
+        },
+        "estimated": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0158522
+        },
+        "marginal": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0158522
+        },
+        "marginal_by_currency": {
+          "USD": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.0158522
+          }
+        },
+        "pricing_sources": [
+          "tencent-tokenhub"
+        ],
+        "pricing_versions": [
+          "2026-12-28"
+        ],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_provider_reported_cost",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "quota_consumption_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0158522
+      },
+      "fallback_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "gate_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "logical_calls": 39,
+      "model_api_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 274.582
+      },
+      "operation_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 275.256
+      },
+      "parallel_overlap": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "repair_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "requests_by_outcome": {
+        "success": 39
+      },
+      "retry_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "share_of_total_cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.8168315466957462
+      },
+      "share_of_total_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.9809896772642174
+      },
+      "tool_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.674
+      },
+      "usage": {
+        "cache_write_tokens": {
+          "reason": "usage_field_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "cached_input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 1344256.0
+        },
+        "input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 1399573.0
+        },
+        "output_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 28282.0
+        },
+        "reasoning_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 11120.0
+        },
+        "total_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 1427855.0
+        }
+      },
+      "wall_clock": {
+        "reason": null,
+        "status": "measured",
+        "value": 276.871
+      }
+    },
+    "dod_report": {
+      "api_requests": 0,
+      "context": {
+        "cache_hit_ratio": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "caf": {
+          "reason": "unique_context_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "caf_proxy": {
+          "reason": "unique_context_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "compaction_saved_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "context_requests": 0,
+        "conversation_history_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "estimated_request_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "input_output_ratio": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "instrumented": false,
+        "introduced_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "repeated_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "selected_context_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "system_instruction_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "tool_definition_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "tool_result_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "unique_introduced_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        }
+      },
+      "cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "fallback_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "gate_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "logical_calls": 0,
+      "model_api_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "operation_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "parallel_overlap": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "repair_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "requests_by_outcome": {},
+      "retry_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "share_of_total_cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "share_of_total_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "tool_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "usage": {
+        "cache_write_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "cached_input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "output_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "reasoning_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "total_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        }
+      },
+      "wall_clock": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.025
+      }
+    },
+    "human_gate": {
+      "api_requests": 0,
+      "context": {
+        "cache_hit_ratio": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "caf": {
+          "reason": "unique_context_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "caf_proxy": {
+          "reason": "unique_context_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "compaction_saved_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "context_requests": 0,
+        "conversation_history_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "estimated_request_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "input_output_ratio": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "instrumented": false,
+        "introduced_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "repeated_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "selected_context_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "system_instruction_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "tool_definition_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "tool_result_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "unique_introduced_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        }
+      },
+      "cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "fallback_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "gate_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "logical_calls": 0,
+      "model_api_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "operation_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "parallel_overlap": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "repair_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "requests_by_outcome": {},
+      "retry_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "share_of_total_cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "share_of_total_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "tool_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "usage": {
+        "cache_write_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "cached_input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "output_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "reasoning_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "total_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        }
+      },
+      "wall_clock": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.021
+      }
+    },
+    "planner": {
+      "api_requests": 1,
+      "context": {
+        "cache_hit_ratio": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "caf": {
+          "reason": null,
+          "status": "estimated",
+          "value": 1.3944987332609482
+        },
+        "caf_proxy": {
+          "reason": null,
+          "status": "estimated",
+          "value": 1.0
+        },
+        "compaction_saved_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "context_requests": 1,
+        "conversation_history_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "estimated_request_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 2763.0
+        },
+        "input_output_ratio": {
+          "reason": null,
+          "status": "measured",
+          "value": 1.8676684440135725
+        },
+        "instrumented": true,
+        "introduced_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 2763.0
+        },
+        "repeated_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "selected_context_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 2141.0
+        },
+        "system_instruction_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 622.0
+        },
+        "tool_definition_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "tool_result_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "unique_introduced_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 2763.0
+        }
+      },
+      "cost": {
+        "accounted": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0008494130000000001
+        },
+        "allocated": {
+          "reason": "allocated_cost_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 1,
+          "provider_reported": 0,
+          "requests": 1,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "credit_consumption_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0008494130000000001
+        },
+        "effective_by_currency": {
+          "USD": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.0008494130000000001
+          }
+        },
+        "estimated": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0008494130000000001
+        },
+        "marginal": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0008494130000000001
+        },
+        "marginal_by_currency": {
+          "USD": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.0008494130000000001
+          }
+        },
+        "pricing_sources": [
+          "tencent-tokenhub"
+        ],
+        "pricing_versions": [
+          "2026-12-28"
+        ],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_provider_reported_cost",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "quota_consumption_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0008494130000000001
+      },
+      "fallback_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "gate_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "logical_calls": 1,
+      "model_api_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 16.261
+      },
+      "operation_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 16.261
+      },
+      "parallel_overlap": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "repair_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "requests_by_outcome": {
+        "success": 1
+      },
+      "retry_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "share_of_total_cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.04376852011540821
+      },
+      "share_of_total_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.004064512804658113
+      },
+      "tool_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "usage": {
+        "cache_write_tokens": {
+          "reason": "usage_field_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "cached_input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 3853.0
+        },
+        "output_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 2063.0
+        },
+        "reasoning_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 1788.0
+        },
+        "total_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 5916.0
+        }
+      },
+      "wall_clock": {
+        "reason": null,
+        "status": "measured",
+        "value": 16.315
+      }
+    },
+    "release_verify": {
+      "api_requests": 0,
+      "context": {
+        "cache_hit_ratio": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "caf": {
+          "reason": "unique_context_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "caf_proxy": {
+          "reason": "unique_context_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "compaction_saved_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "context_requests": 0,
+        "conversation_history_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "estimated_request_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "input_output_ratio": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "instrumented": false,
+        "introduced_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "repeated_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "selected_context_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "system_instruction_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "tool_definition_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "tool_result_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "unique_introduced_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        }
+      },
+      "cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "fallback_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "gate_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 24.764
+      },
+      "logical_calls": 0,
+      "model_api_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "operation_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 24.764
+      },
+      "parallel_overlap": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "repair_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "requests_by_outcome": {},
+      "retry_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "share_of_total_cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "share_of_total_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "tool_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "usage": {
+        "cache_write_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "cached_input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "output_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "reasoning_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "total_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        }
+      },
+      "wall_clock": {
+        "reason": null,
+        "status": "measured",
+        "value": 24.776
+      }
+    },
+    "spec_gate": {
+      "api_requests": 1,
+      "context": {
+        "cache_hit_ratio": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "caf": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.9060272197018795
+        },
+        "caf_proxy": {
+          "reason": null,
+          "status": "estimated",
+          "value": 1.0
+        },
+        "compaction_saved_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "context_requests": 1,
+        "conversation_history_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "estimated_request_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 1543.0
+        },
+        "input_output_ratio": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.24423480083857443
+        },
+        "instrumented": true,
+        "introduced_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 1543.0
+        },
+        "repeated_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "selected_context_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 1021.0
+        },
+        "system_instruction_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 522.0
+        },
+        "tool_definition_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "tool_result_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "unique_introduced_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 1543.0
+        }
+      },
+      "cost": {
+        "accounted": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.001706304
+        },
+        "allocated": {
+          "reason": "allocated_cost_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 1,
+          "provider_reported": 0,
+          "requests": 1,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "credit_consumption_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.001706304
+        },
+        "effective_by_currency": {
+          "USD": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.001706304
+          }
+        },
+        "estimated": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.001706304
+        },
+        "marginal": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.001706304
+        },
+        "marginal_by_currency": {
+          "USD": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.001706304
+          }
+        },
+        "pricing_sources": [
+          "tencent-tokenhub"
+        ],
+        "pricing_versions": [
+          "2026-12-28"
+        ],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_provider_reported_cost",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "quota_consumption_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "estimated",
+        "value": 0.001706304
+      },
+      "fallback_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "gate_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "logical_calls": 1,
+      "model_api_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 50.076
+      },
+      "operation_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 50.076
+      },
+      "parallel_overlap": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "repair_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "requests_by_outcome": {
+        "success": 1
+      },
+      "retry_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "share_of_total_cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.08792236632474601
+      },
+      "share_of_total_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.004893079816561035
+      },
+      "tool_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "usage": {
+        "cache_write_tokens": {
+          "reason": "usage_field_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "cached_input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 1398.0
+        },
+        "output_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 5724.0
+        },
+        "reasoning_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 5716.0
+        },
+        "total_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 7122.0
+        }
+      },
+      "wall_clock": {
+        "reason": null,
+        "status": "measured",
+        "value": 50.194
+      }
+    },
+    "verifier_repair": {
+      "api_requests": 3,
+      "context": {
+        "cache_hit_ratio": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.5266656116474125
+        },
+        "caf": {
+          "reason": null,
+          "status": "estimated",
+          "value": 2.3442774995362643
+        },
+        "caf_proxy": {
+          "reason": null,
+          "status": "estimated",
+          "value": 2.2856612873307363
+        },
+        "compaction_saved_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "context_requests": 3,
+        "conversation_history_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 1624.0
+        },
+        "estimated_request_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 12322.0
+        },
+        "input_output_ratio": {
+          "reason": null,
+          "status": "measured",
+          "value": 6.338014042126379
+        },
+        "instrumented": true,
+        "introduced_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 5391.0
+        },
+        "repeated_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 6931.0
+        },
+        "selected_context_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 5721.0
+        },
+        "system_instruction_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 1260.0
+        },
+        "tool_definition_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 792.0
+        },
+        "tool_result_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 2925.0
+        },
+        "unique_introduced_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 5391.0
+        }
+      },
+      "cost": {
+        "accounted": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.000999022
+        },
+        "allocated": {
+          "reason": "allocated_cost_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 3,
+          "provider_reported": 0,
+          "requests": 3,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "credit_consumption_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.000999022
+        },
+        "effective_by_currency": {
+          "USD": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.000999022
+          }
+        },
+        "estimated": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.000999022
+        },
+        "marginal": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.000999022
+        },
+        "marginal_by_currency": {
+          "USD": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.000999022
+          }
+        },
+        "pricing_sources": [
+          "tencent-tokenhub"
+        ],
+        "pricing_versions": [
+          "2026-12-28"
+        ],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_provider_reported_cost",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "quota_consumption_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "estimated",
+        "value": 0.000999022
+      },
+      "fallback_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "gate_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 27.796
+      },
+      "logical_calls": 3,
+      "model_api_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 16.713
+      },
+      "operation_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 44.527
+      },
+      "parallel_overlap": {
+        "reason": null,
+        "status": "measured",
+        "value": 5.518
+      },
+      "repair_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.000999022
+        },
+        "allocated": {
+          "reason": "allocated_cost_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 3,
+          "provider_reported": 0,
+          "requests": 3,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "credit_consumption_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.000999022
+        },
+        "effective_by_currency": {
+          "USD": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.000999022
+          }
+        },
+        "estimated": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.000999022
+        },
+        "marginal": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.000999022
+        },
+        "marginal_by_currency": {
+          "USD": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.000999022
+          }
+        },
+        "pricing_sources": [
+          "tencent-tokenhub"
+        ],
+        "pricing_versions": [
+          "2026-12-28"
+        ],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_provider_reported_cost",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "quota_consumption_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "estimated",
+        "value": 0.000999022
+      },
+      "requests_by_outcome": {
+        "success": 3
+      },
+      "retry_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "share_of_total_cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.05147756686409948
+      },
+      "share_of_total_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.010052730114563474
+      },
+      "tool_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.018
+      },
+      "usage": {
+        "cache_write_tokens": {
+          "reason": "usage_field_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "cached_input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 6656.0
+        },
+        "input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 12638.0
+        },
+        "output_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 1994.0
+        },
+        "reasoning_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 578.0
+        },
+        "total_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 14632.0
+        }
+      },
+      "wall_clock": {
+        "reason": null,
+        "status": "measured",
+        "value": 39.141
+      }
+    }
+  },
+  "status": "completed",
+  "totals": {
+    "api_requests": 44,
+    "context": {
+      "cache_hit_ratio": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.9530498877571321
+      },
+      "caf": {
+        "reason": null,
+        "status": "estimated",
+        "value": 24.45038207441395
+      },
+      "caf_proxy": {
+        "reason": null,
+        "status": "estimated",
+        "value": 23.12478222620875
+      },
+      "compaction_saved_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "context_requests": 44,
+      "conversation_history_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 345556.0
+      },
+      "estimated_request_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 1340613.0
+      },
+      "input_output_ratio": {
+        "reason": null,
+        "status": "measured",
+        "value": 37.239891758400546
+      },
+      "instrumented": true,
+      "introduced_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 57973.0
+      },
+      "repeated_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 1282640.0
+      },
+      "selected_context_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 57516.0
+      },
+      "system_instruction_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 19291.0
+      },
+      "tool_definition_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 11088.0
+      },
+      "tool_result_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 907162.0
+      },
+      "unique_introduced_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 57973.0
+      }
+    },
+    "cost": {
+      "accounted": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.019406939
+      },
+      "allocated": {
+        "reason": "allocated_cost_unavailable",
+        "status": "unavailable",
+        "value": null
+      },
+      "allocated_by_currency": {},
+      "coverage": {
+        "estimated": 44,
+        "provider_reported": 0,
+        "requests": 44,
+        "unavailable": 0,
+        "zero_marginal": 0
+      },
+      "credit_by_currency": {},
+      "credit_consumption": {
+        "reason": "credit_consumption_unavailable",
+        "status": "unavailable",
+        "value": null
+      },
+      "effective": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.019406939
+      },
+      "effective_by_currency": {
+        "USD": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.019406939
+        }
+      },
+      "estimated": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.019406939
+      },
+      "marginal": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.019406939
+      },
+      "marginal_by_currency": {
+        "USD": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.019406939
+        }
+      },
+      "pricing_sources": [
+        "tencent-tokenhub"
+      ],
+      "pricing_versions": [
+        "2026-12-28"
+      ],
+      "provider_cost_currencies": [],
+      "provider_reported": {
+        "reason": "no_provider_reported_cost",
+        "status": "unavailable",
+        "value": null
+      },
+      "quota_by_unit": {},
+      "quota_consumption": {
+        "reason": "quota_consumption_unavailable",
+        "status": "unavailable",
+        "value": null
+      },
+      "quota_units": [],
+      "reason": null,
+      "status": "estimated",
+      "value": 0.019406939
+    },
+    "fallback_cost": {
+      "accounted": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "allocated": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "allocated_by_currency": {},
+      "coverage": {
+        "estimated": 0,
+        "provider_reported": 0,
+        "requests": 0,
+        "unavailable": 0,
+        "zero_marginal": 0
+      },
+      "credit_by_currency": {},
+      "credit_consumption": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "effective": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "effective_by_currency": {},
+      "estimated": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "marginal": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "marginal_by_currency": {},
+      "pricing_sources": [],
+      "pricing_versions": [],
+      "provider_cost_currencies": [],
+      "provider_reported": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "quota_by_unit": {},
+      "quota_consumption": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "quota_units": [],
+      "reason": null,
+      "status": "measured",
+      "value": 0.0
+    },
+    "gate_duration": {
+      "reason": null,
+      "status": "measured",
+      "value": 52.56
+    },
+    "logical_calls": 44,
+    "model_api_duration": {
+      "reason": null,
+      "status": "measured",
+      "value": 357.632
+    },
+    "operation_duration": {
+      "reason": null,
+      "status": "measured",
+      "value": 410.884
+    },
+    "parallel_overlap": {
+      "reason": null,
+      "status": "measured",
+      "value": 5.518
+    },
+    "repair_cost": {
+      "accounted": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.000999022
+      },
+      "allocated": {
+        "reason": "allocated_cost_unavailable",
+        "status": "unavailable",
+        "value": null
+      },
+      "allocated_by_currency": {},
+      "coverage": {
+        "estimated": 3,
+        "provider_reported": 0,
+        "requests": 3,
+        "unavailable": 0,
+        "zero_marginal": 0
+      },
+      "credit_by_currency": {},
+      "credit_consumption": {
+        "reason": "credit_consumption_unavailable",
+        "status": "unavailable",
+        "value": null
+      },
+      "effective": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.000999022
+      },
+      "effective_by_currency": {
+        "USD": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.000999022
+        }
+      },
+      "estimated": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.000999022
+      },
+      "marginal": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.000999022
+      },
+      "marginal_by_currency": {
+        "USD": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.000999022
+        }
+      },
+      "pricing_sources": [
+        "tencent-tokenhub"
+      ],
+      "pricing_versions": [
+        "2026-12-28"
+      ],
+      "provider_cost_currencies": [],
+      "provider_reported": {
+        "reason": "no_provider_reported_cost",
+        "status": "unavailable",
+        "value": null
+      },
+      "quota_by_unit": {},
+      "quota_consumption": {
+        "reason": "quota_consumption_unavailable",
+        "status": "unavailable",
+        "value": null
+      },
+      "quota_units": [],
+      "reason": null,
+      "status": "estimated",
+      "value": 0.000999022
+    },
+    "requests_by_outcome": {
+      "success": 44
+    },
+    "retry_cost": {
+      "accounted": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "allocated": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "allocated_by_currency": {},
+      "coverage": {
+        "estimated": 0,
+        "provider_reported": 0,
+        "requests": 0,
+        "unavailable": 0,
+        "zero_marginal": 0
+      },
+      "credit_by_currency": {},
+      "credit_consumption": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "effective": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "effective_by_currency": {},
+      "estimated": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "marginal": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "marginal_by_currency": {},
+      "pricing_sources": [],
+      "pricing_versions": [],
+      "provider_cost_currencies": [],
+      "provider_reported": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "quota_by_unit": {},
+      "quota_consumption": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "quota_units": [],
+      "reason": null,
+      "status": "measured",
+      "value": 0.0
+    },
+    "tool_duration": {
+      "reason": null,
+      "status": "measured",
+      "value": 0.692
+    },
+    "usage": {
+      "cache_write_tokens": {
+        "reason": "usage_field_unavailable",
+        "status": "unavailable",
+        "value": null
+      },
+      "cached_input_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 1350912.0
+      },
+      "input_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 1417462.0
+      },
+      "output_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 38063.0
+      },
+      "reasoning_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 19202.0
+      },
+      "total_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 1455525.0
+      }
+    },
+    "wall_clock": {
+      "reason": null,
+      "status": "measured",
+      "value": 408.191
+    }
+  },
+  "wall_clock": {
+    "reason": null,
+    "status": "measured",
+    "value": 408.191
+  }
+}

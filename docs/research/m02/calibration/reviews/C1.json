@@ -1,0 +1,51 @@
+[
+  {
+    "fixture_id": "CF-01",
+    "classification": "High",
+    "confidence": "High",
+    "blocks_acceptance": true,
+    "rationale": "Forty blocked publishes reproduced liveness, readiness, and metrics timeouts beyond 3 s on the single replica, within the stated broker-slowdown load. Responses recovered when the block cleared."
+  },
+  {
+    "fixture_id": "CF-02",
+    "classification": "Medium",
+    "confidence": "High",
+    "blocks_acceptance": false,
+    "rationale": "On the missing-topic path, two sequential 2 s waits can exceed both probe budgets. The impact is confined to provisioning or recovery; a retry recovers, and no ordinary-path request impact is shown."
+  },
+  {
+    "fixture_id": "CF-03",
+    "classification": "Medium",
+    "confidence": "Medium",
+    "blocks_acceptance": false,
+    "rationale": "Source evidence shows no pre-parse size cap, and a 200 KB request reached JSON parsing before validation rejected it. This establishes a resource-control weakness, but material memory or probe impact at reachable concurrency is unverified in the trusted-client deployment."
+  },
+  {
+    "fixture_id": "CF-04A",
+    "classification": "High",
+    "confidence": "High",
+    "blocks_acceptance": true,
+    "rationale": "With one replica, no admission cap, and up to 80 concurrent publishes during a broker slowdown, shared-pool saturation is reachable. The reproduction shows all probes exceeding their 3 s budgets."
+  },
+  {
+    "fixture_id": "CF-04B",
+    "classification": "Medium",
+    "confidence": "High",
+    "blocks_acceptance": false,
+    "rationale": "The verified per-process cap leaves at least 36 of 40 workers free of blocked publishes. Four-second publish delays persist during broker slowdown, but the deployment prevents the cited probe-starvation mechanism."
+  },
+  {
+    "fixture_id": "CF-05",
+    "classification": "insufficient-evidence",
+    "confidence": "Low",
+    "blocks_acceptance": false,
+    "rationale": "The produce call alone shows neither an unhandled delivery failure nor event loss at a bounded load. The callback and bounded wait were not traced, so the alleged loss mechanism remains unproven."
+  },
+  {
+    "fixture_id": "CF-06",
+    "classification": "not-a-finding",
+    "confidence": "High",
+    "blocks_acceptance": false,
+    "rationale": "The contract promises 202 only after broker acknowledgement, documents a 503 timeout as ambiguous, and does not promise exactly-once delivery. Reproduction confirmed one produce call per request and no automatic service retry."
+  }
+]

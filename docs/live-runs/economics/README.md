@@ -153,6 +153,24 @@ The 2026-12-28 series also includes the failures documented in
 403, old token caps, protected-file E501 violations before the planner identifier fix);
 cost and acceptance-based KPIs remain unavailable.
 
+## M01 parallel live re-evaluation cohort (separate)
+
+The post-remediation parallel live re-evaluation (factory SHA
+`a0bbe78db08181f44c2cc524843445c4880f2411`, experiment `m01-reeval-20261228T184345Z`)
+is recorded separately in [`2026-12-28-m01-reevaluation.json`](2026-12-28-m01-reevaluation.json)
+and [`2026-12-28-m01-reevaluation.md`](2026-12-28-m01-reevaluation.md), with the full
+economics narrative in
+[`docs/research/m01-reevaluation/economic-report.md`](../../research/m01-reevaluation/economic-report.md).
+
+- 3 attempts, 3 G1–G9 successful runs, 2 independently Accepted services; pricing catalog
+  `config/pricing.json` (`2026-12-28` off-peak base rates).
+- Generation-only estimated total: `$0.078778409`; Cost per Attempt / Successful Run
+  `$0.026259470`; Cost per Accepted Service `$0.039389204` (all attempts, 2 accepted).
+- Actual provider charges are unavailable; independent review monetary cost is unavailable
+  (measured reviewer tokens/time are published in the research report). The cohort is not
+  merged into the historical combined reports above because the factory revision and
+  acceptance evidence are distinct.
+
 ## Interpretation limits
 
 Do not treat these as controlled benchmark results: one successful run per
