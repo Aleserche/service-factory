@@ -1,0 +1,181 @@
+{
+  "acceptance_rate_among_reviewed": 0.666667,
+  "acceptance_rule": {
+    "max_critical_findings": 0,
+    "max_high_findings": 0,
+    "overall_score_min": 7.0,
+    "rule": "Accepted iff overall >= 7.0 and zero Critical/High findings and no unresolved core contract violation",
+    "unresolved_core_contract_violations": 0
+  },
+  "accepted_services": 2,
+  "experiment_id": "m01-reeval-20261228T184345Z",
+  "experiment_manifest_sha256": "sha256:46d5f362dda2c6813893c172336fdd1d5acb958a23c11f386da2c8f9fa76e486",
+  "factory_git_sha": "a0bbe78db08181f44c2cc524843445c4880f2411",
+  "original_m01_verdicts": "unchanged: 0/3 accepted (S1 6.5, S2 6.3, S3 6.2 all Rejected)",
+  "records": [
+    {
+      "accepted": true,
+      "confirmed_blockers": 0,
+      "dimensions": {
+        "Architecture & maintainability": 8.0,
+        "Correctness & robustness": 6.0,
+        "Functional fidelity": 8.0,
+        "Operability": 7.0,
+        "Security & observability": 6.0,
+        "Test quality": 7.0
+      },
+      "disproven_blockers": 0,
+      "factory_git_sha": "a0bbe78db08181f44c2cc524843445c4880f2411",
+      "final_verdict": "Accepted",
+      "finding_counts": {
+        "Low": 2,
+        "Medium": 6
+      },
+      "model": "DeepSeek V4.1 Flash 1214",
+      "model_id": "deepseek-v4.1-flash",
+      "notes": "No Critical/High findings; overall meets threshold. Shared worker-pool risk classified Medium by this reviewer (same shared protected code as R2 where it was High); recorded as inter-rater severity limitation.",
+      "overall_score": 7.0,
+      "primary_verification": "confirmed blocker in R2 (synchronous publish blocks shared worker pool; probes can starve); no Critical/High blockers in R1/R3; score arithmetic and citations validated.",
+      "primary_verification_completed_at": "2026-12-28T18:56:00Z",
+      "provider": "opencode",
+      "quality_threshold": 7.0,
+      "review_completed_at": "2026-12-28T18:55:05Z",
+      "review_evidence": "docs/research/m01-reevaluation/reviews/R1.md",
+      "review_evidence_sha256": "sha256:bc46e3c371a0e2166ea88a98f6a52fb290cbc255a547566530f762cb0faf74fc",
+      "review_label": "R1",
+      "reviewer_identity": "m01-reeval-independent-reviewer (final-reviewer agent, fresh isolated context, openai/gpt-6.2-sol)",
+      "reviewer_model_record": {
+        "id": "gpt-6.2-sol",
+        "providerID": "openai"
+      },
+      "reviewer_session_id": "ses_d42007245ffeqeOlsp7VH5Z5hD",
+      "reviewer_verdict": "Accepted",
+      "rubric": {
+        "path": "docs/research/m01/RUBRIC.md",
+        "sha256": "sha256:623647773652576e66f64c504339ca888c7a71c4794a8d60ddccbaa6de5c0c6f"
+      },
+      "rule_checks": {
+        "no_unresolved_core_contract_violation": true,
+        "overall_score_ge_7_0": true,
+        "zero_critical_findings": true,
+        "zero_high_findings": true
+      },
+      "rule_outcome_consistent_with_reviewer_verdict": true,
+      "run_id": "20261228T184403Z-pingpong-9ceec0",
+      "snapshot_digest_method": "find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum (workspace excluding .factory)",
+      "unresolved_core_contract_violations": 0,
+      "workspace_snapshot_digest": "sha256:c63dfc8beb53adfc474c94a51e0201fae95c362ca1a42b15b7fa75471b585182"
+    },
+    {
+      "accepted": false,
+      "confirmed_blockers": 1,
+      "dimensions": {
+        "Architecture & maintainability": 8.0,
+        "Correctness & robustness": 6.0,
+        "Functional fidelity": 8.0,
+        "Operability": 6.0,
+        "Security & observability": 6.0,
+        "Test quality": 7.0
+      },
+      "disproven_blockers": 0,
+      "factory_git_sha": "a0bbe78db08181f44c2cc524843445c4880f2411",
+      "final_verdict": "Rejected",
+      "finding_counts": {
+        "High": 1,
+        "Low": 2,
+        "Medium": 5
+      },
+      "model": "Muse Ember 1.1",
+      "model_id": "muse-ember-1.1",
+      "notes": "R2 High blocker confirmed; overall 6.8 below 7.0 and one High finding. Shared worker-pool risk also present in the identical protected code of R1/R3, where reviewers classified it Medium; recorded as inter-rater severity limitation.",
+      "overall_score": 6.8,
+      "primary_verification": "confirmed blocker in R2 (synchronous publish blocks shared worker pool; probes can starve); no Critical/High blockers in R1/R3; score arithmetic and citations validated.",
+      "primary_verification_completed_at": "2026-12-28T18:56:00Z",
+      "provider": "opencode",
+      "quality_threshold": 7.0,
+      "review_completed_at": "2026-12-28T18:55:13Z",
+      "review_evidence": "docs/research/m01-reevaluation/reviews/R2.md",
+      "review_evidence_sha256": "sha256:96d236bd4350b3a954d701e82f66403684ffd8b55d61b4d5d9cce37f2d0c8fa6",
+      "review_label": "R2",
+      "reviewer_identity": "m01-reeval-independent-reviewer (final-reviewer agent, fresh isolated context, openai/gpt-6.2-sol)",
+      "reviewer_model_record": {
+        "id": "gpt-6.2-sol",
+        "providerID": "openai"
+      },
+      "reviewer_session_id": "ses_d42007244ffeU7mJOPrCOcoRl0",
+      "reviewer_verdict": "Rejected",
+      "rubric": {
+        "path": "docs/research/m01/RUBRIC.md",
+        "sha256": "sha256:623647773652576e66f64c504339ca888c7a71c4794a8d60ddccbaa6de5c0c6f"
+      },
+      "rule_checks": {
+        "no_unresolved_core_contract_violation": true,
+        "overall_score_ge_7_0": false,
+        "zero_critical_findings": true,
+        "zero_high_findings": false
+      },
+      "rule_outcome_consistent_with_reviewer_verdict": true,
+      "run_id": "20261228T184403Z-pingpong-210c82",
+      "snapshot_digest_method": "find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum (workspace excluding .factory)",
+      "unresolved_core_contract_violations": 0,
+      "workspace_snapshot_digest": "sha256:5d44aebb6cae4be6fe6625fc6e89b21de9e2efe59cafa12405b5328014f21358"
+    },
+    {
+      "accepted": true,
+      "confirmed_blockers": 0,
+      "dimensions": {
+        "Architecture & maintainability": 8.0,
+        "Correctness & robustness": 7.0,
+        "Functional fidelity": 8.0,
+        "Operability": 7.0,
+        "Security & observability": 6.0,
+        "Test quality": 7.0
+      },
+      "disproven_blockers": 0,
+      "factory_git_sha": "a0bbe78db08181f44c2cc524843445c4880f2411",
+      "final_verdict": "Accepted",
+      "finding_counts": {
+        "Low": 3,
+        "Medium": 6
+      },
+      "model": "Hy4.1 Flash",
+      "model_id": "hy4-flash",
+      "notes": "No Critical/High findings; overall meets threshold. Shared worker-pool risk classified Medium by this reviewer (same shared protected code as R2 where it was High); recorded as inter-rater severity limitation.",
+      "overall_score": 7.2,
+      "primary_verification": "confirmed blocker in R2 (synchronous publish blocks shared worker pool; probes can starve); no Critical/High blockers in R1/R3; score arithmetic and citations validated.",
+      "primary_verification_completed_at": "2026-12-28T18:56:00Z",
+      "provider": "opencode",
+      "quality_threshold": 7.0,
+      "review_completed_at": "2026-12-28T18:55:04Z",
+      "review_evidence": "docs/research/m01-reevaluation/reviews/R3.md",
+      "review_evidence_sha256": "sha256:9c7e57765ee5f803152ef721b217804e367fbf47e04e6bf3519d3a9047ae3333",
+      "review_label": "R3",
+      "reviewer_identity": "m01-reeval-independent-reviewer (final-reviewer agent, fresh isolated context, openai/gpt-6.2-sol)",
+      "reviewer_model_record": {
+        "id": "gpt-6.2-sol",
+        "providerID": "openai"
+      },
+      "reviewer_session_id": "ses_d42007243ffeelF9JdU7Q81KbK",
+      "reviewer_verdict": "Accepted",
+      "rubric": {
+        "path": "docs/research/m01/RUBRIC.md",
+        "sha256": "sha256:623647773652576e66f64c504339ca888c7a71c4794a8d60ddccbaa6de5c0c6f"
+      },
+      "rule_checks": {
+        "no_unresolved_core_contract_violation": true,
+        "overall_score_ge_7_0": true,
+        "zero_critical_findings": true,
+        "zero_high_findings": true
+      },
+      "rule_outcome_consistent_with_reviewer_verdict": true,
+      "run_id": "20261228T184403Z-pingpong-60924b",
+      "snapshot_digest_method": "find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum (workspace excluding .factory)",
+      "unresolved_core_contract_violations": 0,
+      "workspace_snapshot_digest": "sha256:3fe19ce79672b44fa1a582db9ef38839c9640277aa5a9b8a21ea851e272e86fd"
+    }
+  ],
+  "rejected_services": 1,
+  "reviewed_services": 3,
+  "rubric_sha256": "sha256:623647773652576e66f64c504339ca888c7a71c4794a8d60ddccbaa6de5c0c6f",
+  "schema_version": "1"
+}

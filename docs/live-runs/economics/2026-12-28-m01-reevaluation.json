@@ -1,0 +1,1200 @@
+{
+  "by_model": {
+    "deepseek-v4.1-flash": {
+      "accepted_services": 1,
+      "attempts": 1,
+      "context_caf": {
+        "reason": null,
+        "status": "estimated",
+        "value": 14.614045868104423
+      },
+      "cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.045915288
+      },
+      "cost_complete": true,
+      "cost_per_successful_service": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.045915288
+      },
+      "failed_attempts": 0,
+      "fallback_cost": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "fallback_cost_ratio": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "first_attempts": 1,
+      "input_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 737264.0
+      },
+      "legacy_proxy_requests": 0,
+      "output_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 58637.0
+      },
+      "physical_request_count_status": "verified",
+      "repair_cost": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "repair_cost_ratio": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "retry_cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.00021222000000000002
+      },
+      "retry_overhead_ratio": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.004621989956809158
+      },
+      "stages": {
+        "builder": {
+          "api_requests": 22,
+          "cost": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.042731088
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 731932.0
+          },
+          "logical_calls": 22,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 54663.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 786595.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 307.58
+          }
+        },
+        "dod_report": {
+          "api_requests": 0,
+          "cost": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "logical_calls": 0,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.102
+          }
+        },
+        "human_gate": {
+          "api_requests": 0,
+          "cost": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "logical_calls": 0,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.018
+          }
+        },
+        "planner": {
+          "api_requests": 1,
+          "cost": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.0008935499999999999
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 3937.0
+          },
+          "logical_calls": 1,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 505.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 4442.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 4.369
+          }
+        },
+        "release_verify": {
+          "api_requests": 0,
+          "cost": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "logical_calls": 0,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 23.614
+          }
+        },
+        "spec_gate": {
+          "api_requests": 1,
+          "cost": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.00229065
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 1395.0
+          },
+          "logical_calls": 1,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 3469.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 4864.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 20.639
+          }
+        },
+        "verifier_repair": {
+          "api_requests": 0,
+          "cost": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "logical_calls": 0,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 11.557
+          }
+        }
+      },
+      "statuses": {
+        "completed": 1
+      },
+      "successful_attempts": 1,
+      "time_per_successful_service": {
+        "reason": null,
+        "status": "measured",
+        "value": 368.313
+      },
+      "tokens_per_successful_service": {
+        "reason": null,
+        "status": "measured",
+        "value": 795901.0
+      },
+      "total_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 795901.0
+      },
+      "unique_introduced_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 50449.0
+      },
+      "wall_clock_s": {
+        "reason": null,
+        "status": "measured",
+        "value": 368.313
+      }
+    },
+    "hy4-flash": {
+      "accepted_services": 1,
+      "attempts": 1,
+      "context_caf": {
+        "reason": null,
+        "status": "estimated",
+        "value": 24.45038207441395
+      },
+      "cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.019406939
+      },
+      "cost_complete": true,
+      "cost_per_successful_service": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.019406939
+      },
+      "failed_attempts": 0,
+      "fallback_cost": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "fallback_cost_ratio": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "first_attempts": 1,
+      "input_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 1417462.0
+      },
+      "legacy_proxy_requests": 0,
+      "output_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 38063.0
+      },
+      "physical_request_count_status": "verified",
+      "repair_cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.000999022
+      },
+      "repair_cost_ratio": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.05147756686409948
+      },
+      "retry_cost": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "retry_overhead_ratio": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "stages": {
+        "builder": {
+          "api_requests": 39,
+          "cost": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.0158522
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 1399573.0
+          },
+          "logical_calls": 39,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 28282.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 1427855.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 276.871
+          }
+        },
+        "dod_report": {
+          "api_requests": 0,
+          "cost": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "logical_calls": 0,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.025
+          }
+        },
+        "human_gate": {
+          "api_requests": 0,
+          "cost": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "logical_calls": 0,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.021
+          }
+        },
+        "planner": {
+          "api_requests": 1,
+          "cost": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.0008494130000000001
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 3853.0
+          },
+          "logical_calls": 1,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 2063.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 5916.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 16.315
+          }
+        },
+        "release_verify": {
+          "api_requests": 0,
+          "cost": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "logical_calls": 0,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 24.776
+          }
+        },
+        "spec_gate": {
+          "api_requests": 1,
+          "cost": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.001706304
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 1398.0
+          },
+          "logical_calls": 1,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 5724.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 7122.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 50.194
+          }
+        },
+        "verifier_repair": {
+          "api_requests": 3,
+          "cost": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.000999022
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 12638.0
+          },
+          "logical_calls": 3,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 1994.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 14632.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 39.141
+          }
+        }
+      },
+      "statuses": {
+        "completed": 1
+      },
+      "successful_attempts": 1,
+      "time_per_successful_service": {
+        "reason": null,
+        "status": "measured",
+        "value": 408.191
+      },
+      "tokens_per_successful_service": {
+        "reason": null,
+        "status": "measured",
+        "value": 1455525.0
+      },
+      "total_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 1455525.0
+      },
+      "unique_introduced_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 57973.0
+      },
+      "wall_clock_s": {
+        "reason": null,
+        "status": "measured",
+        "value": 408.191
+      }
+    },
+    "muse-ember-1.1": {
+      "accepted_services": 0,
+      "attempts": 1,
+      "context_caf": {
+        "reason": null,
+        "status": "estimated",
+        "value": 7.757652422223336
+      },
+      "cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.013456182
+      },
+      "cost_complete": true,
+      "cost_per_successful_service": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.013456182
+      },
+      "failed_attempts": 0,
+      "fallback_cost": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "fallback_cost_ratio": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "first_attempts": 1,
+      "input_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 309701.0
+      },
+      "legacy_proxy_requests": 0,
+      "output_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 27956.0
+      },
+      "physical_request_count_status": "verified",
+      "repair_cost": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "repair_cost_ratio": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "retry_cost": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "retry_overhead_ratio": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "stages": {
+        "builder": {
+          "api_requests": 13,
+          "cost": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.012016072
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 304008.0
+          },
+          "logical_calls": 13,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 24980.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 328988.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 91.363
+          }
+        },
+        "dod_report": {
+          "api_requests": 0,
+          "cost": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "logical_calls": 0,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.12
+          }
+        },
+        "human_gate": {
+          "api_requests": 0,
+          "cost": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "logical_calls": 0,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.019
+          }
+        },
+        "planner": {
+          "api_requests": 1,
+          "cost": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.0005613300000000001
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 4204.0
+          },
+          "logical_calls": 1,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 763.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 4967.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 2.764
+          }
+        },
+        "release_verify": {
+          "api_requests": 0,
+          "cost": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "logical_calls": 0,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 23.89
+          }
+        },
+        "spec_gate": {
+          "api_requests": 1,
+          "cost": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.0008787799999999999
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 1489.0
+          },
+          "logical_calls": 1,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 2213.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 3702.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 8.155
+          }
+        },
+        "verifier_repair": {
+          "api_requests": 0,
+          "cost": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "input_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "logical_calls": 0,
+          "output_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "total_tokens": {
+            "reason": null,
+            "status": "measured",
+            "value": 0.0
+          },
+          "wall_clock_s": {
+            "reason": null,
+            "status": "measured",
+            "value": 11.678
+          }
+        }
+      },
+      "statuses": {
+        "completed": 1
+      },
+      "successful_attempts": 1,
+      "time_per_successful_service": {
+        "reason": null,
+        "status": "measured",
+        "value": 138.516
+      },
+      "tokens_per_successful_service": {
+        "reason": null,
+        "status": "measured",
+        "value": 337657.0
+      },
+      "total_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 337657.0
+      },
+      "unique_introduced_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 39922.0
+      },
+      "wall_clock_s": {
+        "reason": null,
+        "status": "measured",
+        "value": 138.516
+      }
+    }
+  },
+  "cohort": {
+    "acceptance_records_available": true,
+    "accepted_services": 2,
+    "failed_attempts": 0,
+    "fallback_cost": {
+      "reason": null,
+      "status": "measured",
+      "value": 0.0
+    },
+    "first_attempts": 3,
+    "physical_request_count_status": "verified",
+    "pricing_sources": [
+      "deepseek-pricing-offpeak",
+      "meta-model-api",
+      "tencent-tokenhub"
+    ],
+    "pricing_versions": [
+      "2026-12-28"
+    ],
+    "quality_services": 2,
+    "quality_threshold": 7.0,
+    "rejected_services": 1,
+    "statuses": {
+      "completed": 3
+    },
+    "successful_attempts": 3,
+    "successful_first_attempts": 3,
+    "total_attempts": 3,
+    "total_cost": {
+      "complete": true,
+      "coverage": {
+        "complete": 3,
+        "total": 3
+      },
+      "reason": null,
+      "status": "estimated",
+      "value": 0.078778409
+    }
+  },
+  "kpis": {
+    "cost_per_accepted_service": {
+      "coverage": {
+        "complete": 3,
+        "total": 3
+      },
+      "denominator": 2,
+      "numerator": 0.078778409,
+      "pricing_versions": [
+        "2026-12-28"
+      ],
+      "reason": null,
+      "status": "estimated",
+      "value": 0.0393892045
+    },
+    "cost_per_attempt": {
+      "coverage": {
+        "complete": 3,
+        "total": 3
+      },
+      "denominator": 3,
+      "numerator": 0.078778409,
+      "pricing_versions": [
+        "2026-12-28"
+      ],
+      "reason": null,
+      "status": "estimated",
+      "value": 0.026259469666666663
+    },
+    "cost_per_quality_level": {
+      "coverage": {
+        "complete": 3,
+        "total": 3
+      },
+      "denominator": 2,
+      "numerator": 0.078778409,
+      "pricing_versions": [
+        "2026-12-28"
+      ],
+      "reason": null,
+      "status": "estimated",
+      "value": 0.0393892045
+    },
+    "cost_per_successful_service": {
+      "coverage": {
+        "complete": 3,
+        "total": 3
+      },
+      "denominator": 3,
+      "numerator": 0.078778409,
+      "pricing_versions": [
+        "2026-12-28"
+      ],
+      "reason": null,
+      "status": "estimated",
+      "value": 0.026259469666666663
+    },
+    "failure_waste_ratio": {
+      "coverage": {
+        "complete": 3,
+        "total": 3
+      },
+      "denominator": 0.078778409,
+      "numerator": 0.0,
+      "pricing_versions": [
+        "2026-12-28"
+      ],
+      "reason": null,
+      "status": "estimated",
+      "value": 0.0
+    },
+    "first_pass_success_rate": {
+      "denominator": 3,
+      "numerator": 3,
+      "reason": null,
+      "status": "measured",
+      "value": 1.0
+    },
+    "overall_attempt_success_rate": {
+      "denominator": 3,
+      "numerator": 3,
+      "reason": null,
+      "status": "measured",
+      "value": 1.0
+    },
+    "repair_cost_ratio": {
+      "coverage": {
+        "complete": 3,
+        "total": 3
+      },
+      "denominator": 0.078778409,
+      "numerator": 0.000999022,
+      "pricing_versions": [
+        "2026-12-28"
+      ],
+      "reason": null,
+      "status": "estimated",
+      "value": 0.012681418839012096
+    },
+    "retry_overhead_ratio": {
+      "coverage": {
+        "complete": 3,
+        "total": 3
+      },
+      "denominator": 0.078778409,
+      "numerator": 0.00021222000000000002,
+      "pricing_versions": [
+        "2026-12-28"
+      ],
+      "reason": null,
+      "status": "estimated",
+      "value": 0.002693885325863842
+    },
+    "time_per_successful_service": {
+      "denominator": 3,
+      "numerator": 915.02,
+      "pricing_versions": [
+        "2026-12-28"
+      ],
+      "reason": null,
+      "status": "estimated",
+      "value": 305.00666666666666
+    },
+    "tokens_per_successful_service": {
+      "denominator": 3,
+      "numerator": 2589083.0,
+      "pricing_versions": [
+        "2026-12-28"
+      ],
+      "reason": null,
+      "status": "estimated",
+      "value": 863027.6666666666
+    }
+  },
+  "runs": [
+    {
+      "acceptance_status": "rejected",
+      "api_requests": 15,
+      "caf": 7.757652422223336,
+      "cost": 0.013456182,
+      "cost_status": "estimated",
+      "created_at": "2026-12-28T18:44:03Z",
+      "factory_version": "0.1.0",
+      "failure_classification": null,
+      "failure_stage": null,
+      "fallback_cost": 0.0,
+      "fallback_cost_status": "measured",
+      "first_attempt": true,
+      "input_tokens": 309701.0,
+      "legacy_proxy_requests": 0,
+      "logical_calls": 15,
+      "manual_interventions": 2,
+      "model_attribution_source": "ledger",
+      "model_ids": [
+        "muse-ember-1.1"
+      ],
+      "output_tokens": 27956.0,
+      "physical_request_count_status": "verified",
+      "repair_attempts": 0,
+      "repair_cost": 0.0,
+      "repair_cost_status": "measured",
+      "requests_by_outcome": {
+        "success": 15
+      },
+      "retry_cost": 0.0,
+      "retry_cost_status": "measured",
+      "run_id": "20261228T184403Z-pingpong-210c82",
+      "schema_retries": 0,
+      "service_name": "pingpong",
+      "spec_digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8",
+      "status": "completed",
+      "success": true,
+      "total_tokens": 337657.0,
+      "total_tokens_status": "measured",
+      "wall_clock_s": 138.516,
+      "wall_clock_status": "measured"
+    },
+    {
+      "acceptance_status": "accepted",
+      "api_requests": 44,
+      "caf": 24.45038207441395,
+      "cost": 0.019406939,
+      "cost_status": "estimated",
+      "created_at": "2026-12-28T18:44:03Z",
+      "factory_version": "0.1.0",
+      "failure_classification": null,
+      "failure_stage": null,
+      "fallback_cost": 0.0,
+      "fallback_cost_status": "measured",
+      "first_attempt": true,
+      "input_tokens": 1417462.0,
+      "legacy_proxy_requests": 0,
+      "logical_calls": 44,
+      "manual_interventions": 2,
+      "model_attribution_source": "ledger",
+      "model_ids": [
+        "hy4-flash"
+      ],
+      "output_tokens": 38063.0,
+      "physical_request_count_status": "verified",
+      "repair_attempts": 1,
+      "repair_cost": 0.000999022,
+      "repair_cost_status": "estimated",
+      "requests_by_outcome": {
+        "success": 44
+      },
+      "retry_cost": 0.0,
+      "retry_cost_status": "measured",
+      "run_id": "20261228T184403Z-pingpong-60924b",
+      "schema_retries": 0,
+      "service_name": "pingpong",
+      "spec_digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8",
+      "status": "completed",
+      "success": true,
+      "total_tokens": 1455525.0,
+      "total_tokens_status": "measured",
+      "wall_clock_s": 408.191,
+      "wall_clock_status": "measured"
+    },
+    {
+      "acceptance_status": "accepted",
+      "api_requests": 24,
+      "caf": 14.614045868104423,
+      "cost": 0.045915288,
+      "cost_status": "estimated",
+      "created_at": "2026-12-28T18:44:03Z",
+      "factory_version": "0.1.0",
+      "failure_classification": null,
+      "failure_stage": null,
+      "fallback_cost": 0.0,
+      "fallback_cost_status": "measured",
+      "first_attempt": true,
+      "input_tokens": 737264.0,
+      "legacy_proxy_requests": 0,
+      "logical_calls": 24,
+      "manual_interventions": 2,
+      "model_attribution_source": "ledger",
+      "model_ids": [
+        "deepseek-v4.1-flash"
+      ],
+      "output_tokens": 58637.0,
+      "physical_request_count_status": "verified",
+      "repair_attempts": 0,
+      "repair_cost": 0.0,
+      "repair_cost_status": "measured",
+      "requests_by_outcome": {
+        "success": 24
+      },
+      "retry_cost": 0.00021222000000000002,
+      "retry_cost_status": "estimated",
+      "run_id": "20261228T184403Z-pingpong-9ceec0",
+      "schema_retries": 1,
+      "service_name": "pingpong",
+      "spec_digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8",
+      "status": "completed",
+      "success": true,
+      "total_tokens": 795901.0,
+      "total_tokens_status": "measured",
+      "wall_clock_s": 368.313,
+      "wall_clock_status": "measured"
+    }
+  ],
+  "schema_version": "1"
+}

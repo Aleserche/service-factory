@@ -1,0 +1,4651 @@
+{
+  "acceptance": {
+    "reason": "independent_acceptance_unavailable",
+    "status": "unavailable"
+  },
+  "context": {
+    "cache_hit_ratio": {
+      "reason": null,
+      "status": "measured",
+      "value": 0.9213741617656633
+    },
+    "caf": {
+      "reason": null,
+      "status": "estimated",
+      "value": 14.614045868104423
+    },
+    "caf_proxy": {
+      "reason": null,
+      "status": "estimated",
+      "value": 12.941089020595056
+    },
+    "compaction_saved_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 0.0
+    },
+    "context_requests": 24,
+    "conversation_history_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 164732.0
+    },
+    "estimated_request_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 652865.0
+    },
+    "input_output_ratio": {
+      "reason": null,
+      "status": "measured",
+      "value": 12.573358118594061
+    },
+    "instrumented": true,
+    "introduced_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 50449.0
+    },
+    "repeated_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 602416.0
+    },
+    "selected_context_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 30596.0
+    },
+    "system_instruction_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 10670.0
+    },
+    "tool_definition_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 5808.0
+    },
+    "tool_result_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 441059.0
+    },
+    "unique_introduced_tokens": {
+      "reason": null,
+      "status": "estimated",
+      "value": 50449.0
+    }
+  },
+  "cost": {
+    "accounted": {
+      "reason": null,
+      "status": "estimated",
+      "value": 0.045915288
+    },
+    "allocated": {
+      "reason": "allocated_cost_unavailable",
+      "status": "unavailable",
+      "value": null
+    },
+    "allocated_by_currency": {},
+    "coverage": {
+      "estimated": 24,
+      "provider_reported": 0,
+      "requests": 24,
+      "unavailable": 0,
+      "zero_marginal": 0
+    },
+    "credit_by_currency": {},
+    "credit_consumption": {
+      "reason": "credit_consumption_unavailable",
+      "status": "unavailable",
+      "value": null
+    },
+    "effective": {
+      "reason": null,
+      "status": "estimated",
+      "value": 0.045915288
+    },
+    "effective_by_currency": {
+      "USD": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.045915288
+      }
+    },
+    "estimated": {
+      "reason": null,
+      "status": "estimated",
+      "value": 0.045915288
+    },
+    "marginal": {
+      "reason": null,
+      "status": "estimated",
+      "value": 0.045915288
+    },
+    "marginal_by_currency": {
+      "USD": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.045915288
+      }
+    },
+    "pricing_sources": [
+      "deepseek-pricing-offpeak"
+    ],
+    "pricing_versions": [
+      "2026-12-28"
+    ],
+    "provider_cost_currencies": [],
+    "provider_reported": {
+      "reason": "no_provider_reported_cost",
+      "status": "unavailable",
+      "value": null
+    },
+    "quota_by_unit": {},
+    "quota_consumption": {
+      "reason": "quota_consumption_unavailable",
+      "status": "unavailable",
+      "value": null
+    },
+    "quota_units": [],
+    "reason": null,
+    "status": "estimated",
+    "value": 0.045915288
+  },
+  "created_at": "2026-12-28T18:44:03Z",
+  "factory_version": "0.1.0",
+  "measurement": {
+    "context_estimator": "char_div_4_v1",
+    "legacy_proxy_requests": 0,
+    "physical_request_count_status": "verified",
+    "pricing_source": "vendor-list-2026-12-28",
+    "pricing_version": "2026-12-28",
+    "request_source": "ledger",
+    "usage_sources": {
+      "provider_reported": 24
+    },
+    "warnings": []
+  },
+  "mode": "live",
+  "model": {
+    "attribution_source": "ledger",
+    "identifiers_sanitized": true,
+    "ids": [
+      "deepseek-v4.1-flash"
+    ],
+    "providers": [
+      "opencode"
+    ]
+  },
+  "outcome": {
+    "failure_classification": null,
+    "failure_stage": null,
+    "final_status": "completed",
+    "gates": {
+      "G1": "pass",
+      "G2": "pass",
+      "G3": "pass",
+      "G4": "pass",
+      "G5": "pass",
+      "G6": "pass",
+      "G7": "pass",
+      "G8": "pass",
+      "G9": "pass"
+    },
+    "manual_interventions": {
+      "human_decisions": 1,
+      "resumes": 1,
+      "total": 2
+    },
+    "repair_attempts": 0,
+    "schema_retries": 1,
+    "success": true
+  },
+  "requests": [
+    {
+      "attempt": 1,
+      "billing_status": "measured",
+      "duration_ms": 20536,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 1,
+      "model_call_index": 1,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00229065,
+        "effective_cost_usd": 0.00229065,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.00229065,
+        "estimated_cost_usd": 0.00229065,
+        "marginal_cost": 0.00229065,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "initial",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 1,
+      "stage": "spec_gate",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": null,
+        "cached_input_tokens": 0,
+        "input_tokens": 1395,
+        "output_tokens": 3469,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 3462,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 4864,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 1,
+      "billing_status": "measured",
+      "duration_ms": 4317,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 2,
+      "model_call_index": 1,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0008935499999999999,
+        "effective_cost_usd": 0.0008935499999999999,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.0008935499999999999,
+        "estimated_cost_usd": 0.0008935499999999999,
+        "marginal_cost": 0.0008935499999999999,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "initial",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 2,
+      "stage": "planner",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 0,
+        "input_tokens": 3937,
+        "output_tokens": 505,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 163,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 4442,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 1,
+      "billing_status": "measured",
+      "duration_ms": 2493,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 3,
+      "model_call_index": 1,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0004197,
+        "effective_cost_usd": 0.0004197,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.0004197,
+        "estimated_cost_usd": 0.0004197,
+        "marginal_cost": 0.0004197,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "initial",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 3,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 0,
+        "input_tokens": 2442,
+        "output_tokens": 89,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 18,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 2531,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 2,
+      "billing_status": "measured",
+      "duration_ms": 3322,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 4,
+      "model_call_index": 2,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.000227946,
+        "effective_cost_usd": 0.000227946,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.000227946,
+        "estimated_cost_usd": 0.000227946,
+        "marginal_cost": 0.000227946,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 4,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 2432,
+        "input_tokens": 3207,
+        "output_tokens": 174,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 3381,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 3,
+      "billing_status": "measured",
+      "duration_ms": 3167,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 5,
+      "model_call_index": 3,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0009663,
+        "effective_cost_usd": 0.0009663,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.0009663,
+        "estimated_cost_usd": 0.0009663,
+        "marginal_cost": 0.0009663,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 5,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 3200,
+        "input_tokens": 8054,
+        "output_tokens": 381,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 204,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 8435,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 4,
+      "billing_status": "measured",
+      "duration_ms": 2207,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 6,
+      "model_call_index": 4,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0006586079999999999,
+        "effective_cost_usd": 0.0006586079999999999,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.0006586079999999999,
+        "estimated_cost_usd": 0.0006586079999999999,
+        "marginal_cost": 0.0006586079999999999,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 6,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 7936,
+        "input_tokens": 11444,
+        "output_tokens": 181,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 13,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 11625,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 5,
+      "billing_status": "measured",
+      "duration_ms": 5892,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 7,
+      "model_call_index": 5,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0025951259999999997,
+        "effective_cost_usd": 0.0025951259999999997,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.0025951259999999997,
+        "estimated_cost_usd": 0.0025951259999999997,
+        "marginal_cost": 0.0025951259999999997,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 7,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 11392,
+        "input_tokens": 27205,
+        "output_tokens": 315,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 152,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 27520,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 6,
+      "billing_status": "measured",
+      "duration_ms": 27451,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 8,
+      "model_call_index": 6,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.003033408,
+        "effective_cost_usd": 0.003033408,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.003033408,
+        "estimated_cost_usd": 0.003033408,
+        "marginal_cost": 0.003033408,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 8,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 27136,
+        "input_tokens": 29316,
+        "output_tokens": 4375,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 4210,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 33691,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 7,
+      "billing_status": "measured",
+      "duration_ms": 75487,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 9,
+      "model_call_index": 7,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.009550686,
+        "effective_cost_usd": 0.009550686,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.009550686,
+        "estimated_cost_usd": 0.009550686,
+        "marginal_cost": 0.009550686,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 9,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 29312,
+        "input_tokens": 30381,
+        "output_tokens": 15504,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 15090,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 45885,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 8,
+      "billing_status": "measured",
+      "duration_ms": 7556,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 10,
+      "model_call_index": 8,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.000885108,
+        "effective_cost_usd": 0.000885108,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.000885108,
+        "estimated_cost_usd": 0.000885108,
+        "marginal_cost": 0.000885108,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 10,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 30336,
+        "input_tokens": 30950,
+        "output_tokens": 1170,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 5,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 32120,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 9,
+      "billing_status": "measured",
+      "duration_ms": 10326,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 11,
+      "model_call_index": 9,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0011029439999999998,
+        "effective_cost_usd": 0.0011029439999999998,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.0011029439999999998,
+        "estimated_cost_usd": 0.0011029439999999998,
+        "marginal_cost": 0.0011029439999999998,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 11,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 30848,
+        "input_tokens": 32196,
+        "output_tokens": 1347,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 1067,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 33543,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 10,
+      "billing_status": "measured",
+      "duration_ms": 11925,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 12,
+      "model_call_index": 10,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.001151034,
+        "effective_cost_usd": 0.001151034,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.001151034,
+        "estimated_cost_usd": 0.001151034,
+        "marginal_cost": 0.001151034,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 12,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 32128,
+        "input_tokens": 32639,
+        "output_tokens": 1630,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 1029,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 34269,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 11,
+      "billing_status": "measured",
+      "duration_ms": 10661,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 13,
+      "model_call_index": 11,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.001479186,
+        "effective_cost_usd": 0.001479186,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.001479186,
+        "estimated_cost_usd": 0.001479186,
+        "marginal_cost": 0.001479186,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 13,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 32512,
+        "input_tokens": 33327,
+        "output_tokens": 2099,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 2,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 35426,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 12,
+      "billing_status": "measured",
+      "duration_ms": 10734,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 14,
+      "model_call_index": 12,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0017292899999999999,
+        "effective_cost_usd": 0.0017292899999999999,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.0017292899999999999,
+        "estimated_cost_usd": 0.0017292899999999999,
+        "marginal_cost": 0.0017292899999999999,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 14,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 33280,
+        "input_tokens": 35571,
+        "output_tokens": 2143,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 2,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 37714,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 13,
+      "billing_status": "measured",
+      "duration_ms": 36874,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 15,
+      "model_call_index": 13,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.004715118,
+        "effective_cost_usd": 0.004715118,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.004715118,
+        "estimated_cost_usd": 0.004715118,
+        "marginal_cost": 0.004715118,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 15,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 35456,
+        "input_tokens": 37789,
+        "output_tokens": 7098,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 5913,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 44887,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 14,
+      "billing_status": "measured",
+      "duration_ms": 8342,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 16,
+      "model_call_index": 14,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0015678299999999999,
+        "effective_cost_usd": 0.0015678299999999999,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.0015678299999999999,
+        "estimated_cost_usd": 0.0015678299999999999,
+        "marginal_cost": 0.0015678299999999999,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 16,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 37760,
+        "input_tokens": 39053,
+        "output_tokens": 2101,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 2,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 41154,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 15,
+      "billing_status": "measured",
+      "duration_ms": 23582,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 17,
+      "model_call_index": 15,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0034745699999999997,
+        "effective_cost_usd": 0.0034745699999999997,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.0034745699999999997,
+        "estimated_cost_usd": 0.0034745699999999997,
+        "marginal_cost": 0.0034745699999999997,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 17,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 39040,
+        "input_tokens": 41231,
+        "output_tokens": 5048,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 2937,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 46279,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 16,
+      "billing_status": "measured",
+      "duration_ms": 22854,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 18,
+      "model_call_index": 16,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.003283398,
+        "effective_cost_usd": 0.003283398,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.003283398,
+        "estimated_cost_usd": 0.003283398,
+        "marginal_cost": 0.003283398,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 18,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 41216,
+        "input_tokens": 43421,
+        "output_tokens": 4715,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 2561,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 48136,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 17,
+      "billing_status": "measured",
+      "duration_ms": 9287,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 19,
+      "model_call_index": 17,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0017525759999999998,
+        "effective_cost_usd": 0.0017525759999999998,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.0017525759999999998,
+        "estimated_cost_usd": 0.0017525759999999998,
+        "marginal_cost": 0.0017525759999999998,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 19,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 43392,
+        "input_tokens": 45652,
+        "output_tokens": 2139,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 2,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 47791,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 18,
+      "billing_status": "measured",
+      "duration_ms": 3765,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 20,
+      "model_call_index": 18,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0006398039999999999,
+        "effective_cost_usd": 0.0006398039999999999,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.0006398039999999999,
+        "estimated_cost_usd": 0.0006398039999999999,
+        "marginal_cost": 0.0006398039999999999,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 20,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 45568,
+        "input_tokens": 47874,
+        "output_tokens": 262,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 166,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 48136,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 19,
+      "billing_status": "measured",
+      "duration_ms": 7768,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 21,
+      "model_call_index": 19,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.0008667659999999999,
+        "effective_cost_usd": 0.0008667659999999999,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.0008667659999999999,
+        "estimated_cost_usd": 0.0008667659999999999,
+        "marginal_cost": 0.0008667659999999999,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 21,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 47872,
+        "input_tokens": 48717,
+        "output_tokens": 994,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 453,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 49711,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 20,
+      "billing_status": "measured",
+      "duration_ms": 2440,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 22,
+      "model_call_index": 20,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00021222000000000002,
+        "effective_cost_usd": 0.00021222000000000002,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.00021222000000000002,
+        "estimated_cost_usd": 0.00021222000000000002,
+        "marginal_cost": 0.00021222000000000002,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "schema_retry",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 22,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 48640,
+        "input_tokens": 48758,
+        "output_tokens": 81,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 0,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 48839,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 21,
+      "billing_status": "measured",
+      "duration_ms": 14082,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 23,
+      "model_call_index": 21,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00179772,
+        "effective_cost_usd": 0.00179772,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.00179772,
+        "estimated_cost_usd": 0.00179772,
+        "marginal_cost": 0.00179772,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 23,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 48640,
+        "input_tokens": 51272,
+        "output_tokens": 2095,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 2037,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 53367,
+        "total_tokens_source": "provider_reported"
+      }
+    },
+    {
+      "attempt": 22,
+      "billing_status": "measured",
+      "duration_ms": 5593,
+      "error_code": null,
+      "fallback_index": 0,
+      "logical_call_id": 24,
+      "model_call_index": 22,
+      "model_id": "deepseek-v4.1-flash",
+      "outcome": "success",
+      "pricing": {
+        "allocated_cost": null,
+        "billing_mode": "payg",
+        "credit_consumption": null,
+        "currency": "USD",
+        "effective_cost": 0.00062175,
+        "effective_cost_usd": 0.00062175,
+        "entry_source": "deepseek-pricing-offpeak",
+        "estimated_cost": 0.00062175,
+        "estimated_cost_usd": 0.00062175,
+        "marginal_cost": 0.00062175,
+        "pricing_source": "deepseek-pricing-offpeak",
+        "pricing_version": "2026-12-28",
+        "quota_consumption": null,
+        "quota_unit": null,
+        "reason": null,
+        "status": "estimated"
+      },
+      "provider": "opencode",
+      "reason": "tool_continuation",
+      "record_origin": "ledger",
+      "repair_cycle": null,
+      "request_id": 24,
+      "stage": "builder",
+      "status": "completed",
+      "usage": {
+        "cache_write_tokens": 0,
+        "cached_input_tokens": 51200,
+        "input_tokens": 51433,
+        "output_tokens": 722,
+        "provider_cost_currency": null,
+        "provider_reported_cost": null,
+        "reasoning_tokens": 117,
+        "semantics": "openai_chat_completions_v1",
+        "source": "provider_reported",
+        "total_tokens": 52155,
+        "total_tokens_source": "provider_reported"
+      }
+    }
+  ],
+  "run_id": "20261228T184403Z-pingpong-9ceec0",
+  "schema_version": "1",
+  "service_name": "pingpong",
+  "spec_digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8",
+  "stages": {
+    "builder": {
+      "api_requests": 22,
+      "context": {
+        "cache_hit_ratio": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.9280862156593782
+        },
+        "caf": {
+          "reason": null,
+          "status": "estimated",
+          "value": 15.862254296426327
+        },
+        "caf_proxy": {
+          "reason": null,
+          "status": "estimated",
+          "value": 14.05541468911861
+        },
+        "compaction_saved_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "context_requests": 22,
+        "conversation_history_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 164732.0
+        },
+        "estimated_request_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 648559.0
+        },
+        "input_output_ratio": {
+          "reason": null,
+          "status": "measured",
+          "value": 13.389898102921537
+        },
+        "instrumented": true,
+        "introduced_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 46143.0
+        },
+        "repeated_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 602416.0
+        },
+        "selected_context_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 27434.0
+        },
+        "system_instruction_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 9526.0
+        },
+        "tool_definition_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 5808.0
+        },
+        "tool_result_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 441059.0
+        },
+        "unique_introduced_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 46143.0
+        }
+      },
+      "cost": {
+        "accounted": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.042731088
+        },
+        "allocated": {
+          "reason": "allocated_cost_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 22,
+          "provider_reported": 0,
+          "requests": 22,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "credit_consumption_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.042731088
+        },
+        "effective_by_currency": {
+          "USD": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.042731088
+          }
+        },
+        "estimated": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.042731088
+        },
+        "marginal": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.042731088
+        },
+        "marginal_by_currency": {
+          "USD": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.042731088
+          }
+        },
+        "pricing_sources": [
+          "deepseek-pricing-offpeak"
+        ],
+        "pricing_versions": [
+          "2026-12-28"
+        ],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_provider_reported_cost",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "quota_consumption_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "estimated",
+        "value": 0.042731088
+      },
+      "fallback_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "gate_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "logical_calls": 22,
+      "model_api_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 305.808
+      },
+      "operation_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 306.432
+      },
+      "parallel_overlap": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "repair_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "requests_by_outcome": {
+        "success": 22
+      },
+      "retry_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.00021222000000000002
+        },
+        "allocated": {
+          "reason": "allocated_cost_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 1,
+          "provider_reported": 0,
+          "requests": 1,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "credit_consumption_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.00021222000000000002
+        },
+        "effective_by_currency": {
+          "USD": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.00021222000000000002
+          }
+        },
+        "estimated": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.00021222000000000002
+        },
+        "marginal": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.00021222000000000002
+        },
+        "marginal_by_currency": {
+          "USD": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.00021222000000000002
+          }
+        },
+        "pricing_sources": [
+          "deepseek-pricing-offpeak"
+        ],
+        "pricing_versions": [
+          "2026-12-28"
+        ],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_provider_reported_cost",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "quota_consumption_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "estimated",
+        "value": 0.00021222000000000002
+      },
+      "share_of_total_cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.9306505493333724
+      },
+      "share_of_total_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.9883075910194861
+      },
+      "tool_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.624
+      },
+      "usage": {
+        "cache_write_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "cached_input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 679296.0
+        },
+        "input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 731932.0
+        },
+        "output_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 54663.0
+        },
+        "reasoning_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 35980.0
+        },
+        "total_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 786595.0
+        }
+      },
+      "wall_clock": {
+        "reason": null,
+        "status": "measured",
+        "value": 307.58
+      }
+    },
+    "dod_report": {
+      "api_requests": 0,
+      "context": {
+        "cache_hit_ratio": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "caf": {
+          "reason": "unique_context_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "caf_proxy": {
+          "reason": "unique_context_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "compaction_saved_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "context_requests": 0,
+        "conversation_history_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "estimated_request_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "input_output_ratio": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "instrumented": false,
+        "introduced_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "repeated_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "selected_context_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "system_instruction_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "tool_definition_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "tool_result_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "unique_introduced_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        }
+      },
+      "cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "fallback_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "gate_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "logical_calls": 0,
+      "model_api_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "operation_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "parallel_overlap": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "repair_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "requests_by_outcome": {},
+      "retry_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "share_of_total_cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "share_of_total_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "tool_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "usage": {
+        "cache_write_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "cached_input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "output_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "reasoning_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "total_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        }
+      },
+      "wall_clock": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.102
+      }
+    },
+    "human_gate": {
+      "api_requests": 0,
+      "context": {
+        "cache_hit_ratio": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "caf": {
+          "reason": "unique_context_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "caf_proxy": {
+          "reason": "unique_context_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "compaction_saved_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "context_requests": 0,
+        "conversation_history_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "estimated_request_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "input_output_ratio": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "instrumented": false,
+        "introduced_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "repeated_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "selected_context_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "system_instruction_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "tool_definition_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "tool_result_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "unique_introduced_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        }
+      },
+      "cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "fallback_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "gate_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "logical_calls": 0,
+      "model_api_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "operation_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "parallel_overlap": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "repair_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "requests_by_outcome": {},
+      "retry_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "share_of_total_cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "share_of_total_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "tool_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "usage": {
+        "cache_write_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "cached_input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "output_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "reasoning_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "total_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        }
+      },
+      "wall_clock": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.018
+      }
+    },
+    "planner": {
+      "api_requests": 1,
+      "context": {
+        "cache_hit_ratio": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "caf": {
+          "reason": null,
+          "status": "estimated",
+          "value": 1.4249004705030763
+        },
+        "caf_proxy": {
+          "reason": null,
+          "status": "estimated",
+          "value": 1.0
+        },
+        "compaction_saved_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "context_requests": 1,
+        "conversation_history_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "estimated_request_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 2763.0
+        },
+        "input_output_ratio": {
+          "reason": null,
+          "status": "measured",
+          "value": 7.796039603960396
+        },
+        "instrumented": true,
+        "introduced_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 2763.0
+        },
+        "repeated_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "selected_context_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 2141.0
+        },
+        "system_instruction_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 622.0
+        },
+        "tool_definition_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "tool_result_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "unique_introduced_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 2763.0
+        }
+      },
+      "cost": {
+        "accounted": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0008935499999999999
+        },
+        "allocated": {
+          "reason": "allocated_cost_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 1,
+          "provider_reported": 0,
+          "requests": 1,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "credit_consumption_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0008935499999999999
+        },
+        "effective_by_currency": {
+          "USD": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.0008935499999999999
+          }
+        },
+        "estimated": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0008935499999999999
+        },
+        "marginal": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0008935499999999999
+        },
+        "marginal_by_currency": {
+          "USD": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.0008935499999999999
+          }
+        },
+        "pricing_sources": [
+          "deepseek-pricing-offpeak"
+        ],
+        "pricing_versions": [
+          "2026-12-28"
+        ],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_provider_reported_cost",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "quota_consumption_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0008935499999999999
+      },
+      "fallback_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "gate_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "logical_calls": 1,
+      "model_api_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 4.317
+      },
+      "operation_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 4.317
+      },
+      "parallel_overlap": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "repair_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "requests_by_outcome": {
+        "success": 1
+      },
+      "retry_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "share_of_total_cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.01946083840310443
+      },
+      "share_of_total_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.005581096141354264
+      },
+      "tool_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "usage": {
+        "cache_write_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "cached_input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 3937.0
+        },
+        "output_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 505.0
+        },
+        "reasoning_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 163.0
+        },
+        "total_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 4442.0
+        }
+      },
+      "wall_clock": {
+        "reason": null,
+        "status": "measured",
+        "value": 4.369
+      }
+    },
+    "release_verify": {
+      "api_requests": 0,
+      "context": {
+        "cache_hit_ratio": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "caf": {
+          "reason": "unique_context_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "caf_proxy": {
+          "reason": "unique_context_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "compaction_saved_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "context_requests": 0,
+        "conversation_history_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "estimated_request_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "input_output_ratio": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "instrumented": false,
+        "introduced_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "repeated_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "selected_context_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "system_instruction_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "tool_definition_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "tool_result_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "unique_introduced_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        }
+      },
+      "cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "fallback_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "gate_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 23.581
+      },
+      "logical_calls": 0,
+      "model_api_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "operation_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 23.581
+      },
+      "parallel_overlap": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "repair_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "requests_by_outcome": {},
+      "retry_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "share_of_total_cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "share_of_total_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "tool_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "usage": {
+        "cache_write_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "cached_input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "output_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "reasoning_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "total_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        }
+      },
+      "wall_clock": {
+        "reason": null,
+        "status": "measured",
+        "value": 23.614
+      }
+    },
+    "spec_gate": {
+      "api_requests": 1,
+      "context": {
+        "cache_hit_ratio": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "caf": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.9040829552819183
+        },
+        "caf_proxy": {
+          "reason": null,
+          "status": "estimated",
+          "value": 1.0
+        },
+        "compaction_saved_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "context_requests": 1,
+        "conversation_history_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "estimated_request_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 1543.0
+        },
+        "input_output_ratio": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.40213317959066014
+        },
+        "instrumented": true,
+        "introduced_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 1543.0
+        },
+        "repeated_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "selected_context_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 1021.0
+        },
+        "system_instruction_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 522.0
+        },
+        "tool_definition_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "tool_result_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.0
+        },
+        "unique_introduced_tokens": {
+          "reason": null,
+          "status": "estimated",
+          "value": 1543.0
+        }
+      },
+      "cost": {
+        "accounted": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.00229065
+        },
+        "allocated": {
+          "reason": "allocated_cost_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 1,
+          "provider_reported": 0,
+          "requests": 1,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "credit_consumption_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.00229065
+        },
+        "effective_by_currency": {
+          "USD": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.00229065
+          }
+        },
+        "estimated": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.00229065
+        },
+        "marginal": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.00229065
+        },
+        "marginal_by_currency": {
+          "USD": {
+            "reason": null,
+            "status": "estimated",
+            "value": 0.00229065
+          }
+        },
+        "pricing_sources": [
+          "deepseek-pricing-offpeak"
+        ],
+        "pricing_versions": [
+          "2026-12-28"
+        ],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_provider_reported_cost",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "quota_consumption_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "estimated",
+        "value": 0.00229065
+      },
+      "fallback_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "gate_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "logical_calls": 1,
+      "model_api_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 20.536
+      },
+      "operation_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 20.536
+      },
+      "parallel_overlap": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "repair_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "requests_by_outcome": {
+        "success": 1
+      },
+      "retry_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "share_of_total_cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.04988861226352321
+      },
+      "share_of_total_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.006111312839159644
+      },
+      "tool_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "usage": {
+        "cache_write_tokens": {
+          "reason": "usage_field_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "cached_input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 1395.0
+        },
+        "output_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 3469.0
+        },
+        "reasoning_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 3462.0
+        },
+        "total_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 4864.0
+        }
+      },
+      "wall_clock": {
+        "reason": null,
+        "status": "measured",
+        "value": 20.639
+      }
+    },
+    "verifier_repair": {
+      "api_requests": 0,
+      "context": {
+        "cache_hit_ratio": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "caf": {
+          "reason": "unique_context_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "caf_proxy": {
+          "reason": "unique_context_unavailable",
+          "status": "unavailable",
+          "value": null
+        },
+        "compaction_saved_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "context_requests": 0,
+        "conversation_history_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "estimated_request_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "input_output_ratio": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "instrumented": false,
+        "introduced_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "repeated_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "selected_context_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "system_instruction_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "tool_definition_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "tool_result_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        },
+        "unique_introduced_tokens": {
+          "reason": "context_not_instrumented",
+          "status": "unavailable",
+          "value": null
+        }
+      },
+      "cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "fallback_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "gate_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 13.021
+      },
+      "logical_calls": 0,
+      "model_api_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "operation_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 13.021
+      },
+      "parallel_overlap": {
+        "reason": null,
+        "status": "measured",
+        "value": 1.528
+      },
+      "repair_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "requests_by_outcome": {},
+      "retry_cost": {
+        "accounted": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "allocated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "allocated_by_currency": {},
+        "coverage": {
+          "estimated": 0,
+          "provider_reported": 0,
+          "requests": 0,
+          "unavailable": 0,
+          "zero_marginal": 0
+        },
+        "credit_by_currency": {},
+        "credit_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "effective_by_currency": {},
+        "estimated": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "marginal_by_currency": {},
+        "pricing_sources": [],
+        "pricing_versions": [],
+        "provider_cost_currencies": [],
+        "provider_reported": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_by_unit": {},
+        "quota_consumption": {
+          "reason": "no_requests",
+          "status": "unavailable",
+          "value": null
+        },
+        "quota_units": [],
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "share_of_total_cost": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "share_of_total_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "tool_duration": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "usage": {
+        "cache_write_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "cached_input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "input_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "output_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "reasoning_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        },
+        "total_tokens": {
+          "reason": null,
+          "status": "measured",
+          "value": 0.0
+        }
+      },
+      "wall_clock": {
+        "reason": null,
+        "status": "measured",
+        "value": 11.557
+      }
+    }
+  },
+  "status": "completed",
+  "totals": {
+    "api_requests": 24,
+    "context": {
+      "cache_hit_ratio": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.9213741617656633
+      },
+      "caf": {
+        "reason": null,
+        "status": "estimated",
+        "value": 14.614045868104423
+      },
+      "caf_proxy": {
+        "reason": null,
+        "status": "estimated",
+        "value": 12.941089020595056
+      },
+      "compaction_saved_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.0
+      },
+      "context_requests": 24,
+      "conversation_history_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 164732.0
+      },
+      "estimated_request_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 652865.0
+      },
+      "input_output_ratio": {
+        "reason": null,
+        "status": "measured",
+        "value": 12.573358118594061
+      },
+      "instrumented": true,
+      "introduced_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 50449.0
+      },
+      "repeated_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 602416.0
+      },
+      "selected_context_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 30596.0
+      },
+      "system_instruction_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 10670.0
+      },
+      "tool_definition_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 5808.0
+      },
+      "tool_result_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 441059.0
+      },
+      "unique_introduced_tokens": {
+        "reason": null,
+        "status": "estimated",
+        "value": 50449.0
+      }
+    },
+    "cost": {
+      "accounted": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.045915288
+      },
+      "allocated": {
+        "reason": "allocated_cost_unavailable",
+        "status": "unavailable",
+        "value": null
+      },
+      "allocated_by_currency": {},
+      "coverage": {
+        "estimated": 24,
+        "provider_reported": 0,
+        "requests": 24,
+        "unavailable": 0,
+        "zero_marginal": 0
+      },
+      "credit_by_currency": {},
+      "credit_consumption": {
+        "reason": "credit_consumption_unavailable",
+        "status": "unavailable",
+        "value": null
+      },
+      "effective": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.045915288
+      },
+      "effective_by_currency": {
+        "USD": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.045915288
+        }
+      },
+      "estimated": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.045915288
+      },
+      "marginal": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.045915288
+      },
+      "marginal_by_currency": {
+        "USD": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.045915288
+        }
+      },
+      "pricing_sources": [
+        "deepseek-pricing-offpeak"
+      ],
+      "pricing_versions": [
+        "2026-12-28"
+      ],
+      "provider_cost_currencies": [],
+      "provider_reported": {
+        "reason": "no_provider_reported_cost",
+        "status": "unavailable",
+        "value": null
+      },
+      "quota_by_unit": {},
+      "quota_consumption": {
+        "reason": "quota_consumption_unavailable",
+        "status": "unavailable",
+        "value": null
+      },
+      "quota_units": [],
+      "reason": null,
+      "status": "estimated",
+      "value": 0.045915288
+    },
+    "fallback_cost": {
+      "accounted": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "allocated": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "allocated_by_currency": {},
+      "coverage": {
+        "estimated": 0,
+        "provider_reported": 0,
+        "requests": 0,
+        "unavailable": 0,
+        "zero_marginal": 0
+      },
+      "credit_by_currency": {},
+      "credit_consumption": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "effective": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "effective_by_currency": {},
+      "estimated": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "marginal": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "marginal_by_currency": {},
+      "pricing_sources": [],
+      "pricing_versions": [],
+      "provider_cost_currencies": [],
+      "provider_reported": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "quota_by_unit": {},
+      "quota_consumption": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "quota_units": [],
+      "reason": null,
+      "status": "measured",
+      "value": 0.0
+    },
+    "gate_duration": {
+      "reason": null,
+      "status": "measured",
+      "value": 36.602
+    },
+    "logical_calls": 24,
+    "model_api_duration": {
+      "reason": null,
+      "status": "measured",
+      "value": 330.661
+    },
+    "operation_duration": {
+      "reason": null,
+      "status": "measured",
+      "value": 367.887
+    },
+    "parallel_overlap": {
+      "reason": null,
+      "status": "measured",
+      "value": 1.528
+    },
+    "repair_cost": {
+      "accounted": {
+        "reason": null,
+        "status": "measured",
+        "value": 0.0
+      },
+      "allocated": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "allocated_by_currency": {},
+      "coverage": {
+        "estimated": 0,
+        "provider_reported": 0,
+        "requests": 0,
+        "unavailable": 0,
+        "zero_marginal": 0
+      },
+      "credit_by_currency": {},
+      "credit_consumption": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "effective": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "effective_by_currency": {},
+      "estimated": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "marginal": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "marginal_by_currency": {},
+      "pricing_sources": [],
+      "pricing_versions": [],
+      "provider_cost_currencies": [],
+      "provider_reported": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "quota_by_unit": {},
+      "quota_consumption": {
+        "reason": "no_requests",
+        "status": "unavailable",
+        "value": null
+      },
+      "quota_units": [],
+      "reason": null,
+      "status": "measured",
+      "value": 0.0
+    },
+    "requests_by_outcome": {
+      "success": 24
+    },
+    "retry_cost": {
+      "accounted": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.00021222000000000002
+      },
+      "allocated": {
+        "reason": "allocated_cost_unavailable",
+        "status": "unavailable",
+        "value": null
+      },
+      "allocated_by_currency": {},
+      "coverage": {
+        "estimated": 1,
+        "provider_reported": 0,
+        "requests": 1,
+        "unavailable": 0,
+        "zero_marginal": 0
+      },
+      "credit_by_currency": {},
+      "credit_consumption": {
+        "reason": "credit_consumption_unavailable",
+        "status": "unavailable",
+        "value": null
+      },
+      "effective": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.00021222000000000002
+      },
+      "effective_by_currency": {
+        "USD": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.00021222000000000002
+        }
+      },
+      "estimated": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.00021222000000000002
+      },
+      "marginal": {
+        "reason": null,
+        "status": "estimated",
+        "value": 0.00021222000000000002
+      },
+      "marginal_by_currency": {
+        "USD": {
+          "reason": null,
+          "status": "estimated",
+          "value": 0.00021222000000000002
+        }
+      },
+      "pricing_sources": [
+        "deepseek-pricing-offpeak"
+      ],
+      "pricing_versions": [
+        "2026-12-28"
+      ],
+      "provider_cost_currencies": [],
+      "provider_reported": {
+        "reason": "no_provider_reported_cost",
+        "status": "unavailable",
+        "value": null
+      },
+      "quota_by_unit": {},
+      "quota_consumption": {
+        "reason": "quota_consumption_unavailable",
+        "status": "unavailable",
+        "value": null
+      },
+      "quota_units": [],
+      "reason": null,
+      "status": "estimated",
+      "value": 0.00021222000000000002
+    },
+    "tool_duration": {
+      "reason": null,
+      "status": "measured",
+      "value": 0.624
+    },
+    "usage": {
+      "cache_write_tokens": {
+        "missing_requests": 1,
+        "reason": "some_requests_missing_usage_field",
+        "status": "partial",
+        "value": 0.0
+      },
+      "cached_input_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 679296.0
+      },
+      "input_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 737264.0
+      },
+      "output_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 58637.0
+      },
+      "reasoning_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 39605.0
+      },
+      "total_tokens": {
+        "reason": null,
+        "status": "measured",
+        "value": 795901.0
+      }
+    },
+    "wall_clock": {
+      "reason": null,
+      "status": "measured",
+      "value": 368.313
+    }
+  },
+  "wall_clock": {
+    "reason": null,
+    "status": "measured",
+    "value": 368.313
+  }
+}

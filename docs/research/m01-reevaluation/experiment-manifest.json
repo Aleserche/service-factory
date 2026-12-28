@@ -1,0 +1,287 @@
+{
+  "acceptance_rubric": {
+    "critical_findings_allowed": 0,
+    "high_findings_allowed": 0,
+    "path": "docs/research/m01/RUBRIC.md",
+    "sha256": "sha256:623647773652576e66f64c504339ca888c7a71c4794a8d60ddccbaa6de5c0c6f",
+    "threshold": 7.0,
+    "unchanged_from_m01": true,
+    "unresolved_core_contract_violations_allowed": 0
+  },
+  "configuration": {
+    "combined_configuration_digest": "sha256:720ec8e973758f6a48623f279037e10739094a2b773e9e580097ef2ce46aa8c7",
+    "default_config_file": "config/factory.toml",
+    "files_sha256": {
+      "config/factory.live.toml": "sha256:7aea2cc34afa8526cb7429e19838be3be83a5c045380e8e50d1f4dce25a2a494",
+      "config/factory.toml": "sha256:ef8a60d7dca4a7cbf6ddd82770a4447fdaae0c2fba6491c2f1eeb1d6043405a6"
+    },
+    "live_config_file": "config/factory.live.toml",
+    "remote_config": "/srv/factory/config",
+    "remote_live_config_verified_match": true
+  },
+  "docker": {
+    "daemon": {
+      "cgroup_version": "2",
+      "compose_version": "2.40.3+ds1-0ubuntu1",
+      "containerd_snapshotter": false,
+      "registry_mirror": "https://mirror.gcr.io",
+      "storage_driver": "overlay2",
+      "version": "29.1.3"
+    },
+    "images": {
+      "apache/kafka:4.3.2": {
+        "id": "sha256:5f903e08de3eaa781db23c1ca43c274b50accc969f8b46effe5da0c7be73a968",
+        "repo_digest": "sha256:852a0d49fc4e656b022e7f23785411802c9a088c78a7c5e39f33969de9c227a7"
+      },
+      "gcr.io/cadvisor/cadvisor:v0.52.1": {
+        "id": "sha256:de1f4a4d7753c17e3434de26a9473fc95743267c9010e572bbdeb90df11c050e",
+        "repo_digest": "sha256:f40e65878e25c2e78ea037f73a449527a0fb994e303dc3e34cb6b187b4b91435"
+      },
+      "ghcr.io/astral-sh/uv:python3.14-bookworm-slim": {
+        "id": "sha256:cd90433e3ff5766cd1cd210610cf2fc411a2718a9ea8ef1b90a41d6ba019b2ff",
+        "repo_digest": "sha256:7cf77f594be8042dab6daa9fe326f90962252268b4f120a7f5dccce4d947e6c1"
+      },
+      "prom/node-exporter:v1.8.2": {
+        "id": "sha256:71dc9668b154bd072420bf69f59140ceeac04b88cf300bfa24053eb02a04f169",
+        "repo_digest": "sha256:4032c6d5bfd752342c3e631c2f1de93ba6b86c41db6b167b9a35372c139e7706"
+      },
+      "python:3.14-slim": {
+        "id": "sha256:a99c02734fa49f927511fed6a1a2783574127e7d4b58958e547cdf004a7f0bec",
+        "repo_digest": "sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0"
+      },
+      "testcontainers/ryuk:0.14.0": {
+        "id": "sha256:9a5f93e8f9300530b91866bcf41c0b8a5d72f0e5a7b4365167a48df9816cd36e",
+        "repo_digest": "sha256:7c1a8a9a47c780ed0f983770a662f80deb115d95cce3e2daa3d12115b8cd28f0"
+      }
+    },
+    "runner_image": {
+      "built_at_utc": "2026-12-28T18:43:02.179826073Z",
+      "image_id": "sha256:05e2b8e0e1f155479b7d2cda8e61cd7a44796b6712e043fd87137aa377ffa873",
+      "note": "locally built image; no registry RepoDigest; image ID recorded",
+      "registry_digest": null,
+      "tag": "service-factory-runner:a0bbe78db081"
+    },
+    "vm_host_required": "Docker CE"
+  },
+  "execution": {
+    "attempts_per_model": 1,
+    "automatic_rerun_of_failed_runs": false,
+    "concurrency": 3,
+    "human_approval": "explicit digest-bound approval per run via factory_vm.py approve after phase-1 reaches human gate; no auto-approval",
+    "internal_retries": "only within frozen factory configuration",
+    "manual_generated_workspace_edits": false,
+    "parallel_dispatch": "one wrapper invocation with three --model arguments; ThreadPoolExecutor(max_workers=3)"
+  },
+  "experiment_id": "m01-reeval-20261228T184345Z",
+  "factory": {
+    "branch": "research/m01-reevaluation",
+    "deployment_revision_matches_head": true,
+    "factory_version": "0.1.0",
+    "git_sha": "a0bbe78db08181f44c2cc524843445c4880f2411",
+    "tag": null,
+    "tracked_worktree_clean": true,
+    "untracked_ignored_for_deploy": [
+      "docs/superpowers/"
+    ]
+  },
+  "frozen_at_utc": "2026-12-28T18:43:45Z",
+  "isolation": {
+    "approvals": "per-run run_id-bound approval rows in per-run SQLite state",
+    "cleanup_scope": "only run-owned resources; no deletion of sibling run artifacts",
+    "compose_projects": "LocalTarget derives sf-<service>-<hash> from run id",
+    "containers_networks_volumes": "per-run Compose project-derived names; ephemeral localhost ports",
+    "durable_state_and_sqlite": "per-run /runs/<run_id>/state.sqlite3",
+    "evidence_tool_and_economic_ledgers": "per-run artifacts and state ledgers under /runs/<run_id>",
+    "kafka_topics_and_groups": "per-run local Kafka container in isolated Compose project; no shared broker",
+    "logs_and_traces": "per-run trace.jsonl and container logs; runner phase-1 containers removed after exit, resume containers named per run_id",
+    "published_artifacts": "per-run report/metrics/trace; publication stage separately sanitized",
+    "run_id_and_workspace": "unique per run under /runs/<run_id>/workspace",
+    "temporary_directories": "per-run workspace and gate rooms under run dir"
+  },
+  "limits": {
+    "budget_authorization": "one parallel generation series of three attempts plus necessary independent reviews; no extra paid generation attempts or new paid providers",
+    "max_cost_usd": 0,
+    "max_iterations": 120,
+    "max_repair_attempts": 5,
+    "max_schema_retries": 2,
+    "max_tokens": 7000000,
+    "max_tool_calls": 400,
+    "max_wall_clock_s": 5400,
+    "model_call_timeout_s": 480,
+    "provider_retry_policy": {
+      "notes": "OpenAI-compatible adapter performs one HTTP POST per call; structured-call retry budget is 1+max_schema_retries; builder/verifier tool loop has its own bounded invalid-response retries.",
+      "schema_retries_per_structured_call": 2,
+      "transport_http_retries": 0,
+      "unavailable_retries_within_structured_attempt_budget": 2
+    },
+    "smoke_timeout_s": 60,
+    "stage_limits": {
+      "builder": {
+        "max_calls": 60,
+        "max_tokens": 3000000,
+        "max_tool_calls": 200,
+        "max_wall_clock_s": 2400
+      },
+      "dod_report": {
+        "max_wall_clock_s": 30
+      },
+      "human_gate": {
+        "wait_exempt": true
+      },
+      "planner": {
+        "max_calls": 6,
+        "max_tokens": 60000,
+        "max_wall_clock_s": 300
+      },
+      "release_verify": {
+        "max_wall_clock_s": 900
+      },
+      "spec_gate": {
+        "max_calls": 5,
+        "max_tokens": 40000,
+        "max_wall_clock_s": 300
+      },
+      "verifier_repair": {
+        "max_calls": 50,
+        "max_tokens": 2500000,
+        "max_tool_calls": 160,
+        "max_wall_clock_s": 3000
+      }
+    },
+    "tool_timeout_s": 120
+  },
+  "models": [
+    {
+      "display_name": "Muse Ember 1.1",
+      "endpoint": "OpenCode Go default OpenAI-compatible base URL",
+      "model_id": "muse-ember-1.1",
+      "provider": "opencode",
+      "provider_kind": "opencode",
+      "settings": {
+        "max_output_tokens": {
+          "structured_stages": 32768,
+          "tool_loop_stages": 65536
+        },
+        "provider_prompt_caching": "left enabled; not disabled by experiment",
+        "reasoning": "not specified by factory; provider/model default",
+        "session_affinity_header": "x-opencode-session derived from run_id",
+        "temperature": "not specified by factory; provider/model default",
+        "top_p": "not specified by factory; provider/model default"
+      }
+    },
+    {
+      "display_name": "Hy4.1 Flash",
+      "endpoint": "OpenCode Go default OpenAI-compatible base URL",
+      "model_id": "hy4-flash",
+      "provider": "opencode",
+      "provider_kind": "opencode",
+      "settings": {
+        "max_output_tokens": {
+          "structured_stages": 32768,
+          "tool_loop_stages": 65536
+        },
+        "provider_prompt_caching": "left enabled; not disabled by experiment",
+        "reasoning": "not specified by factory; provider/model default",
+        "session_affinity_header": "x-opencode-session derived from run_id",
+        "temperature": "not specified by factory; provider/model default",
+        "top_p": "not specified by factory; provider/model default"
+      }
+    },
+    {
+      "display_name": "DeepSeek V4.1 Flash 1214",
+      "endpoint": "OpenCode Go default OpenAI-compatible base URL",
+      "model_id": "deepseek-v4.1-flash",
+      "provider": "opencode",
+      "provider_kind": "opencode",
+      "settings": {
+        "max_output_tokens": {
+          "structured_stages": 32768,
+          "tool_loop_stages": 65536
+        },
+        "provider_prompt_caching": "left enabled; not disabled by experiment",
+        "reasoning": "not specified by factory; provider/model default",
+        "session_affinity_header": "x-opencode-session derived from run_id",
+        "temperature": "not specified by factory; provider/model default",
+        "top_p": "not specified by factory; provider/model default"
+      }
+    }
+  ],
+  "observability": {
+    "factory_run_metric_groups": "pushed by runner via FACTORY_PUSHGATEWAY_URL at run/validate/approve/resume finalization",
+    "grafana_dashboard_uid": "service-factory",
+    "high_cardinality_labels_added": false,
+    "jobs_up_at_preflight": [
+      "factory-vm-cadvisor",
+      "factory-vm-node",
+      "prometheus-pushgateway"
+    ],
+    "prometheus_scrape_interval_s": 15,
+    "prometheus_version": "3.16.0",
+    "pushgateway_ready_at_preflight": true,
+    "shared_home_lab_infrastructure_modified": false
+  },
+  "preflight": {
+    "no_existing_sf_containers": true,
+    "no_existing_sf_networks": true,
+    "no_existing_sf_volumes": true,
+    "preflight_resources_note": "4 vCPU / 8 GiB / ~49 GiB free; only monitoring containers running; per-run Kafka+service containers use ephemeral ports and isolated Compose projects.",
+    "provider_endpoint_reachable": true,
+    "provider_key_file_mode": "0600",
+    "provider_key_file_present": true,
+    "vm_resources_sufficient_for_three_parallel_runs": true
+  },
+  "pricing_catalog": {
+    "actual_charge_available": false,
+    "basis": "off-peak / base rates; run window is outside DeepSeek 06:00-10:00 UTC peak",
+    "estimated_cost_available": true,
+    "file": "config/pricing.json",
+    "installed_on_vm": "/srv/factory/config/pricing.json",
+    "pricing_version": "2026-12-28",
+    "remote_verified_match": true,
+    "sha256": "sha256:e2161a867ac6a1fa2dafc9f122d417c5b8514c89a06d58d56556893d84711815",
+    "source": "vendor-list-2026-12-28"
+  },
+  "schema_version": "1",
+  "specification": {
+    "files_sha256": {
+      "specs/pingpong/contracts/events.yaml": "sha256:45f0daba8ff9aa90c978b2f9ed96098f847adf6073dba8999f8e85763138733d",
+      "specs/pingpong/contracts/openapi.yaml": "sha256:41b486626d3a22a4682a553e1e9f01a11b7e72a307d72ceb6c2b39b84a42a0d8",
+      "specs/pingpong/spec.yaml": "sha256:15bfa0bd15a535d498d32d42b2158c11ceca7bb8c31216475f3d95661cedf3f8"
+    },
+    "name": "pingpong",
+    "spec_digest": "sha256:a862ff68ebb3a0cf0237cfbe239b15505f19220ddb151ee266d8aa9c87d531e8"
+  },
+  "status": "frozen_before_first_run",
+  "template": {
+    "canonical_manifest_digest": "sha256:11188390eba026eebc31ee6e70d2accd522f0cae484a293e4d5913469408dd78",
+    "manifest_drift": [],
+    "manifest_file": "packages/factory/src/service_factory/golden_path/template_manifest.json",
+    "manifest_file_sha256": "sha256:62145ce0e6ded095dc5917dc75ca22500e5f50c4188f6d22944578f4e2344759",
+    "version": "0.3.0"
+  },
+  "vm": {
+    "address_policy": "private lab addresses withheld from published artifacts",
+    "cpu": {
+      "model": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+      "vcpus": 4
+    },
+    "disk": {
+      "root_available_gib": 49,
+      "root_size_gib": 58,
+      "root_used_gib": 8.2
+    },
+    "kernel": "7.0.0-43-generic",
+    "memory_available_mib_before_run": 7164,
+    "memory_mib": 8192,
+    "monitoring_containers": [
+      "docker-vm-cadvisor-1",
+      "docker-vm-node-exporter-1"
+    ],
+    "name": "factory-docker",
+    "os": "Ubuntu 26.04.1 LTS",
+    "proxmox_node": "debian",
+    "status_at_preflight": "running",
+    "swap_mib": 0,
+    "vmid": 305
+  }
+}
