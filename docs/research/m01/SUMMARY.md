@@ -20,18 +20,26 @@ Per-service reviews: [S1](reviews/S1.md) · [S2](reviews/S2.md) · [S3](reviews/
 
 ## Key confirmed findings
 
-- **High (all three): shared Kafka producer flush.** `KafkaPublisherAdapter._publish`
-  uses one producer per service and `_publish` treats the producer-wide `flush(10.0)`
-  remaining count as the request's own delivery result. With overlapping requests, an
-  acknowledged pong can return 503 because another request's record is still queued; a
-  client retry generates a new `ping_id` and can create an additional logical pong.
-  Locations cited: `pingpong/src/pingpong/adapters/outbound/kafka.py:172-192`,
+- **High (all three, shared generator origin): shared Kafka producer flush.**
+  `KafkaPublisherAdapter._publish` uses one producer per service and `_publish` treats
+  the producer-wide `flush(10.0)` remaining count as the request's own delivery result.
+  With overlapping requests, an acknowledged pong can return 503 because another
+  request's record is still queued; a client retry generates a new `ping_id` and can
+  create an additional logical pong. Locations cited:
+  `pingpong/src/pingpong/adapters/outbound/kafka.py:172-192`,
   `pingpong/src/pingpong/bootstrap/app.py:125-134`.
-- **High (all three): unbounded HTTP metric cardinality.** Unmatched routes fall back to
-  raw `request.url.path`, and the method is only uppercased (no allowlist), so arbitrary
-  traffic creates unbounded counter/histogram series. Locations cited:
-  `pingpong/src/pingpong/bootstrap/app.py:179-185`,
+- **High (all three, shared generator origin): unbounded HTTP metric cardinality.**
+  Unmatched routes fall back to raw `request.url.path`, and the method is only
+  uppercased (no allowlist), so arbitrary traffic creates unbounded counter/histogram
+  series. Locations cited: `pingpong/src/pingpong/bootstrap/app.py:179-185`,
   `pingpong/src/pingpong/infrastructure/metrics.py:45-61`.
+- **Shared-origin note:** the Kafka adapter, application bootstrap and metrics files
+  are byte-identical across S1–S3, and the same logic is already present in the
+  factory's shared generator code at
+  `packages/factory/src/service_factory/render/sources.py:366-386,567-583` and
+  `packages/factory/src/service_factory/templates/golden_path/src/__package__/bootstrap/app.py.j2:179-185`.
+  The recurrence is a generator-output defect, not three independent model choices;
+  all six per-service confirmations and all three Rejected verdicts stand.
 - **Medium (common): readiness checks only broker metadata.** The Kafka `ping()` call
   obtains generic metadata and does not verify the configured `pong` topic or partition
   leaders, so a pod can be Ready while `/ping` cannot publish.
@@ -57,6 +65,24 @@ Per-service reviews: [S1](reviews/S1.md) · [S2](reviews/S2.md) · [S3](reviews/
   because the review environment had no workspace dependencies (`pytest`, project
   packages) installed. Docker/Kafka/Kubernetes runtime gates were not rerun; G1–G9 pass
   is recorded in the run reports but is not acceptance evidence.
+
+## Reviewed inputs and retention
+
+Each reviewer snapshot is the VM workspace at `/srv/factory/runs/<run_id>/workspace/`
+excluding `.factory/`, copied read-only before review. The referenced workspaces remain
+retained on the Docker VM; no generated source is committed to this repository. Each
+snapshot digest is the SHA-256 of the sorted per-file `sha256sum` manifest over all
+regular files in the snapshot (`find . -type f -print0 | LC_ALL=C sort -z | xargs -0
+sha256sum | sha256sum`).
+
+| Label | Retention path | Reviewed snapshot digest (SHA-256) |
+| --- | --- | --- |
+| S1 | `/srv/factory/runs/20261228T070357Z-pingpong-ad2299/workspace/` | `a50dabb076561c6e0f231de01257956b231d0878d103cb7dc9cf502c607ea92c` |
+| S2 | `/srv/factory/runs/20261228T072931Z-pingpong-d2892d/workspace/` | `7631b9509e6ee39620fb1e81546503bf35d2e4a4cdbef03650c4dbe655bf901a` |
+| S3 | `/srv/factory/runs/20261228T073115Z-pingpong-f5182e/workspace/` | `3999975232e474917fa44e5dc59a80fe1aa2e40b578e42d67d46a85b81487ba9` |
+
+Spec/contracts snapshot (`specs/pingpong`, same for all three): SHA-256
+`8278c4a71439eb3b35d302d6d39ddc3ccc1afcc249c07ad75fcac4ce715ae6de`.
 
 ## Limitations
 
