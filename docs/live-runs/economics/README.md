@@ -1,4 +1,4 @@
-# Historical live-run economics (2026-12-26 / 2026-12-27)
+# Historical live-run economics (2026-12-26 through 2026-12-28)
 
 Deterministic economic reports generated from the local historical run stores
 (`runs/`) without any new model calls. All numbers are observations; single runs per
@@ -7,16 +7,19 @@ even though both report `factory_version: 0.1.0`.
 
 ## Files
 
-- [`economics.json`](economics.json) / [`report.md`](report.md) — all 16 local live runs
-  (11 from 2026-12-26, 5 from 2026-12-27), including failed/rejected/limit-exceeded
-  attempts.
+- [`economics.json`](economics.json) / [`report.md`](report.md) — all 27 local live runs
+  (11 from 2026-12-26, 5 from 2026-12-27, 11 from 2026-12-28), including
+  failed/rejected/limit-exceeded attempts.
 - [`2026-12-26.json`](2026-12-26.json) / [`2026-12-26.md`](2026-12-26.md) — date cohort.
 - [`2026-12-27.json`](2026-12-27.json) / [`2026-12-27.md`](2026-12-27.md) — date cohort.
-- [`model-attribution.json`](model-attribution.json) — documented model attribution and
-  provenance. Five failed 2026-12-26 runs have no direct model evidence and stay
-  `unknown`; they are not guessed from sequence.
+- [`2026-12-28.json`](2026-12-28.json) / [`2026-12-28.md`](2026-12-28.md) — date cohort
+  with the new physical request ledger and context accounting.
+- [`model-attribution.json`](model-attribution.json) — documented model attribution for
+  legacy runs. Five failed 2026-12-26 runs have no direct model evidence and stay
+  `unknown`; they are not guessed from sequence. The 2026-12-28 runs carry ledger model
+  provenance directly, so no override is needed for them.
 
-Regenerate with:
+Regenerate the combined report with:
 
 ```bash
 uv run python scripts/economics_report.py --runs-dir runs --mode live \
@@ -25,14 +28,18 @@ uv run python scripts/economics_report.py --runs-dir runs --mode live \
   --output-md docs/live-runs/economics/report.md
 ```
 
+Generate a date cohort by pointing `--runs-dir` at a directory containing only that
+date's live run stores (or using repeated `--run` flags).
+
 ## Availability boundaries
 
-Historical runs predate the physical request ledger, context tables and gate spans, so:
+The 2026-12-26 and 2026-12-27 runs predate the physical request ledger, context tables
+and gate spans, so:
 
 - tokens in/out are reconstructed from `model_calls` / `metrics.json` as estimated
-  logical-row proxies (`legacy_recorded`); legacy physical attempt counts and cost coverage
-  are explicitly unverified. `20261226T132217Z-pingpong-11328b` has no recorded usage and
-  remains unavailable;
+  logical-row proxies (`legacy_recorded`); legacy physical attempt counts and cost
+  coverage are explicitly unverified. `20261226T132217Z-pingpong-11328b` has no recorded
+  usage and remains unavailable;
 - cached input, cache write, reasoning tokens, provider-reported cost, estimated cost
   (no pricing catalog), retry cost (legacy retry reasons are unknown) and context
   amplification (CAF) are `unavailable`;
@@ -42,21 +49,32 @@ Historical runs predate the physical request ledger, context tables and gate spa
 - gate operation sum/parallel overlap is unavailable for legacy runs because gate spans
   did not exist.
 
+The 2026-12-28 runs use the v2 physical request ledger, measured provider usage and
+context/stage spans:
+
+- successful runs have measured input/output/cached/reasoning tokens, measured wall
+  clock, measured gate/call durations and available CAF/proxy context ratios;
+- failed runs with provider HTTP 403 carry no usage (explicitly `unavailable`, never
+  zero), so the 2026-12-28 `Tokens per Successful Service` aggregate is
+  `unavailable` (`tokens_incomplete`) even though per-model/per-run token totals are
+  reported; cost remains unavailable because no pricing catalog is configured;
+- independent acceptance and quality-level evidence are still absent.
+
 ## Cohort overview
 
 | Date | Attempts | Passed G1–G9 | Failed/rejected/limit | First attempts | First-pass rate | Overall success rate | Tokens/successful | Time/successful |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 2026-12-26 | 11 | 3 | 8 | 5 | 0.400 | 0.273 | unavailable (`physical_coverage_unverified`) | 1021.20 s |
 | 2026-12-27 | 5 | 3 | 2 | 3 | 0.333 | 0.600 | unavailable (`physical_coverage_unverified`) | 512.82 s |
-| Combined | 16 | 6 | 10 | 5 | 0.400 | 0.375 | unavailable (`physical_coverage_unverified`) | 767.01 s |
+| 2026-12-28 | 11 | 3 | 8 | 5 | 0.200 | 0.273 | unavailable (`tokens_incomplete`) | 1044.88 s |
+| Combined | 27 | 9 | 18 | 7 | 0.286 | 0.333 | unavailable (`physical_coverage_unverified`) | 859.63 s |
 
 Time per Successful Service includes all attempts (including failed attempts) divided by
-G1–G9 passing attempts, as specified. Tokens per Successful Service is explicitly
-unavailable because these legacy logical rows are physical-request proxies with unverified
-attempt coverage (and the reported token totals are estimated); the per-run/date token
-totals remain available with `estimated` status. Cost KPIs are unavailable because
-historical runs have no measured usage for every failed request and no approved pricing
-catalog.
+G1–G9 passing attempts, as specified. Combined token coverage stays unavailable because
+the legacy runs are logical-row proxies with unverified physical coverage; the
+2026-12-28-only token KPI is unavailable because some failed attempts have no provider
+usage. Cost KPIs are unavailable because historical runs have no measured usage for every
+failed request and no approved pricing catalog exists.
 
 ## Model comparison by date (all documented attempts)
 
@@ -81,27 +99,39 @@ Markdown reports and machine-readable JSON (`by_model.<model>.stages`).
 | hy4-flash | 2 | 1 | 1 | 1 | 1,449,921 | 72,552 | 1,522,473 | unavailable | 768.61 s | unavailable | unavailable |
 | muse-ember-1.1 | 1 | 1 | 0 | 1 | 172,425 | 24,108 | 196,533 | unavailable | 171.85 s | unavailable | unavailable |
 
+### 2026-12-28
+
+| Model | Attempts | Passed | Failed | First attempts | Input tokens | Output tokens | Total tokens | Tokens/successful | Wall-clock | CAF | Estimated cost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| deepseek-v4.1-flash | 4 | 1 | 3 | 2 | 2,741,150 partial | 280,267 partial | 3,021,417 partial | unavailable | 1909.65 s | unavailable | unavailable |
+| hy4-flash | 4 | 1 | 3 | 1 | 1,409,000 | 101,415 | 1,510,415 | 1,510,420 | 1055.46 s | 12.60 | unavailable |
+| muse-ember-1.1 | 3 | 1 | 2 | 2 | 475,222 partial | 28,358 partial | 503,580 partial | unavailable | 169.52 s | unavailable | unavailable |
+
 ## Successful-run observations across dates
 
-Using the committed per-run evidence (`archive/2026-12-26/` and the current
-`docs/live-runs/<model>/` reports; these exclude failed attempts):
+Using the committed per-run evidence (`archive/2026-12-26/`, `archive/2026-12-27/` and
+the current `docs/live-runs/<model>/` reports; these exclude failed attempts; the older
+dates use legacy estimated tokens while 2026-12-28 uses measured provider usage):
 
-- DeepSeek V4.1 Flash passing run: 580,043 -> 1,028,456 total tokens, 428.5 s -> 551.6 s,
-  repair attempts 1 -> 2, schema retries 3 -> 0.
-- Hy4.1 Flash passing run: 305,746 -> 468,121 total tokens, 280.5 s -> 270.6 s,
-  repair attempts 0 -> 1, schema retries 0 -> 0.
-- Muse Ember 1.1 passing run: 603,388 -> 196,533 total tokens, 250.9 s -> 171.8 s,
-  repair attempts 1 -> 1, schema retries 0 -> 0.
+- DeepSeek V4.1 Flash 1214: successful 2026-12-28 run used 1,531,031 input / 94,644
+  output tokens (1,625,675 total), 800.8 s active wall clock, one repair cycle and zero
+  schema retries; CAF 25.98 (proxy 22.82, estimated), cache-hit ratio 95.4%, unique
+  context 58,932 estimated.
+- Hy4.1 Flash: successful 2026-12-28 run used 597,799 input / 35,285 output tokens
+  (633,084 total), 392.8 s, one repair cycle and zero schema retries; CAF 14.89 (proxy
+  13.57, estimated), cache-hit ratio 89.8%, unique context 40,135 estimated.
+- Muse Ember 1.1: successful 2026-12-28 run used 475,222 input / 28,358 output tokens
+  (503,580 total), 166.0 s, one repair cycle and zero schema retries; CAF 13.48 (proxy
+  12.13, estimated), cache-hit ratio 91.0%, unique context 35,243 estimated.
 
-The 2026-12-27 attempts also include one rejected spec (DeepSeek) and one
-protected-file-violation failure (Hy4) before the passing reruns. Repair/retry overhead
-ratios and cost per successful service are unavailable because cost is unavailable and
-legacy retry reasons are unknown; repair attempt counts and request/outcome counts remain
-recorded per run from durable events/checkpoints where available.
+The 2026-12-28 series also includes the failures documented in
+[`../summary.json`](../summary.json) (semantic rejection/false positive, model access
+403, old token caps, protected-file E501 violations before the planner identifier fix);
+cost and acceptance-based KPIs remain unavailable.
 
 ## Interpretation limits
 
-Do not treat these as controlled benchmark results: there is one run per successful
-model/date, failed-run model attribution is incomplete, the code changed between dates
-under the same `factory_version`, and several economic fields did not exist when the
-historical runs were produced.
+Do not treat these as controlled benchmark results: one successful run per
+model/date, failed-run model attribution is incomplete for 2026-12-26, the code changed
+between dates under the same `factory_version`, and the 2026-12-28 runs used different
+live limits and measured-usage accounting than the legacy dates.

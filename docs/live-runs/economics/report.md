@@ -1,9 +1,9 @@
 # Economic cohort report
 
-- Attempts: `16`
-- Successful attempts: `6`
-- Failed attempts: `10`
-- First attempts: `5`
+- Attempts: `27`
+- Successful attempts: `9`
+- Failed attempts: `18`
+- First attempts: `7`
 - Accepted services: `0`
 - Pricing versions: unavailable
 
@@ -15,57 +15,57 @@
 | Cost per Successful Service | unavailable | unavailable | cost_incomplete |
 | Cost per Accepted Service | unavailable | unavailable | independent_acceptance_unavailable |
 | Cost per Quality Level | unavailable | unavailable | quality_threshold_unavailable |
-| First-pass Success Rate | 0.4 | measured |  |
-| Overall Attempt Success Rate | 0.375 | measured |  |
+| First-pass Success Rate | 0.285714 | measured |  |
+| Overall Attempt Success Rate | 0.333333 | measured |  |
 | Repair Cost Ratio | unavailable | unavailable | repair_cost_incomplete |
 | Failure Waste Ratio | unavailable | unavailable | failure_cost_unavailable |
-| Retry Overhead Ratio | unavailable | unavailable | retry_cost_unavailable |
+| Retry Overhead Ratio | unavailable | unavailable | retry_cost_incomplete |
 | Tokens per Successful Service | unavailable | unavailable | physical_coverage_unverified |
-| Time per Successful Service | 767.007 | estimated |  |
+| Time per Successful Service | 859.63 | estimated |  |
 
 ## Models
 
 | Model | Attempts | Success | Failed | First | Input tokens | Output tokens | Wall s | Cost | Cost status | Repair cost | Retry cost | Fallback cost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
-| deepseek-v4.1-flash | 6 | 2 | 4 | 1 | 2.27167e+06 | 204168 | 1510.41 | unavailable | unavailable | 0 [partial] | unavailable | 0 |
-| hy4-flash | 3 | 2 | 1 | 1 | 1.72854e+06 | 99679 | 1049.13 | unavailable | unavailable | 0 [partial] | unavailable | 0 |
-| muse-ember-1.1 | 2 | 2 | 0 | 1 | 716789 | 83132 | 422.727 | unavailable | unavailable | unavailable | unavailable | 0 |
+| deepseek-v4.1-flash | 10 | 3 | 7 | 2 | 5.01282e+06 [partial] | 484435 [partial] | 3420.06 | unavailable | unavailable | 0 [partial] | 0 [partial] | 0 |
+| hy4-flash | 7 | 3 | 4 | 1 | 3.13754e+06 | 201094 | 2104.59 | unavailable | unavailable | 0 [partial] | 0 [partial] | 0 |
+| muse-ember-1.1 | 5 | 3 | 2 | 2 | 1.19201e+06 [partial] | 111490 [partial] | 592.246 | unavailable | unavailable | 0 [partial] | 0 [partial] | 0 |
 | unknown | 5 | 0 | 5 | 2 | 1.23828e+06 [partial] | 169384 [partial] | 1619.77 | unavailable | unavailable | 0 [partial] | unavailable | 0 |
 
 ## Model economics
 
 | Model | CAF | Unique context | Tokens/success | Time/success s | Cost/success | Repair ratio | Retry ratio | Fallback ratio |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- | --- |
-| deepseek-v4.1-flash | unavailable | unavailable | unavailable | 755.206 | unavailable | unavailable | unavailable | unavailable |
-| hy4-flash | unavailable | unavailable | unavailable | 524.566 | unavailable | unavailable | unavailable | unavailable |
-| muse-ember-1.1 | unavailable | unavailable | unavailable | 211.363 | unavailable | unavailable | unavailable | unavailable |
+| deepseek-v4.1-flash | unavailable | 131101 [partial] | unavailable | 1140.02 | unavailable | unavailable | unavailable | unavailable |
+| hy4-flash | unavailable | 111850 [partial] | unavailable | 701.531 | unavailable | unavailable | unavailable | unavailable |
+| muse-ember-1.1 | unavailable | 38329 [partial] | unavailable | 197.415 | unavailable | unavailable | unavailable | unavailable |
 | unknown | unavailable | unavailable | unavailable | unavailable | unavailable | unavailable | unavailable | unavailable |
 
 ## Model stage consumption
 
 | Model | Stage | Calls | API req | Input tokens | Output tokens | Total tokens | Wall s | Cost |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| deepseek-v4.1-flash | builder | 102 | 102 | 2.14509e+06 | 141540 | 2.28663e+06 | 935.686 | unavailable |
-| deepseek-v4.1-flash | dod_report | 0 | 0 | 0 | 0 | 0 | 0.10628 | 0 |
-| deepseek-v4.1-flash | human_gate | 0 | 0 | 0 | 0 | 0 | 0.122384 | 0 |
-| deepseek-v4.1-flash | planner | 5 | 5 | 18570 | 3138 | 21708 | 24.8064 | unavailable |
-| deepseek-v4.1-flash | release_verify | 0 | 0 | 0 | 0 | 0 | 86.4332 | 0 |
-| deepseek-v4.1-flash | spec_gate | 11 | 11 | 15480 | 34661 | 50141 | 266.72 | unavailable |
-| deepseek-v4.1-flash | verifier_repair | 13 | 13 | 92526 | 24829 | 117355 | 196.216 | unavailable |
-| hy4-flash | builder | 63 | 63 | 1.30282e+06 | 57807 | 1.36063e+06 | 541.001 | unavailable |
-| hy4-flash | dod_report | 0 | 0 | 0 | 0 | 0 | 0.089543 | 0 |
-| hy4-flash | human_gate | 0 | 0 | 0 | 0 | 0 | 0.070068 | 0 |
-| hy4-flash | planner | 3 | 3 | 10896 | 9076 | 19972 | 68.1141 | unavailable |
-| hy4-flash | release_verify | 0 | 0 | 0 | 0 | 0 | 58.3266 | 0 |
-| hy4-flash | spec_gate | 3 | 3 | 4194 | 15773 | 19967 | 134.267 | unavailable |
-| hy4-flash | verifier_repair | 29 | 29 | 410625 | 17023 | 427648 | 247.234 | 0 [partial] |
-| muse-ember-1.1 | builder | 33 | 33 | 527547 | 34531 | 562078 | 142.12 | unavailable |
-| muse-ember-1.1 | dod_report | 0 | 0 | 0 | 0 | 0 | 0.096597 | 0 |
-| muse-ember-1.1 | human_gate | 0 | 0 | 0 | 0 | 0 | 0.04837 | 0 |
-| muse-ember-1.1 | planner | 2 | 2 | 7902 | 2394 | 10296 | 10.5285 | unavailable |
-| muse-ember-1.1 | release_verify | 0 | 0 | 0 | 0 | 0 | 97.0556 | 0 |
-| muse-ember-1.1 | spec_gate | 2 | 2 | 2978 | 2780 | 5758 | 9.72967 | unavailable |
-| muse-ember-1.1 | verifier_repair | 12 | 12 | 178362 | 43427 | 221789 | 163.147 | unavailable |
+| deepseek-v4.1-flash | builder | 177 | 177 | 4.74493e+06 | 355366 | 5.1003e+06 | 2272 | unavailable |
+| deepseek-v4.1-flash | dod_report | 0 | 0 | 0 | 0 | 0 | 0.13128 | 0 |
+| deepseek-v4.1-flash | human_gate | 0 | 0 | 0 | 0 | 0 | 0.162384 | 0 |
+| deepseek-v4.1-flash | planner | 7 | 7 | 26093 | 4139 | 30232 | 41.6904 | unavailable |
+| deepseek-v4.1-flash | release_verify | 0 | 0 | 0 | 0 | 0 | 110.456 | 0 |
+| deepseek-v4.1-flash | spec_gate | 17 | 17 | 19665 [partial] | 51976 [partial] | 71641 [partial] | 506.695 | unavailable |
+| deepseek-v4.1-flash | verifier_repair | 26 | 26 | 222128 | 72954 | 295082 | 488.58 | unavailable |
+| hy4-flash | builder | 116 | 116 | 2.39998e+06 | 112495 | 2.51247e+06 | 1088.05 | unavailable |
+| hy4-flash | dod_report | 0 | 0 | 0 | 0 | 0 | 0.120543 | 0 |
+| hy4-flash | human_gate | 0 | 0 | 0 | 0 | 0 | 0.126068 | 0 |
+| hy4-flash | planner | 6 | 6 | 21886 | 15546 | 37432 | 121.009 | unavailable |
+| hy4-flash | release_verify | 0 | 0 | 0 | 0 | 0 | 82.0726 | 0 |
+| hy4-flash | spec_gate | 7 | 7 | 9786 | 44699 | 54485 | 391.578 | unavailable |
+| hy4-flash | verifier_repair | 49 | 49 | 705893 | 28354 | 734247 | 421.264 | 0 [partial] |
+| muse-ember-1.1 | builder | 56 | 56 | 976887 | 56784 | 1.03367e+06 | 239.752 | unavailable |
+| muse-ember-1.1 | dod_report | 0 | 0 | 0 | 0 | 0 | 0.125597 | 0 |
+| muse-ember-1.1 | human_gate | 0 | 0 | 0 | 0 | 0 | 0.06837 | 0 |
+| muse-ember-1.1 | planner | 3 | 3 | 11853 | 3950 | 15803 | 15.1715 | unavailable |
+| muse-ember-1.1 | release_verify | 0 | 0 | 0 | 0 | 0 | 120.876 | 0 |
+| muse-ember-1.1 | spec_gate | 9 | 9 | 4467 [partial] | 4504 [partial] | 8971 [partial] | 19.1387 | unavailable |
+| muse-ember-1.1 | verifier_repair | 18 | 18 | 198804 | 46252 | 245056 | 196.4 | unavailable |
 | unknown | builder | 42 | 42 | 734177 | 30172 | 764349 | 304.664 | unavailable |
 | unknown | human_gate | 0 | 0 | 0 | 0 | 0 | 0.046104 | 0 |
 | unknown | planner | 2 | 2 | 7264 | 4932 | 12196 | 37.4613 | unavailable |
@@ -92,3 +92,14 @@
 | 20261227T151945Z-pingpong-b1ad02 | 2026-12-27T15:19:45Z | muse-ember-1.1 | completed | True |  | 1 | 0 | 2 | False | 172425.0 | 24108.0 | 196533.0 | 171.85 | unavailable | unavailable | unavailable |
 | 20261227T152343Z-pingpong-fa4946 | 2026-12-27T15:23:43Z | deepseek-v4.1-flash | completed | True |  | 2 | 0 | 2 | False | 955888.0 | 72568.0 | 1028456.0 | 551.569 | unavailable | unavailable | unavailable |
 | 20261227T153256Z-pingpong-e787ee | 2026-12-27T15:32:56Z | hy4-flash | completed | True |  | 1 | 0 | 2 | False | 446559.0 | 21562.0 | 468121.0 | 270.647 | unavailable | unavailable | unavailable |
+| 20261228T060220Z-pingpong-134174 | 2026-12-28T06:02:21Z | deepseek-v4.1-flash | rejected_spec | False | rejected_spec | 0 | 0 | 0 | False | 1395.0 | 2986.0 | 4381.0 | 26.633 | unavailable | unavailable | unavailable |
+| 20261228T060220Z-pingpong-66196e | 2026-12-28T06:02:21Z | muse-ember-1.1 | failed | False | model_unavailable | 0 | 0 | 0 | True | unavailable | unavailable | unavailable | 1.831 | unavailable | unavailable | unavailable |
+| 20261228T060220Z-pingpong-d00636 | 2026-12-28T06:02:21Z | hy4-flash | limit_exceeded | False | limit_exceeded | 0 | 0 | 2 | False | 97038.0 | 11712.0 | 108750.0 | 110.489 | unavailable | unavailable | unavailable |
+| 20261228T060658Z-pingpong-b17c82 | 2026-12-28T06:06:58Z | deepseek-v4.1-flash | failed | False | model_unavailable | 0 | 2 | 0 | True | 2817.0 | 16384.0 | 19201.0 | 120.233 | unavailable | unavailable | unavailable |
+| 20261228T060658Z-pingpong-be6d6c | 2026-12-28T06:06:58Z | muse-ember-1.1 | failed | False | model_unavailable | 0 | 0 | 0 | False | unavailable | unavailable | unavailable | 1.643 | unavailable | unavailable | unavailable |
+| 20261228T062346Z-pingpong-02cdd7 | 2026-12-28T06:23:47Z | hy4-flash | rejected_spec | False | rejected_spec | 0 | 0 | 0 | False | 1398.0 | 11505.0 | 12903.0 | 98.427 | unavailable | unavailable | unavailable |
+| 20261228T062346Z-pingpong-600506 | 2026-12-28T06:23:47Z | deepseek-v4.1-flash | failed | False | protected_file_violation | 1 | 1 | 2 | False | 1208726.0 | 182637.0 | 1391363.0 | 961.939 | unavailable | unavailable | unavailable |
+| 20261228T070357Z-pingpong-ad2299 | 2026-12-28T07:03:57Z | muse-ember-1.1 | completed | True |  | 1 | 0 | 2 | False | 475222.0 | 28358.0 | 503580.0 | 166.045 | unavailable | unavailable | unavailable |
+| 20261228T071808Z-pingpong-9aeeb2 | 2026-12-28T07:18:08Z | hy4-flash | failed | False | protected_file_violation | 1 | 0 | 2 | False | 712766.0 | 42913.0 | 755679.0 | 453.752 | unavailable | unavailable | unavailable |
+| 20261228T072931Z-pingpong-d2892d | 2026-12-28T07:29:31Z | deepseek-v4.1-flash | completed | True |  | 1 | 0 | 2 | False | 1531031.0 | 94644.0 | 1625675.0 | 800.841 | unavailable | unavailable | unavailable |
+| 20261228T073115Z-pingpong-f5182e | 2026-12-28T07:31:15Z | hy4-flash | completed | True |  | 1 | 0 | 2 | False | 597799.0 | 35285.0 | 633084.0 | 392.792 | unavailable | unavailable | unavailable |

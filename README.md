@@ -29,17 +29,17 @@ The objective is to maximize verified engineering outcomes per dollar, not model
 
 ## Experimental results
 
-### Live models — December 27, 2026
+### Live models — December 28, 2026
 
 | Model | Gates | Wall time | Input / output tokens | Repairs |
 | --- | --- | ---: | ---: | ---: |
-| [Muse Ember 1.1](docs/live-runs/muse-ember-1.1/report.md) | 9/9 | 171.8s | 172,425 / 24,108 | 1 |
-| [Hy4.1 Flash](docs/live-runs/hy4-flash/report.md) | 9/9 | 270.6s | 446,559 / 21,562 | 1 |
-| [DeepSeek V4.1 Flash](docs/live-runs/deepseek-v4.1-flash/report.md) | 9/9 | 551.6s | 955,888 / 72,568 | 2 |
+| [Muse Ember 1.1](docs/live-runs/muse-ember-1.1/report.md) | 9/9 | 166.0s | 475,222 / 28,358 | 1 |
+| [Hy4.1 Flash](docs/live-runs/hy4-flash/report.md) | 9/9 | 392.8s | 597,799 / 35,285 | 1 |
+| [DeepSeek V4.1 Flash 1214](docs/live-runs/deepseek-v4.1-flash/report.md) | 9/9 | 800.8s | 1,531,031 / 94,644 | 1 |
 
-Three successful attempts out of five, on the PingPong fixture via OpenCode Go. All successful runs required fresh human approval and zero manual code edits. Two initial attempts failed: semantic spec rejection (DeepSeek) and protected-file violation (Hy).
+Three successful attempts out of eleven in the 2026-12-28 Docker-VM series on the PingPong fixture via OpenCode Go (earlier 2026-12-27 reruns are archived under `docs/live-runs/archive/2026-12-27/`). All successful runs required fresh human approval and zero manual code edits. Failed attempts included semantic review rejections/false positives, model access 403, old token limits, and protected-file violations fixed by planner identifier constraints.
 
-Token figures cover successful attempts only. These are preliminary observations, not a statistically significant benchmark or a complete cost comparison.
+Token figures cover successful attempts only and are measured provider usage for 2026-12-28; these are preliminary observations, not a statistically significant benchmark or a complete cost comparison.
 
 [Full live-run evidence](docs/live-runs/README.md) · [Machine-readable summary](docs/live-runs/summary.json)
 

@@ -1,28 +1,30 @@
 # Live model runs — PingPong
 
 Sanitized evidence for three successful live-mode PingPong runs on OpenCode Go models
-(2026-12-27, after the verifier, contract-test and gate hardening changes). Each run
-passed all gates G1–G9 with zero manual edits.
+(2026-12-28, run in parallel on the home-lab Docker VM with the live limits config and
+planner identifier constraints). Each run passed all gates G1–G9 with zero manual edits.
 
 The committed files are copies of `report.json`, `report.md`, `metrics.json`,
 `metrics.prom` and `trace.jsonl` from each run. Machine paths and credentials are
 removed by the publication sanitizer; the copied tree passes `scripts/scan_published.py`.
-Raw `runs/` stays local and gitignored. The 2026-12-26 baseline evidence is preserved
-under `archive/2026-12-26/`.
+Raw `runs/` stays local and gitignored. The 2026-12-27 reruns are preserved under
+`archive/2026-12-27/`; the 2026-12-26 baseline evidence is preserved under
+`archive/2026-12-26/`.
 
 ## Summary
 
 | Model | Model ID | Run ID | Overall | Gates | Manual edits | Wall clock | Model calls | Input tokens | Output tokens | Total tokens | Repairs | Schema retries | Unit / integration tests |
 | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| DeepSeek V4.1 Flash | `deepseek-v4.1-flash` | `20261227T152343Z-pingpong-fa4946` | pass | G1–G9 pass | 0 | 551.6s (9.2 min) | 44 | 955,888 | 72,568 | 1,028,456 | 2 | 0 | 62 / 2 |
-| Hy4.1 Flash | `hy4-flash` | `20261227T153256Z-pingpong-e787ee` | pass | G1–G9 pass | 0 | 270.6s (4.5 min) | 26 | 446,559 | 21,562 | 468,121 | 1 | 0 | 18 / 2 |
-| Muse Ember 1.1 | `muse-ember-1.1` | `20261227T151945Z-pingpong-b1ad02` | pass | G1–G9 pass | 0 | 171.8s (2.9 min) | 15 | 172,425 | 24,108 | 196,533 | 1 | 0 | 21 / 2 |
+| DeepSeek V4.1 Flash 1214 | `deepseek-v4.1-flash` | `20261228T072931Z-pingpong-d2892d` | pass | G1–G9 pass | 0 | 800.8s (13.3 min) | 52 | 1,531,031 | 94,644 | 1,625,675 | 1 | 0 | 59 / 2 |
+| Hy4.1 Flash | `hy4-flash` | `20261228T073115Z-pingpong-f5182e` | pass | G1–G9 pass | 0 | 392.8s (6.5 min) | 34 | 597,799 | 35,285 | 633,084 | 1 | 0 | 16 / 2 |
+| Muse Ember 1.1 | `muse-ember-1.1` | `20261228T070357Z-pingpong-ad2299` | pass | G1–G9 pass | 0 | 166.0s (2.8 min) | 31 | 475,222 | 28,358 | 503,580 | 1 | 0 | 20 / 2 |
 
-Machine-readable copy of this table: [`summary.json`](summary.json).
+Machine-readable copy of this table: [`summary.json`](summary.json), including the
+failed attempts from the same 2026-12-28 series.
 
 ## Per-run evidence
 
-- **DeepSeek V4.1 Flash** (`deepseek-v4.1-flash`): [report](deepseek-v4.1-flash/report.md) ·
+- **DeepSeek V4.1 Flash 1214** (`deepseek-v4.1-flash`): [report](deepseek-v4.1-flash/report.md) ·
   [report.json](deepseek-v4.1-flash/report.json) ·
   [metrics.json](deepseek-v4.1-flash/metrics.json) ·
   [metrics.prom](deepseek-v4.1-flash/metrics.prom) ·
@@ -40,21 +42,29 @@ Machine-readable copy of this table: [`summary.json`](summary.json).
 
 ## Run notes
 
-- Runs used live single-provider mode with `FACTORY_LLM_PROVIDER=opencode` and the model
-  ID shown above. The OpenCode Go API key was supplied through the environment and is
-  not part of any committed artifact.
-- DeepSeek V4.1 Flash: the first attempt was rejected at `spec_gate` by the semantic
-  review (`semantic_incomplete`: `events[0].key: ping_id` is not a top-level schema
-  property; the value lives at `data.ping_id`). The passing run needed two repair cycles
-  and zero schema retries; G3/G4/G5 passed on attempt 2.
-- Hy4.1 Flash: the first attempt failed during `verifier_repair` with
-  `protected_file_violation` after it tried to modify the protected template file
-  `src/pingpong/adapters/inbound/http.py` (two repair attempts). The passing run needed
-  one repair cycle and zero schema retries; G3/G4/G5 passed on attempt 1.
-- Muse Ember 1.1 passed on its first attempt with one repair cycle and zero schema
+- Runs used live single-provider mode (`FACTORY_LLM_PROVIDER=opencode`) with the model
+  IDs shown above, executed by the Docker VM runner (`scripts/factory_vm.py`) with the
+  `config/factory.live.toml` limits and the semantic/planner output budget raised to
+  32768 tokens. The OpenCode Go API key lived in the VM-only
+  `/etc/factory/secrets.env` and is not part of any committed artifact.
+- DeepSeek V4.1 Flash 1214: earlier attempts were rejected at G1 (semantic review
+  flagged the HTTP 202/synchronous-publish wording; another run hit the old 8192-token
+  reasoning cap and timed out), and a later attempt failed during `verifier_repair` with
+  `protected_file_violation` after an overlong planner `use_case` produced E501 lines in
+  protected generated files. After the live limits, output budget and planner identifier
+  constraints were applied, the passing run needed one repair cycle and zero schema
   retries; G3/G4/G5 passed on attempt 1.
+- Hy4.1 Flash: one attempt hit the old builder token limit, one was rejected at G1 by a
+  false `unsupported_feature` semantic finding, and one failed with the same protected
+  file E501 violation before the planner identifier fix. The passing run needed one
+  repair cycle and zero schema retries; G3/G4/G5 passed on attempt 1.
+- Muse Ember 1.1: two earlier attempts returned HTTP 403 for this model while other
+  models worked; after access was restored, the run passed with one repair cycle and
+  zero schema retries; G3/G4/G5 passed on attempt 1.
 - The failed attempts are recorded in [`summary.json`](summary.json) `failed_attempts`
   and were not published as passing run snapshots.
+- Measured economics for the 2026-12-28 runs (provider topology ledger, context and
+  stage spans) are included in [`economics/README.md`](economics/README.md).
 - The code review of the 2026-12-26 baseline Muse Ember 1.1 PingPong workspace is in
   [`REVIEW.md`](REVIEW.md).
 
@@ -62,6 +72,6 @@ Machine-readable copy of this table: [`summary.json`](summary.json).
 
 | Model | spec_gate | planner | builder | verifier_repair |
 | --- | ---: | ---: | ---: | ---: |
-| DeepSeek V4.1 Flash | 1 | 1 | 33 | 9 |
-| Hy4.1 Flash | 1 | 1 | 20 | 4 |
-| Muse Ember 1.1 | 1 | 1 | 10 | 3 |
+| DeepSeek V4.1 Flash 1214 | 1 | 1 | 47 | 3 |
+| Hy4.1 Flash | 1 | 1 | 22 | 10 |
+| Muse Ember 1.1 | 1 | 1 | 23 | 6 |

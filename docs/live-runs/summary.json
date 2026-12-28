@@ -3,41 +3,77 @@
     {
       "error_code": "rejected_spec",
       "model_id": "deepseek-v4.1-flash",
-      "run_id": "20261227T151038Z-pingpong-c46e48",
-      "summary": "semantic review flagged events[0].key: ping_id as unresolvable against the event schema (data.ping_id); G1 rejected"
+      "run_id": "20261228T060220Z-pingpong-134174",
+      "summary": "G1 semantic review flagged an OpenAPI contradiction: synchronous Kafka publish before HTTP 202 acceptance"
+    },
+    {
+      "error_code": "model_unavailable",
+      "model_id": "muse-ember-1.1",
+      "run_id": "20261228T060220Z-pingpong-66196e",
+      "summary": "model endpoint returned HTTP 403 for muse-ember-1.1 on all attempts before access was restored"
+    },
+    {
+      "error_code": "limit_exceeded",
+      "model_id": "hy4-flash",
+      "run_id": "20261228T060220Z-pingpong-d00636",
+      "summary": "builder exceeded the default 80,000-token stage limit before the live limits config was applied"
+    },
+    {
+      "error_code": "model_unavailable",
+      "model_id": "deepseek-v4.1-flash",
+      "run_id": "20261228T060658Z-pingpong-b17c82",
+      "summary": "spec_gate output hit the old 8192-token cap in reasoning twice (2 schema retries) then ReadTimeout"
+    },
+    {
+      "error_code": "model_unavailable",
+      "model_id": "muse-ember-1.1",
+      "run_id": "20261228T060658Z-pingpong-be6d6c",
+      "summary": "model endpoint returned HTTP 403 for muse-ember-1.1 before access was restored"
+    },
+    {
+      "error_code": "rejected_spec",
+      "model_id": "hy4-flash",
+      "run_id": "20261228T062346Z-pingpong-02cdd7",
+      "summary": "G1 semantic review returned a false positive: kafka_producer reported as unsupported although golden_path_profile passed"
+    },
+    {
+      "error_code": "protected_file_violation",
+      "model_id": "deepseek-v4.1-flash",
+      "run_id": "20261228T062346Z-pingpong-600506",
+      "summary": "overlong planner use_case produced E501 lines in protected generated files; repair attempted to edit src/pingpong/adapters/inbound/http.py"
     },
     {
       "error_code": "protected_file_violation",
       "model_id": "hy4-flash",
-      "run_id": "20261227T151125Z-pingpong-504a0f",
-      "summary": "verifier_repair attempted to modify protected template file src/pingpong/adapters/inbound/http.py after 2 repair attempts"
+      "run_id": "20261228T071808Z-pingpong-9aeeb2",
+      "summary": "same protected-file E501 failure from an overlong planner use_case, before the planner identifier fix"
     }
   ],
   "kind": "live_model_runs",
   "runs": [
     {
-      "display_name": "DeepSeek V4.1 Flash",
+      "display_name": "DeepSeek V4.1 Flash 1214",
       "gates_passed": 9,
       "gates_total": 9,
       "integration_tests_passed": 2,
       "manual_edits": 0,
       "metrics": "deepseek-v4.1-flash/metrics.json",
       "metrics_prom": "deepseek-v4.1-flash/metrics.prom",
-      "model_calls": 44,
+      "model_calls": 52,
       "model_id": "deepseek-v4.1-flash",
       "overall": "pass",
       "provider": "opencode",
-      "repair_attempts": 2,
+      "repair_attempts": 1,
       "report": "deepseek-v4.1-flash/report.json",
       "report_md": "deepseek-v4.1-flash/report.md",
-      "run_id": "20261227T152343Z-pingpong-fa4946",
+      "run_id": "20261228T072931Z-pingpong-d2892d",
       "schema_retries": 0,
-      "tokens_in": 955888,
-      "tokens_out": 72568,
-      "tokens_total": 1028456,
+      "tokens_in": 1531031,
+      "tokens_out": 94644,
+      "tokens_total": 1625675,
       "trace": "deepseek-v4.1-flash/trace.jsonl",
-      "unit_tests_passed": 62,
-      "wall_clock_s": 551.6
+      "unit_tests_passed": 59,
+      "wall_clock_s": 800.8
     },
     {
       "display_name": "Hy4.1 Flash",
@@ -47,21 +83,21 @@
       "manual_edits": 0,
       "metrics": "hy4-flash/metrics.json",
       "metrics_prom": "hy4-flash/metrics.prom",
-      "model_calls": 26,
+      "model_calls": 34,
       "model_id": "hy4-flash",
       "overall": "pass",
       "provider": "opencode",
       "repair_attempts": 1,
       "report": "hy4-flash/report.json",
       "report_md": "hy4-flash/report.md",
-      "run_id": "20261227T153256Z-pingpong-e787ee",
+      "run_id": "20261228T073115Z-pingpong-f5182e",
       "schema_retries": 0,
-      "tokens_in": 446559,
-      "tokens_out": 21562,
-      "tokens_total": 468121,
+      "tokens_in": 597799,
+      "tokens_out": 35285,
+      "tokens_total": 633084,
       "trace": "hy4-flash/trace.jsonl",
-      "unit_tests_passed": 18,
-      "wall_clock_s": 270.6
+      "unit_tests_passed": 16,
+      "wall_clock_s": 392.8
     },
     {
       "display_name": "Muse Ember 1.1",
@@ -71,21 +107,21 @@
       "manual_edits": 0,
       "metrics": "muse-ember-1.1/metrics.json",
       "metrics_prom": "muse-ember-1.1/metrics.prom",
-      "model_calls": 15,
+      "model_calls": 31,
       "model_id": "muse-ember-1.1",
       "overall": "pass",
       "provider": "opencode",
       "repair_attempts": 1,
       "report": "muse-ember-1.1/report.json",
       "report_md": "muse-ember-1.1/report.md",
-      "run_id": "20261227T151945Z-pingpong-b1ad02",
+      "run_id": "20261228T070357Z-pingpong-ad2299",
       "schema_retries": 0,
-      "tokens_in": 172425,
-      "tokens_out": 24108,
-      "tokens_total": 196533,
+      "tokens_in": 475222,
+      "tokens_out": 28358,
+      "tokens_total": 503580,
       "trace": "muse-ember-1.1/trace.jsonl",
-      "unit_tests_passed": 21,
-      "wall_clock_s": 171.8
+      "unit_tests_passed": 20,
+      "wall_clock_s": 166.0
     }
   ],
   "schema_version": "1",
