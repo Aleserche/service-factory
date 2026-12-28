@@ -6,6 +6,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+PLANNER_IDENTIFIER_PATTERN = r"^[a-z][a-z0-9_]*$"
+USE_CASE_MAX_LENGTH = 20
+EVENT_HANDLER_MAX_LENGTH = 22
+
 
 class PlannedOperation(BaseModel):
     """One spec API operation mapped onto the golden path."""
@@ -15,7 +19,11 @@ class PlannedOperation(BaseModel):
     method: str
     path: str
     operation_id: str | None = None
-    use_case: str = Field(min_length=1)
+    use_case: str = Field(
+        min_length=1,
+        max_length=USE_CASE_MAX_LENGTH,
+        pattern=PLANNER_IDENTIFIER_PATTERN,
+    )
 
 
 class PlannedEvent(BaseModel):
@@ -26,7 +34,11 @@ class PlannedEvent(BaseModel):
     name: str
     role: Literal["produced", "consumed"]
     topic: str
-    handler: str = Field(min_length=1)
+    handler: str = Field(
+        min_length=1,
+        max_length=EVENT_HANDLER_MAX_LENGTH,
+        pattern=PLANNER_IDENTIFIER_PATTERN,
+    )
 
 
 class PlannedDoDCheck(BaseModel):

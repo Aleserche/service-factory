@@ -292,6 +292,43 @@ def test_render_pingpong_and_echo_chain_service_agnostic_assets(tmp_path: Path) 
     assert "pong" in ping_expressions
 
 
+def test_render_max_length_identifiers_stays_within_line_limit(tmp_path: Path) -> None:
+    manifest = load_template_manifest()
+    use_case = "use_case_" + "a" * 11
+    produced_handler = "publish_" + "b" * 14
+    consumed_handler = "consume_" + "c" * 14
+    assert len(use_case) == 20
+    assert len(produced_handler) == 22
+    assert len(consumed_handler) == 22
+
+    for spec_key in ("pingpong", "echo-chain"):
+        spec_dir, planner_fixture = FIXTURES[spec_key]
+        validated = run_deterministic_validation(spec_dir, manifest)
+        assert validated.spec is not None, validated.errors
+        spec = NormalizedSpec.model_validate(validated.spec.model_dump(mode="json"))
+        payload = json.loads(planner_fixture.read_text(encoding="utf-8"))["structured"]["plan"]
+        for operation in payload["operations"]:
+            operation["use_case"] = use_case
+        for event in payload["events"]:
+            event["handler"] = consumed_handler if event["role"] == "consumed" else produced_handler
+        plan = Plan.model_validate(payload)
+        result = render_workspace(
+            spec=spec,
+            plan=plan,
+            manifest=manifest,
+            run_dir=tmp_path / f"max-identifiers-{spec_key}",
+            redactor=Redactor(),
+        )
+        python_files = sorted(result.workspace_root.rglob("*.py"))
+        assert python_files
+        for path in python_files:
+            relative = path.relative_to(result.workspace_root).as_posix()
+            for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                assert len(line) <= 100, f"{relative}:{line_number} is {len(line)} chars"
+        policy = load_workspace_policy(result.workspace_root)
+        assert check_protected_files(result.workspace_root, policy) == []
+
+
 def test_render_refuses_template_manifest_drift_before_creating_workspace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

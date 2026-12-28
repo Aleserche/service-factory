@@ -11,10 +11,15 @@ with these fields:
   `events`.
   - Copy `service_name` and `spec_digest` from the normalized spec.
   - Map every declared API operation exactly once in `operations` with its
-    uppercase HTTP `method`, `path`, optional `operation_id`, and a non-empty
+    uppercase HTTP `method`, `path`, optional `operation_id`, and a short
     `use_case`.
   - Map every declared event exactly once in `events` with its `name`, `role`,
-    `topic`, and a non-empty `handler`.
+    `topic`, and a short `handler`.
+  - `use_case` and `handler` must be generated Python identifiers matching
+    `^[a-z][a-z0-9_]*$` (lowercase letters, digits, underscores; must start
+    with a lowercase letter). Keep `use_case` at most 20 characters and
+    `handler` at most 22 characters; prefer concise names such as
+    `publish_result` or `accept_request` rather than describing the whole flow.
 - `dod_preview`: `schema_version`, `spec_digest`, and `checks`.
   - Copy `spec_digest` from the normalized spec.
   - Map every declared DoD check exactly once in `checks` with its `id`, `type`

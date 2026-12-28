@@ -223,6 +223,51 @@ def test_planner_models_roundtrip_and_schema() -> None:
         PlannerOutput.model_validate(invalid_use_case)
 
 
+@pytest.mark.parametrize(
+    ("field", "invalid"),
+    [
+        ("use_case", "a" * 21),
+        ("use_case", "PublishPong"),
+        ("use_case", "publish-pong"),
+        ("use_case", "publish pong"),
+        ("use_case", "1publish"),
+        ("use_case", ""),
+        ("handler", "a" * 23),
+        ("handler", "PublishPong"),
+        ("handler", "publish-pong"),
+        ("handler", "publish pong"),
+        ("handler", "1publish"),
+        ("handler", ""),
+    ],
+)
+def test_planner_identifiers_reject_invalid_values(field: str, invalid: str) -> None:
+    data = _valid_output_dict()
+    if field == "use_case":
+        data["plan"]["operations"][0][field] = invalid
+    else:
+        data["plan"]["events"][0][field] = invalid
+    with pytest.raises(ValidationError):
+        PlannerOutput.model_validate(data)
+
+
+def test_planner_identifiers_accept_max_length_boundaries() -> None:
+    data = _valid_output_dict()
+    data["plan"]["operations"][0]["use_case"] = "a" * 20
+    data["plan"]["events"][0]["handler"] = "b" * 22
+    output = PlannerOutput.model_validate(data)
+    assert len(output.plan.operations[0].use_case) == 20
+    assert len(output.plan.events[0].handler) == 22
+
+
+@pytest.mark.parametrize("scenario", ["default", "echo-chain"])
+def test_existing_planner_fixtures_validate(scenario: str) -> None:
+    path = DEFAULT_FIXTURES / scenario / "planner" / "1.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    output = PlannerOutput.model_validate(payload["structured"])
+    assert output.plan.operations
+    assert output.plan.events
+
+
 def test_default_fixture_matches_pingpong_spec_digest() -> None:
     spec = _pingpong_spec()
     assert spec.spec_digest == PINGPONG_SPEC_DIGEST
