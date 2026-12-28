@@ -380,3 +380,197 @@ lessons:
       - echo-chain
     boundary: verifier
     origin: "level 3 deferred cleanup"
+  - id: kafka-per-record-delivery
+    failure_class: producer-wide-delivery-ack
+    symptom: "Concurrent publishes share one producer and a request's HTTP result depends on the producer-wide queue or another record's acknowledgement."
+    layer: loop
+    rule: "Each publish waits for its own delivery callback result with a bounded deadline; polling is shared and producer flush is shutdown-only."
+    enforced_by:
+      - service_factory.render.sources:kafka_source
+      - service_factory.render.sources:runtime_tests_source
+      - service_factory.gates.runner:_FACTORY_CONTRACT_TEST_NODES
+    regression:
+      - packages/factory/tests/test_m01_remediation.py::test_generated_runtime_contract_tests_pass
+      - packages/factory/tests/test_m01_remediation.py::test_targeted_mutations_are_detected
+      - packages/factory/tests/test_m01_remediation.py::test_required_factory_nodes_exist_in_generated_contract_tests
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: verifier
+    origin: "M01 High finding remediation"
+  - id: bounded-http-metric-labels
+    failure_class: unbounded-http-metric-cardinality
+    symptom: "Unmatched request paths and arbitrary HTTP methods become persistent metric labels in the generated service."
+    layer: loop
+    rule: "HTTP metrics use registered route templates, a fixed unmatched fallback and an allowlisted method set; raw paths and arbitrary verbs never become labels."
+    enforced_by:
+      - service_factory.render.sources:metrics_source
+      - service_factory.render.sources:runtime_tests_source
+      - service_factory.gates.runner:_FACTORY_CONTRACT_TEST_NODES
+    regression:
+      - packages/factory/tests/test_m01_remediation.py::test_generated_runtime_contract_tests_pass
+      - packages/factory/tests/test_m01_remediation.py::test_targeted_mutations_are_detected
+      - packages/factory/tests/test_m01_remediation.py::test_required_factory_nodes_exist_in_generated_contract_tests
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: verifier
+    origin: "M01 High finding remediation"
+  - id: topic-aware-readiness
+    failure_class: readiness-ignores-output-topic
+    symptom: "Readiness accepts broker metadata without verifying that configured output topics exist with usable partition leaders."
+    layer: loop
+    rule: "Kafka readiness validates every configured output topic, its metadata error and partition leaders before reporting ready."
+    enforced_by:
+      - service_factory.render.sources:kafka_source
+      - service_factory.render.sources:runtime_tests_source
+      - service_factory.gates.runner:_FACTORY_CONTRACT_TEST_NODES
+    regression:
+      - packages/factory/tests/test_m01_remediation.py::test_generated_runtime_contract_tests_pass
+      - packages/factory/tests/test_m01_remediation.py::test_targeted_mutations_are_detected
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: verifier
+    origin: "M01 Medium finding remediation"
+  - id: served-openapi-contract
+    failure_class: served-openapi-drifts-from-spec
+    symptom: "The served OpenAPI document omits contract response media types, error statuses or field formats."
+    layer: loop
+    rule: "The service serves the canonical OpenAPI document rendered from the normalized spec, and factory tests compare it with the source contract."
+    enforced_by:
+      - service_factory.render.sources:openapi_source
+      - service_factory.render.spec_surfaces:build_render_context
+      - service_factory.render.sources:runtime_tests_source
+    regression:
+      - packages/factory/tests/test_m01_remediation.py::test_generated_openapi_contract_matches_the_source_spec
+      - packages/factory/tests/test_m01_remediation.py::test_generated_runtime_contract_tests_pass
+      - packages/factory/tests/test_m01_remediation.py::test_targeted_mutations_are_detected
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: verifier
+    origin: "M01 Medium finding remediation"
+  - id: conditional-consumer-scaffolding
+    failure_class: unused-consumer-scaffolding
+    symptom: "A producer-only service ships a no-op consumer entrypoint, consumer metric settings or unused consumer surfaces."
+    layer: loop
+    rule: "Consumer entrypoints, consumer metric settings and consumer-only adapter surfaces are rendered only when the spec declares a consumed event."
+    enforced_by:
+      - service_factory.render.renderer:render_workspace
+      - service_factory.render.sources:kafka_source
+      - service_factory.render.sources:metrics_source
+    regression:
+      - packages/factory/tests/test_m01_remediation.py::test_consumer_scaffolding_is_conditional
+      - packages/factory/tests/test_m01_remediation.py::test_generated_runtime_contract_tests_pass
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: null
+    origin: "M01 Medium finding remediation"
+  - id: generated-env-example-valid
+    failure_class: example-env-breaks-startup
+    symptom: "Copying the generated .env.example fails settings validation or masks a fallback broker alias."
+    layer: loop
+    rule: "The example carries valid defaults, empty values are ignored by settings, and the rendered settings load the copied example successfully."
+    enforced_by:
+      - service_factory.render.renderer:render_workspace
+      - service_factory.render.sources:runtime_tests_source
+    regression:
+      - packages/factory/tests/test_m01_remediation.py::test_env_example_is_usable_and_private_env_is_ignored_by_docker
+      - packages/factory/tests/test_m01_remediation.py::test_generated_runtime_contract_tests_pass
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: null
+    origin: "M01 Medium finding remediation"
+  - id: dotenv-excluded-from-build-context
+    failure_class: docker-build-context-leaks-dotenv
+    symptom: "A populated .env containing broker credentials is eligible for the Docker build context."
+    layer: harness
+    rule: "The generated .dockerignore excludes .env and private dotenv variants while retaining .env.example."
+    enforced_by:
+      - service_factory.render.renderer:render_workspace
+    regression:
+      - packages/factory/tests/test_m01_remediation.py::test_env_example_is_usable_and_private_env_is_ignored_by_docker
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: null
+    origin: "M01 Low finding remediation"
+  - id: generated-problem-response-preserves-headers
+    failure_class: problem-response-drops-headers
+    symptom: "The generic HTTP exception handler replaces framework responses without preserving headers such as Allow."
+    layer: loop
+    rule: "Problem responses forward framework exception headers while keeping the application/problem+json shape."
+    enforced_by:
+      - service_factory.render.renderer:render_workspace
+      - service_factory.render.sources:runtime_tests_source
+    regression:
+      - packages/factory/tests/test_m01_remediation.py::test_generated_runtime_contract_tests_pass
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: null
+    origin: "M01 Low finding remediation"
+  - id: dod-timeout-honored
+    failure_class: dod-timeout-ignored
+    symptom: "Generated broker polling ignores the timeout declared by the DoD check and uses a shorter helper default."
+    layer: loop
+    rule: "Each Kafka DoD check group passes its declared timeout_s to the consume deadline, and the generated contract test reads DoD checks from the rendered fixture."
+    enforced_by:
+      - service_factory.render.sources:integration_tests_source
+    regression:
+      - packages/factory/tests/test_m01_remediation.py::test_generated_contract_test_reads_dod_fixture_and_declared_timeout
+      - packages/factory/tests/test_contract_test.py::test_public_http_contract_test_fails_on_violating_record_and_passes_on_valid
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: verifier
+    origin: "M01 Low finding remediation"
+  - id: dod-fixture-single-source
+    failure_class: embedded-dod-definition-drift
+    symptom: "The generated contract test embeds a second copy of DoD checks instead of reading the rendered fixture."
+    layer: loop
+    rule: "The generated contract test loads Kafka DoD checks from the protected DoD fixture, keeping one rendered definition."
+    enforced_by:
+      - service_factory.render.sources:integration_tests_source
+    regression:
+      - packages/factory/tests/test_m01_remediation.py::test_generated_contract_test_reads_dod_fixture_and_declared_timeout
+      - packages/factory/tests/test_m01_remediation.py::test_required_factory_nodes_exist_in_generated_contract_tests
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: verifier
+    origin: "M01 Low finding remediation"
+  - id: generated-operability-docs
+    failure_class: kubernetes-prerequisites-undocumented
+    symptom: "Generated deployment manifests use a placeholder image and a required Secret that the generated documentation does not explain."
+    layer: loop
+    rule: "Generated operability documentation names the placeholder image, the required Secret and the broker prerequisites."
+    enforced_by:
+      - service_factory.render.renderer:render_workspace
+    regression:
+      - packages/factory/tests/test_m01_remediation.py::test_generated_operability_docs_cover_kubernetes_inputs
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: null
+    origin: "M01 Medium finding remediation"
+  - id: unhandled-http-500-recorded
+    failure_class: unhandled-500-bypasses-metrics
+    symptom: "An unhandled request exception bypasses the HTTP middleware so the resulting 500 response is absent from metrics."
+    layer: loop
+    rule: "The HTTP middleware records the elapsed time and status 500 on the exceptional path before re-raising to the server error handler."
+    enforced_by:
+      - service_factory.render.renderer:render_workspace
+      - service_factory.render.sources:runtime_tests_source
+      - service_factory.gates.runner:_FACTORY_CONTRACT_TEST_NODES
+    regression:
+      - packages/factory/tests/test_m01_remediation.py::test_generated_runtime_contract_tests_pass
+      - packages/factory/tests/test_m01_remediation.py::test_targeted_mutations_are_detected
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: verifier
+    origin: "M01 Low finding remediation"

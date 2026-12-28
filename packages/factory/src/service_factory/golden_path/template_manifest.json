@@ -26,11 +26,11 @@
   "template_files":[
     {
       "path":".dockerignore.j2",
-      "sha256":"sha256:251ce7b6104adc1dd53f77f91a6aaa2105d5d721ebf97c924ed357121be1db38"
+      "sha256":"sha256:218fdfc228ebb555dc0da1a4867cb412c9331232c7b5fd3fb9b5d2e83f770581"
     },
     {
       "path":".env.example.j2",
-      "sha256":"sha256:5720da80b7e9a0f42c4474f55caaa392fce041ff1b0ec04fcbc34f0d4a1d2eaa"
+      "sha256":"sha256:96b134892de9c92f192a73f89eb58552788c1af82af9484ea82d75ca0adb35f6"
     },
     {
       "path":".github/workflows/ci.yml.j2",
@@ -50,7 +50,7 @@
     },
     {
       "path":"README.md.j2",
-      "sha256":"sha256:9b82632fc81a20066f807be3afba36001b85d61d64a09a63fe9470545196edff"
+      "sha256":"sha256:4c37b0cbd979d72c00b87f2e3110064dc20582631ed661f845ed6f1294cc104d"
     },
     {
       "path":"compose.yaml.j2",
@@ -78,7 +78,7 @@
     },
     {
       "path":"docs/architecture.md.j2",
-      "sha256":"sha256:bb779190f8fe28a92f980b29a39a64958d3c3562e01af8bc944f3b86e35bf674"
+      "sha256":"sha256:391ef2ff6263a44b6f10412a13cf1dc7c6070d5a29c810109667d7b696cd59e3"
     },
     {
       "path":"pyproject.toml.j2",
@@ -122,7 +122,7 @@
     },
     {
       "path":"src/__package__/bootstrap/app.py.j2",
-      "sha256":"sha256:d443057931c5f0adfd15ae2cd963696ed59e27c42f8af7131a3454d2c5eb62f7"
+      "sha256":"sha256:030ad2041cef5d49cffb3913c1baf9568fe8ffbc0b320dfe8e2a2bd00061027e"
     },
     {
       "path":"src/__package__/entrypoints/__init__.py.j2",
@@ -149,12 +149,16 @@
       "sha256":"sha256:91ad4b9ad876d939b30925c513e08c9f97e6dbebcccc98a0ff2024837b385148"
     },
     {
+      "path":"src/__package__/infrastructure/openapi.py.j2",
+      "sha256":"sha256:e6ce7522c6373baacbd2f8522f440cc9a9e2f0fd4723a5aec24f061b2b9c7df9"
+    },
+    {
       "path":"src/__package__/infrastructure/problems.py.j2",
       "sha256":"sha256:ff9754e360a675500b0f164ea2e42e2e997d09dfe07dc56c30f86aa22e7369cc"
     },
     {
       "path":"src/__package__/infrastructure/settings.py.j2",
-      "sha256":"sha256:f3f1f01caf08f35a2397873cc3b7c70d74fcb0ad6b72991ef28c0b05b93e9539"
+      "sha256":"sha256:1eb879ef7941f4e3546ada3cee44f5c3cf3a4adfb57f4a2d2ce5a6ea9b2f3db7"
     },
     {
       "path":"tests/__init__.py.j2",
@@ -177,9 +181,13 @@
       "sha256":"sha256:9cd41daeaf52e6ed6fdc64346a13a7d59d2c05598d8e14242b25064581bac036"
     },
     {
+      "path":"tests/integration/test_runtime_surfaces.py.j2",
+      "sha256":"sha256:11ed77c90d028fcc7d85fbcbe3eeda2c459b5d7c83f232b49675c2c871b82cb7"
+    },
+    {
       "path":"uv.lock.j2",
       "sha256":"sha256:b5885f304a7c14b3e69e8f14fa820cd54efb624ccb623e820d68ea4f7ed55458"
     }
   ],
-  "template_version":"0.2.0"
+  "template_version":"0.3.0"
 }

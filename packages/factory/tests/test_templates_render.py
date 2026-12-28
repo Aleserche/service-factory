@@ -68,9 +68,10 @@ REQUIRED_WORKSPACE_FILES = (
     "src/__PKG__/adapters/inbound/http.py",
     "src/__PKG__/adapters/outbound/kafka.py",
     "src/__PKG__/entrypoints/api.py",
-    "src/__PKG__/entrypoints/consumer.py",
     "tests/integration/conftest.py",
     "tests/integration/test_contract.py",
+    "tests/integration/test_runtime_surfaces.py",
+    "src/__PKG__/infrastructure/openapi.py",
     "tests/fixtures/dod_checks.json",
 )
 
@@ -102,7 +103,7 @@ def _file_map(root: Path) -> dict[str, bytes]:
 
 def test_template_manifest_matches_pack_and_vectors() -> None:
     manifest = load_template_manifest()
-    assert manifest.template_version == "0.2.0"
+    assert manifest.template_version == "0.3.0"
     assert manifest.template_files
     assert check_template_manifest_matches_pack(manifest=manifest) == []
     vectors = verify_golden_digest_vectors()
@@ -148,8 +149,12 @@ def test_render_pingpong_and_echo_chain_service_agnostic_assets(tmp_path: Path) 
         metrics_py = (workspace / "src" / package / "infrastructure" / "metrics.py").read_text(
             encoding="utf-8"
         )
-        for label in ("http_requests_total", "events_produced_total", "events_consumed_total"):
+        for label in ("http_requests_total", "events_produced_total"):
             assert label in metrics_py
+        if spec_key == "echo-chain":
+            assert "events_consumed_total" in metrics_py
+        else:
+            assert "events_consumed_total" not in metrics_py
         assert f'SERVICE_NAME = "{name}"' in metrics_py
         assert "HTTP_SERIES" in metrics_py
         assert "EVENT_SERIES" in metrics_py
@@ -180,11 +185,15 @@ def test_render_pingpong_and_echo_chain_service_agnostic_assets(tmp_path: Path) 
             encoding="utf-8"
         )
         assert "EVENT_TOPICS" in kafka_py
-        assert "EVENT_SCHEMAS" in kafka_py
         assert "build_envelope" in kafka_py
         assert "KafkaPublisherAdapter" in kafka_py
-        assert "KafkaEventConsumer" in kafka_py
-        assert "enable.auto.commit" in kafka_py
+        if spec_key == "echo-chain":
+            assert "EVENT_SCHEMAS" in kafka_py
+            assert "KafkaEventConsumer" in kafka_py
+            assert "enable.auto.commit" in kafka_py
+        else:
+            assert "EVENT_SCHEMAS" not in kafka_py
+            assert "KafkaEventConsumer" not in kafka_py
 
         dockerfile = (workspace / "Dockerfile").read_text(encoding="utf-8")
         assert " AS builder" in dockerfile
@@ -273,15 +282,12 @@ def test_render_pingpong_and_echo_chain_service_agnostic_assets(tmp_path: Path) 
     assert "echo.completed" in echo_expressions
 
     ping_workspace = rendered["pingpong"].workspace_root
-    ping_consumer = (ping_workspace / "src" / "pingpong" / "entrypoints" / "consumer.py").read_text(
-        encoding="utf-8"
-    )
-    assert "declares no consumed events" in ping_consumer
+    assert not (ping_workspace / "src" / "pingpong" / "entrypoints" / "consumer.py").exists()
     ping_kafka = (
         ping_workspace / "src" / "pingpong" / "adapters" / "outbound" / "kafka.py"
     ).read_text(encoding="utf-8")
     assert "pingpong.pongs.v1" in ping_kafka
-    assert "EVENT_SCHEMAS" in ping_kafka
+    assert "EVENT_SCHEMAS" not in ping_kafka
     ping_dashboard = json.loads(
         (ping_workspace / "dashboards" / "pingpong.json").read_text(encoding="utf-8")
     )
@@ -375,7 +381,8 @@ def test_render_accepts_valid_spec_without_smoke_capture(tmp_path: Path) -> None
     test_source = (
         rendered.workspace_root / "tests" / "integration" / "test_contract.py"
     ).read_text(encoding="utf-8")
-    assert 'SMOKE_CAPTURES: dict[str, str] = json.loads("""{}""")' in test_source
+    assert "dod_checks.json" in test_source
+    assert 'SMOKE_CAPTURES: dict[str, str] = dict(_SMOKE_CHECK.get("capture", {}))' in (test_source)
     assert "key, marker_matches = _event_correlation(HTTP_EVENT_TYPE, captures)" in test_source
     compile(test_source, "test_contract.py", "exec")
 

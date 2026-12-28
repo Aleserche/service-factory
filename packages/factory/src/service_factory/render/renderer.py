@@ -26,6 +26,7 @@ from service_factory.spec.models import NormalizedSpec
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates" / "golden_path"
 CONTRACT_TEST_REL = "tests/integration/test_contract.py"
+RUNTIME_TEST_REL = "tests/integration/test_runtime_surfaces.py"
 
 
 class RenderError(RuntimeError):
@@ -57,7 +58,8 @@ def _format_python_files(workspace: Path) -> None:
     python_files = sorted(
         path.relative_to(workspace).as_posix()
         for path in workspace.rglob("*.py")
-        if path.is_file() and path != workspace / CONTRACT_TEST_REL
+        if path.is_file()
+        and path not in {workspace / CONTRACT_TEST_REL, workspace / RUNTIME_TEST_REL}
     )
     if not python_files:
         return
@@ -121,6 +123,16 @@ def render_contract_test_source(
     return _format_python_source(template.render(**context))
 
 
+def render_runtime_test_source(
+    spec: NormalizedSpec, plan: Plan, manifest: GoldenPathManifest, redactor: Redactor
+) -> str:
+    """Render the factory-owned runtime surface tests without touching a workspace."""
+
+    context = build_render_context(spec, plan, manifest, redactor)
+    template = _template_environment().get_template(f"{RUNTIME_TEST_REL}.j2")
+    return _format_python_source(template.render(**context))
+
+
 def _protected_hashes(workspace: Path) -> dict[str, str]:
     hashes: dict[str, str] = {}
     for current_root, dirnames, filenames in os.walk(workspace):
@@ -173,9 +185,11 @@ def render_workspace(
     for template_path in template_paths:
         relative_template = template_path.relative_to(TEMPLATES_DIR).as_posix()
         target_relative = _target_relative_path(relative_template, package, service_name)
+        if target_relative.endswith("/entrypoints/consumer.py") and not context["consumed_events"]:
+            continue
         template = env.get_template(relative_template)
         content = template.render(**context)
-        if target_relative == CONTRACT_TEST_REL:
+        if target_relative in {CONTRACT_TEST_REL, RUNTIME_TEST_REL}:
             content = _format_python_source(content)
         target = workspace / target_relative
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -237,9 +251,11 @@ def render_workspace(
 
 __all__ = [
     "CONTRACT_TEST_REL",
+    "RUNTIME_TEST_REL",
     "TEMPLATES_DIR",
     "RenderError",
     "RenderResult",
     "render_contract_test_source",
+    "render_runtime_test_source",
     "render_workspace",
 ]

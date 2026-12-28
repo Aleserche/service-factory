@@ -236,11 +236,20 @@ def kafka_source(context: dict[str, Any]) -> str:
     events: list[EventView] = context["events"]
     data_classes = sorted({event.data_class for event in events})
     contracts_names = sorted([*data_classes, "EventPublishError"])
+    consumed_events = [event for event in events if event.role == "consumed"]
+    has_consumer = bool(consumed_events)
+    output_topics: list[str] = []
+    for event in events:
+        if event.topic not in output_topics:
+            output_topics.append(event.topic)
 
     topic_lines = ["EVENT_TOPICS: dict[str, str] = {"]
     for event in events:
         topic_lines.append(f'    "{event.name}": "{event.topic}",')
     topic_lines.append("}")
+    output_topic_lines = [
+        "OUTPUT_TOPICS: list[str] = [" + ", ".join(f'"{topic}"' for topic in output_topics) + "]"
+    ]
 
     const_lines = ["_ENVELOPE_CONSTANTS: dict[str, dict[str, Any]] = {"]
     for event in events:
@@ -252,149 +261,270 @@ def kafka_source(context: dict[str, Any]) -> str:
     const_lines.append("}")
 
     schema_map = {event.name: event.payload_schema for event in events}
+    import_lines = [
+        "import json",
+        "import threading",
+        "from dataclasses import asdict, dataclass"
+        if has_consumer
+        else "from dataclasses import asdict",
+        "from datetime import UTC, datetime",
+        "from typing import Any",
+        "from uuid import uuid4",
+        "",
+        (
+            "from confluent_kafka import Consumer, KafkaError, Producer, TopicPartition"
+            if has_consumer
+            else "from confluent_kafka import Producer"
+        ),
+        "from confluent_kafka.admin import AdminClient",
+        "",
+        f"from {package}.application.contracts import " + ", ".join(contracts_names),
+        f"from {package}.infrastructure.metrics import record_event_produced",
+    ]
     source_lines: list[str] = [
         '"""Kafka adapter generated from the event contract."""',
         "",
         "from __future__ import annotations",
         "",
-        "import json",
-        "from dataclasses import asdict, dataclass",
-        "from datetime import UTC, datetime",
-        "from typing import Any",
-        "from uuid import uuid4",
-        "",
-        "from confluent_kafka import Consumer, KafkaError, Producer, TopicPartition",
-        "from confluent_kafka.admin import AdminClient",
-        "",
-        f"from {package}.application.contracts import " + ", ".join(contracts_names),
-        f"from {package}.infrastructure.metrics import record_event_produced",
+        *import_lines,
         "",
         *topic_lines,
         "",
+        *output_topic_lines,
+        "",
         *const_lines,
-        "",
-        "EVENT_SCHEMAS: dict[str, dict[str, Any]] = " + _json_literal(schema_map),
-        "",
-        "def _now() -> str:",
-        '    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")',
-        "",
-        "",
-        "def build_envelope(",
-        "    event_type: str,",
-        "    data: dict[str, Any],",
-        "    *,",
-        "    occurred_at: str | None = None,",
-        ") -> dict[str, Any]:",
-        "    constants = _ENVELOPE_CONSTANTS[event_type]",
-        "    return {",
-        '        "event_id": str(uuid4()),',
-        '        "event_type": constants["event_type"],',
-        '        "schema_version": constants["schema_version"],',
-        '        "source": constants["source"],',
-        '        "occurred_at": occurred_at or _now(),',
-        '        "data": data,',
-        "    }",
-        "",
-        "",
-        "def encode_envelope(envelope: dict[str, Any]) -> bytes:",
-        "    return json.dumps(",
-        "        envelope, sort_keys=True, separators=(',', ':'), ensure_ascii=False",
-        '    ).encode("utf-8")',
-        "",
-        "",
-        "def decode_event(raw: bytes) -> dict[str, Any]:",
-        "    try:",
-        '        payload = json.loads(raw.decode("utf-8"))',
-        "    except (UnicodeDecodeError, json.JSONDecodeError) as exc:",
-        '        raise ValueError("invalid event envelope") from exc',
-        "    if not isinstance(payload, dict):",
-        '        raise ValueError("invalid event envelope")',
-        "    required = {",
-        '        "event_id",',
-        '        "event_type",',
-        '        "schema_version",',
-        '        "source",',
-        '        "occurred_at",',
-        '        "data",',
-        "    }",
-        "    if not required <= set(payload):",
-        '        raise ValueError("invalid event envelope")',
-        '    event_type = payload.get("event_type")',
-        "    if not isinstance(event_type, str) or event_type not in EVENT_SCHEMAS:",
-        '        raise ValueError("unknown event type")',
-        '    if not isinstance(payload.get("data"), dict):',
-        '        raise ValueError("invalid event data")',
-        "    return payload",
-        "",
-        "",
-        "@dataclass(frozen=True, slots=True)",
-        "class KafkaMessage:",
-        "    topic: str",
-        "    partition: int",
-        "    offset: int",
-        "    key: str | None",
-        "    value: bytes",
-        "",
-        "",
-        "class KafkaPublisherAdapter:",
-        "    def __init__(",
-        "        self,",
-        "        *,",
-        "        bootstrap_servers: str,",
-        "        security_protocol: str | None = None,",
-        "        sasl_mechanism: str | None = None,",
-        "        sasl_username: str | None = None,",
-        "        sasl_password: str | None = None,",
-        "    ) -> None:",
-        "        config: dict[str, Any] = {",
-        '            "bootstrap.servers": bootstrap_servers,',
-        '            "enable.idempotence": True,',
-        '            "acks": "all",',
-        '            "message.timeout.ms": 10000,',
-        "        }",
-        "        if security_protocol:",
-        '            config["security.protocol"] = security_protocol',
-        "        if sasl_mechanism:",
-        '            config["sasl.mechanism"] = sasl_mechanism',
-        "        if sasl_username:",
-        '            config["sasl.username"] = sasl_username',
-        "        if sasl_password:",
-        '            config["sasl.password"] = sasl_password',
-        "        self._config = config",
-        "        self._producer = Producer(config)",
-        "",
-        "    def _publish(self, event_type: str, data: dict[str, Any], *, key: str) -> None:",
-        "        topic = EVENT_TOPICS[event_type]",
-        "        payload = encode_envelope(build_envelope(event_type, data))",
-        "        errors: list[Any] = []",
-        "",
-        "        def on_delivery(err: Any, _msg: Any) -> None:",
-        "            if err is not None:",
-        "                errors.append(err)",
-        "",
-        "        try:",
-        "            self._producer.produce(",
-        "                topic=topic,",
-        '                key=key.encode("utf-8"),',
-        "                value=payload,",
-        "                on_delivery=on_delivery,",
-        "            )",
-        "            remaining = self._producer.flush(10.0)",
-        "        except Exception as exc:",
-        '            raise EventPublishError("event publish failed") from exc',
-        "        if remaining > 0 or errors:",
-        '            raise EventPublishError("event publish failed")',
-        "        record_event_produced(topic=topic, event=event_type)",
-        "",
-        "    def ping(self, timeout: float = 2.0) -> None:",
-        "        try:",
-        "            AdminClient(self._config).list_topics(timeout=timeout)",
-        "        except Exception as exc:",
-        '            raise RuntimeError("event broker unavailable") from exc',
-        "",
-        "    def close(self) -> None:",
-        "        self._producer.flush(5.0)",
     ]
+    if has_consumer:
+        source_lines.extend(
+            [
+                "",
+                "EVENT_SCHEMAS: dict[str, dict[str, Any]] = " + _json_literal(schema_map),
+                "",
+                "def _now() -> str:",
+                '    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")',
+                "",
+                "",
+                "def build_envelope(",
+                "    event_type: str,",
+                "    data: dict[str, Any],",
+                "    *,",
+                "    occurred_at: str | None = None,",
+                ") -> dict[str, Any]:",
+                "    constants = _ENVELOPE_CONSTANTS[event_type]",
+                "    return {",
+                '        "event_id": str(uuid4()),',
+                '        "event_type": constants["event_type"],',
+                '        "schema_version": constants["schema_version"],',
+                '        "source": constants["source"],',
+                '        "occurred_at": occurred_at or _now(),',
+                '        "data": data,',
+                "    }",
+                "",
+                "",
+                "def encode_envelope(envelope: dict[str, Any]) -> bytes:",
+                "    return json.dumps(",
+                "        envelope, sort_keys=True, separators=(',', ':'), ensure_ascii=False",
+                '    ).encode("utf-8")',
+                "",
+                "",
+                "def decode_event(raw: bytes) -> dict[str, Any]:",
+                "    try:",
+                '        payload = json.loads(raw.decode("utf-8"))',
+                "    except (UnicodeDecodeError, json.JSONDecodeError) as exc:",
+                '        raise ValueError("invalid event envelope") from exc',
+                "    if not isinstance(payload, dict):",
+                '        raise ValueError("invalid event envelope")',
+                "    required = {",
+                '        "event_id",',
+                '        "event_type",',
+                '        "schema_version",',
+                '        "source",',
+                '        "occurred_at",',
+                '        "data",',
+                "    }",
+                "    if not required <= set(payload):",
+                '        raise ValueError("invalid event envelope")',
+                '    event_type = payload.get("event_type")',
+                "    if not isinstance(event_type, str) or event_type not in EVENT_SCHEMAS:",
+                '        raise ValueError("unknown event type")',
+                '    if not isinstance(payload.get("data"), dict):',
+                '        raise ValueError("invalid event data")',
+                "    return payload",
+                "",
+                "",
+                "@dataclass(frozen=True, slots=True)",
+                "class KafkaMessage:",
+                "    topic: str",
+                "    partition: int",
+                "    offset: int",
+                "    key: str | None",
+                "    value: bytes",
+                "",
+                "",
+            ]
+        )
+    else:
+        source_lines.extend(
+            [
+                "",
+                "def _now() -> str:",
+                '    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")',
+                "",
+                "",
+                "def build_envelope(",
+                "    event_type: str,",
+                "    data: dict[str, Any],",
+                "    *,",
+                "    occurred_at: str | None = None,",
+                ") -> dict[str, Any]:",
+                "    constants = _ENVELOPE_CONSTANTS[event_type]",
+                "    return {",
+                '        "event_id": str(uuid4()),',
+                '        "event_type": constants["event_type"],',
+                '        "schema_version": constants["schema_version"],',
+                '        "source": constants["source"],',
+                '        "occurred_at": occurred_at or _now(),',
+                '        "data": data,',
+                "    }",
+                "",
+                "",
+                "def encode_envelope(envelope: dict[str, Any]) -> bytes:",
+                "    return json.dumps(",
+                "        envelope, sort_keys=True, separators=(',', ':'), ensure_ascii=False",
+                '    ).encode("utf-8")',
+                "",
+                "",
+            ]
+        )
+    source_lines.extend(
+        [
+            "class _Delivery:",
+            '    __slots__ = ("done", "error")',
+            "",
+            "    def __init__(self) -> None:",
+            "        self.done = threading.Event()",
+            "        self.error: Any = None",
+            "",
+            "    def complete(self, error: Any) -> None:",
+            "        self.error = error",
+            "        self.done.set()",
+            "",
+            "",
+            "class KafkaPublisherAdapter:",
+            "    def __init__(",
+            "        self,",
+            "        *,",
+            "        bootstrap_servers: str,",
+            "        security_protocol: str | None = None,",
+            "        sasl_mechanism: str | None = None,",
+            "        sasl_username: str | None = None,",
+            "        sasl_password: str | None = None,",
+            "        delivery_timeout_seconds: float = 10.0,",
+            "    ) -> None:",
+            "        config: dict[str, Any] = {",
+            '            "bootstrap.servers": bootstrap_servers,',
+            '            "enable.idempotence": True,',
+            '            "acks": "all",',
+            '            "message.timeout.ms": max(1, int(delivery_timeout_seconds * 1000)),',
+            "        }",
+            '        admin_config: dict[str, Any] = {"bootstrap.servers": bootstrap_servers}',
+            "        if security_protocol:",
+            '            config["security.protocol"] = security_protocol',
+            '            admin_config["security.protocol"] = security_protocol',
+            "        if sasl_mechanism:",
+            '            config["sasl.mechanism"] = sasl_mechanism',
+            '            admin_config["sasl.mechanism"] = sasl_mechanism',
+            "        if sasl_username:",
+            '            config["sasl.username"] = sasl_username',
+            '            admin_config["sasl.username"] = sasl_username',
+            "        if sasl_password:",
+            '            config["sasl.password"] = sasl_password',
+            '            admin_config["sasl.password"] = sasl_password',
+            "        self._config = config",
+            "        self._admin_config = admin_config",
+            "        self._delivery_timeout_seconds = delivery_timeout_seconds",
+            "        self._producer = Producer(config)",
+            "        self._admin_client: Any = None",
+            "        self._admin_lock = threading.Lock()",
+            "        self._stop_event = threading.Event()",
+            "        self._poller = threading.Thread(",
+            '            target=self._poll_loop, name="kafka-delivery-poller", daemon=True',
+            "        )",
+            "        self._poller.start()",
+            "",
+            "    def _poll_loop(self) -> None:",
+            "        while not self._stop_event.is_set():",
+            "            try:",
+            "                self._producer.poll(0.05)",
+            "            except Exception:",
+            "                return",
+            "",
+            "    def _metadata_client(self) -> Any:",
+            "        with self._admin_lock:",
+            "            if self._admin_client is None:",
+            "                self._admin_client = AdminClient(self._admin_config)",
+            "            return self._admin_client",
+            "",
+            "    def _publish(self, event_type: str, data: dict[str, Any], *, key: str) -> None:",
+            "        topic = EVENT_TOPICS[event_type]",
+            "        payload = encode_envelope(build_envelope(event_type, data))",
+            "        delivery = _Delivery()",
+            "",
+            "        def on_delivery(err: Any, _msg: Any) -> None:",
+            "            delivery.complete(err)",
+            "",
+            "        try:",
+            "            self._producer.produce(",
+            "                topic=topic,",
+            '                key=key.encode("utf-8"),',
+            "                value=payload,",
+            "                on_delivery=on_delivery,",
+            "            )",
+            "        except Exception as exc:",
+            '            raise EventPublishError("event publish failed") from exc',
+            "        if not delivery.done.wait(self._delivery_timeout_seconds):",
+            '            raise EventPublishError("event publish timed out")',
+            "        if delivery.error is not None:",
+            '            raise EventPublishError("event publish failed")',
+            "        record_event_produced(topic=topic, event=event_type)",
+            "",
+            "    def ping(self, timeout: float = 2.0) -> None:",
+            "        try:",
+            "            metadata = self._metadata_client().list_topics(timeout=timeout)",
+            "            topics = metadata.topics",
+            "        except Exception as exc:",
+            '            raise RuntimeError("event broker unavailable") from exc',
+            "        for topic in OUTPUT_TOPICS:",
+            "            topic_metadata = topics.get(topic)",
+            "            if topic_metadata is None:",
+            "                try:",
+            "                    scoped = self._metadata_client().list_topics(",
+            "                        topic=topic, timeout=timeout",
+            "                    )",
+            "                    topics.update(scoped.topics)",
+            "                    topic_metadata = topics.get(topic)",
+            "                except Exception as exc:",
+            '                    raise RuntimeError("event broker unavailable") from exc',
+            '            if topic_metadata is None or getattr(topic_metadata, "error", None) '
+            "is not None:",
+            '                raise RuntimeError("event broker unavailable")',
+            '            partitions = getattr(topic_metadata, "partitions", None)',
+            "            if not isinstance(partitions, dict) or not partitions:",
+            '                raise RuntimeError("event broker unavailable")',
+            "            for partition_metadata in partitions.values():",
+            '                if getattr(partition_metadata, "error", None) is not None:',
+            '                    raise RuntimeError("event broker unavailable")',
+            '                leader = getattr(partition_metadata, "leader", None)',
+            "                if not isinstance(leader, int) or leader < 0:",
+            '                    raise RuntimeError("event broker unavailable")',
+            "",
+            "    def close(self) -> None:",
+            "        self._stop_event.set()",
+            "        if self._poller.is_alive():",
+            "            self._poller.join(timeout=2.0)",
+            "        self._producer.flush(5.0)",
+        ]
+    )
     for event in events:
         source_lines.extend(
             [
@@ -404,104 +534,105 @@ def kafka_source(context: dict[str, Any]) -> str:
                 f'        self._publish("{event.name}", asdict(data), key=key)',
             ]
         )
-    source_lines.extend(
-        [
-            "",
-            "",
-            "class KafkaEventConsumer:",
-            "    def __init__(",
-            "        self,",
-            "        *,",
-            "        bootstrap_servers: str,",
-            "        group_id: str,",
-            "        topics: list[str],",
-            "        poll_timeout_seconds: float = 1.0,",
-            "        security_protocol: str | None = None,",
-            "        sasl_mechanism: str | None = None,",
-            "        sasl_username: str | None = None,",
-            "        sasl_password: str | None = None,",
-            "    ) -> None:",
-            "        config: dict[str, Any] = {",
-            '            "bootstrap.servers": bootstrap_servers,',
-            '            "group.id": group_id,',
-            '            "enable.auto.commit": False,',
-            '            "enable.auto.offset.store": False,',
-            '            "auto.offset.reset": "earliest",',
-            '            "enable.partition.eof": False,',
-            "        }",
-            "        if security_protocol:",
-            '            config["security.protocol"] = security_protocol',
-            "        if sasl_mechanism:",
-            '            config["sasl.mechanism"] = sasl_mechanism',
-            "        if sasl_username:",
-            '            config["sasl.username"] = sasl_username',
-            "        if sasl_password:",
-            '            config["sasl.password"] = sasl_password',
-            "        self._consumer = Consumer(config)",
-            "        self._topics = list(topics)",
-            "        self._poll_timeout_seconds = poll_timeout_seconds",
-            "",
-            "    def start(",
-            "        self, start_offsets: dict[str, dict[int, int] | None] | None = None",
-            "    ) -> None:",
-            "        if start_offsets is None or not all(",
-            "            start_offsets.get(topic) for topic in self._topics",
-            "        ):",
-            "            self._consumer.subscribe(self._topics)",
-            "            return",
-            "        self._consumer.assign([",
-            "            TopicPartition(topic, partition, offset)",
-            "            for topic in self._topics",
-            "            for partition, offset in (start_offsets[topic] or {}).items()",
-            "        ])",
-            "",
-            "    def poll(self, timeout: float | None = None) -> KafkaMessage | None:",
-            "        poll_timeout = (",
-            "            self._poll_timeout_seconds if timeout is None else timeout",
-            "        )",
-            "        message = self._consumer.poll(poll_timeout)",
-            "        if message is None:",
-            "            return None",
-            "        error = message.error()",
-            "        if error is not None:",
-            "            if error.code() == KafkaError.UNKNOWN_TOPIC_OR_PART:",
-            "                return None",
-            '            raise RuntimeError("event consume failed")',
-            "        raw_key = message.key()",
-            "        raw_value = message.value()",
-            "        topic = message.topic()",
-            "        partition = message.partition()",
-            "        offset = message.offset()",
-            "        if topic is None or partition is None or offset is None:",
-            '            raise RuntimeError("event consume failed")',
-            "        key_text = (",
-            '            raw_key.decode("utf-8", errors="replace")',
-            "            if raw_key is not None",
-            "            else None",
-            "        )",
-            "        return KafkaMessage(",
-            "            topic=topic,",
-            "            partition=partition,",
-            "            offset=offset,",
-            "            key=key_text,",
-            '            value=raw_value if raw_value is not None else b"",',
-            "        )",
-            "",
-            "    def commit(self, message: KafkaMessage) -> None:",
-            "        self._consumer.commit(",
-            "            offsets=[",
-            "                TopicPartition(",
-            "                    message.topic, message.partition, message.offset + 1",
-            "                )",
-            "            ],",
-            "            asynchronous=False,",
-            "        )",
-            "",
-            "    def close(self) -> None:",
-            "        self._consumer.close()",
-            "",
-        ]
-    )
+    if has_consumer:
+        source_lines.extend(
+            [
+                "",
+                "",
+                "class KafkaEventConsumer:",
+                "    def __init__(",
+                "        self,",
+                "        *,",
+                "        bootstrap_servers: str,",
+                "        group_id: str,",
+                "        topics: list[str],",
+                "        poll_timeout_seconds: float = 1.0,",
+                "        security_protocol: str | None = None,",
+                "        sasl_mechanism: str | None = None,",
+                "        sasl_username: str | None = None,",
+                "        sasl_password: str | None = None,",
+                "    ) -> None:",
+                "        config: dict[str, Any] = {",
+                '            "bootstrap.servers": bootstrap_servers,',
+                '            "group.id": group_id,',
+                '            "enable.auto.commit": False,',
+                '            "enable.auto.offset.store": False,',
+                '            "auto.offset.reset": "earliest",',
+                '            "enable.partition.eof": False,',
+                "        }",
+                "        if security_protocol:",
+                '            config["security.protocol"] = security_protocol',
+                "        if sasl_mechanism:",
+                '            config["sasl.mechanism"] = sasl_mechanism',
+                "        if sasl_username:",
+                '            config["sasl.username"] = sasl_username',
+                "        if sasl_password:",
+                '            config["sasl.password"] = sasl_password',
+                "        self._consumer = Consumer(config)",
+                "        self._topics = list(topics)",
+                "        self._poll_timeout_seconds = poll_timeout_seconds",
+                "",
+                "    def start(",
+                "        self, start_offsets: dict[str, dict[int, int] | None] | None = None",
+                "    ) -> None:",
+                "        if start_offsets is None or not all(",
+                "            start_offsets.get(topic) for topic in self._topics",
+                "        ):",
+                "            self._consumer.subscribe(self._topics)",
+                "            return",
+                "        self._consumer.assign([",
+                "            TopicPartition(topic, partition, offset)",
+                "            for topic in self._topics",
+                "            for partition, offset in (start_offsets[topic] or {}).items()",
+                "        ])",
+                "",
+                "    def poll(self, timeout: float | None = None) -> KafkaMessage | None:",
+                "        poll_timeout = (",
+                "            self._poll_timeout_seconds if timeout is None else timeout",
+                "        )",
+                "        message = self._consumer.poll(poll_timeout)",
+                "        if message is None:",
+                "            return None",
+                "        error = message.error()",
+                "        if error is not None:",
+                "            if error.code() == KafkaError.UNKNOWN_TOPIC_OR_PART:",
+                "                return None",
+                '            raise RuntimeError("event consume failed")',
+                "        raw_key = message.key()",
+                "        raw_value = message.value()",
+                "        topic = message.topic()",
+                "        partition = message.partition()",
+                "        offset = message.offset()",
+                "        if topic is None or partition is None or offset is None:",
+                '            raise RuntimeError("event consume failed")',
+                "        key_text = (",
+                '            raw_key.decode("utf-8", errors="replace")',
+                "            if raw_key is not None",
+                "            else None",
+                "        )",
+                "        return KafkaMessage(",
+                "            topic=topic,",
+                "            partition=partition,",
+                "            offset=offset,",
+                "            key=key_text,",
+                '            value=raw_value if raw_value is not None else b"",',
+                "        )",
+                "",
+                "    def commit(self, message: KafkaMessage) -> None:",
+                "        self._consumer.commit(",
+                "            offsets=[",
+                "                TopicPartition(",
+                "                    message.topic, message.partition, message.offset + 1",
+                "                )",
+                "            ],",
+                "            asynchronous=False,",
+                "        )",
+                "",
+                "    def close(self) -> None:",
+                "        self._consumer.close()",
+                "",
+            ]
+        )
     return "\n".join(source_lines)
 
 
@@ -509,6 +640,7 @@ def metrics_source(context: dict[str, Any]) -> str:
     service_name: str = context["service_name"]
     operations: list[OperationView] = context["operations"]
     events: list[EventView] = context["events"]
+    has_consumed_events = any(event.role == "consumed" for event in events)
     routes = "[" + ", ".join(f'"{operation.path}"' for operation in operations) + "]"
     event_names = "[" + ", ".join(f'"{event.name}"' for event in events) + "]"
     http_series = ", ".join(
@@ -518,50 +650,74 @@ def metrics_source(context: dict[str, Any]) -> str:
     event_series = ", ".join(
         f"({event.name!r}, {event.topic!r}, {event.role!r})" for event in events
     )
-    return "\n".join(
+    lines = [
+        '"""Prometheus metrics for the generated service."""',
+        "",
+        "from __future__ import annotations",
+        "",
+        "from prometheus_client import (",
+        "    CollectorRegistry,",
+        "    Counter,",
+        "    Histogram,",
+        "    generate_latest,",
+        "    start_http_server,",
+        ")",
+        "",
+        f'SERVICE_NAME = "{service_name}"',
+        f"HTTP_ROUTES = {routes}",
+        'HTTP_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD")',
+        'UNMATCHED_ROUTE = "unmatched"',
+        'UNKNOWN_METHOD = "OTHER"',
+        'UNKNOWN_STATUS = "unknown"',
+        f"EVENT_NAMES = {event_names}",
+        f"HTTP_SERIES = [{http_series}]",
+        f"EVENT_SERIES = [{event_series}]",
+        "REGISTRY = CollectorRegistry()",
+        "http_requests_total = Counter(",
+        '    "http_requests_total",',
+        '    "HTTP requests total.",',
+        '    ("service", "route", "method", "status"),',
+        "    registry=REGISTRY,",
+        ")",
+        "http_request_duration_seconds = Histogram(",
+        '    "http_request_duration_seconds",',
+        '    "HTTP request duration in seconds.",',
+        '    ("service", "route", "method"),',
+        "    registry=REGISTRY,",
+        ")",
+        "events_produced_total = Counter(",
+        '    "events_produced_total",',
+        '    "Events produced total.",',
+        '    ("service", "topic", "event"),',
+        "    registry=REGISTRY,",
+        ")",
+    ]
+    if has_consumed_events:
+        lines.extend(
+            [
+                "events_consumed_total = Counter(",
+                '    "events_consumed_total",',
+                '    "Events consumed total.",',
+                '    ("service", "topic", "event"),',
+                "    registry=REGISTRY,",
+                ")",
+            ]
+        )
+    lines.extend(
         [
-            '"""Prometheus metrics for the generated service."""',
             "",
-            "from __future__ import annotations",
             "",
-            "from prometheus_client import (",
-            "    CollectorRegistry,",
-            "    Counter,",
-            "    Histogram,",
-            "    generate_latest,",
-            "    start_http_server,",
-            ")",
+            "def normalize_route(route: str) -> str:",
+            "    return route if route in HTTP_ROUTES else UNMATCHED_ROUTE",
             "",
-            f'SERVICE_NAME = "{service_name}"',
-            f"HTTP_ROUTES = {routes}",
-            f"EVENT_NAMES = {event_names}",
-            f"HTTP_SERIES = [{http_series}]",
-            f"EVENT_SERIES = [{event_series}]",
-            "REGISTRY = CollectorRegistry()",
-            "http_requests_total = Counter(",
-            '    "http_requests_total",',
-            '    "HTTP requests total.",',
-            '    ("service", "route", "method", "status"),',
-            "    registry=REGISTRY,",
-            ")",
-            "http_request_duration_seconds = Histogram(",
-            '    "http_request_duration_seconds",',
-            '    "HTTP request duration in seconds.",',
-            '    ("service", "route", "method"),',
-            "    registry=REGISTRY,",
-            ")",
-            "events_produced_total = Counter(",
-            '    "events_produced_total",',
-            '    "Events produced total.",',
-            '    ("service", "topic", "event"),',
-            "    registry=REGISTRY,",
-            ")",
-            "events_consumed_total = Counter(",
-            '    "events_consumed_total",',
-            '    "Events consumed total.",',
-            '    ("service", "topic", "event"),',
-            "    registry=REGISTRY,",
-            ")",
+            "",
+            "def normalize_method(method: str) -> str:",
+            "    normalized = method.upper()",
+            "    return normalized if normalized in HTTP_METHODS else UNKNOWN_METHOD",
+            "",
+            "",
+            "def normalize_status(status: int) -> str:",
+            "    return str(status) if 100 <= status <= 599 else UNKNOWN_STATUS",
             "",
             "",
             "def record_http_request(",
@@ -571,15 +727,17 @@ def metrics_source(context: dict[str, Any]) -> str:
             "    status: int,",
             "    duration_seconds: float,",
             ") -> None:",
-            "    normalized_method = method.upper()",
+            "    normalized_route = normalize_route(route)",
+            "    normalized_method = normalize_method(method)",
+            "    normalized_status = normalize_status(status)",
             "    http_requests_total.labels(",
             "        service=SERVICE_NAME,",
-            "        route=route,",
+            "        route=normalized_route,",
             "        method=normalized_method,",
-            "        status=str(status),",
+            "        status=normalized_status,",
             "    ).inc()",
             "    http_request_duration_seconds.labels(",
-            "        service=SERVICE_NAME, route=route, method=normalized_method",
+            "        service=SERVICE_NAME, route=normalized_route, method=normalized_method",
             "    ).observe(max(0.0, duration_seconds))",
             "",
             "",
@@ -589,12 +747,21 @@ def metrics_source(context: dict[str, Any]) -> str:
             "    ).inc()",
             "",
             "",
-            "def record_event_consumed(*, topic: str, event: str) -> None:",
-            "    events_consumed_total.labels(",
-            "        service=SERVICE_NAME, topic=topic, event=event",
-            "    ).inc()",
-            "",
-            "",
+        ]
+    )
+    if has_consumed_events:
+        lines.extend(
+            [
+                "def record_event_consumed(*, topic: str, event: str) -> None:",
+                "    events_consumed_total.labels(",
+                "        service=SERVICE_NAME, topic=topic, event=event",
+                "    ).inc()",
+                "",
+                "",
+            ]
+        )
+    lines.extend(
+        [
             "",
             "",
             "def _init_series() -> None:",
@@ -606,9 +773,22 @@ def metrics_source(context: dict[str, Any]) -> str:
             "            service=SERVICE_NAME, route=route, method=method",
             "        )",
             "    for event_name, topic, role in EVENT_SERIES:",
-            "        counter = (",
-            "            events_produced_total if role == 'produced' else events_consumed_total",
-            "        )",
+        ]
+    )
+    if has_consumed_events:
+        lines.extend(
+            [
+                "        counter = (",
+                "            events_produced_total if role == 'produced' "
+                "else events_consumed_total",
+                "        )",
+            ]
+        )
+    else:
+        lines[-1] = "    for event_name, topic, _role in EVENT_SERIES:"
+        lines.append("        counter = events_produced_total")
+    lines.extend(
+        [
             "        counter.labels(",
             "            service=SERVICE_NAME, topic=topic, event=event_name",
             "        ).inc(0)",
@@ -626,6 +806,7 @@ def metrics_source(context: dict[str, Any]) -> str:
             "",
         ]
     )
+    return "\n".join(lines)
 
 
 def consumer_source(context: dict[str, Any]) -> str:
@@ -792,6 +973,639 @@ def consumer_source(context: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def openapi_source(context: dict[str, Any]) -> str:
+    service_name: str = context["service_name"]
+    operations: list[OperationView] = context["operations"]
+    paths: dict[str, dict[str, Any]] = {}
+    for operation in operations:
+        responses: dict[str, Any] = {}
+        for response in operation.responses:
+            entry: dict[str, Any] = {"description": response.get("description") or ""}
+            content_type = response.get("content_type")
+            schema = response.get("body_schema")
+            if isinstance(content_type, str) and isinstance(schema, dict):
+                entry["content"] = {content_type: {"schema": schema}}
+            responses[str(response["status_code"])] = entry
+        operation_document: dict[str, Any] = {
+            "operationId": operation.operation_id or operation.use_case,
+            "responses": responses,
+        }
+        if operation.summary:
+            operation_document["summary"] = operation.summary
+        if operation.request_schema is not None:
+            operation_document["requestBody"] = {
+                "required": True,
+                "content": {"application/json": {"schema": operation.request_schema}},
+            }
+        paths.setdefault(operation.path, {})[operation.method.lower()] = operation_document
+    document = {
+        "openapi": "3.1.0",
+        "info": {"title": f"{service_name} API", "version": "0.1.0"},
+        "paths": paths,
+    }
+    return "\n".join(
+        [
+            '"""Served OpenAPI contract generated from the normalized spec."""',
+            "",
+            "from __future__ import annotations",
+            "",
+            "import json",
+            "from typing import Any",
+            "",
+            "OPENAPI_CONTRACT: dict[str, Any] = " + _json_literal(document),
+            "",
+        ]
+    )
+
+
+_RUNTIME_TEMPLATE = r'''"""Factory-owned runtime contract tests for generated service surfaces."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import threading
+import time
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
+
+import httpx
+import pytest
+
+from __PACKAGE__.adapters.outbound import kafka as kafka_module
+from __PACKAGE__.application.contracts import EventPublishError
+from __PACKAGE__.bootstrap.app import OPENAPI_CONTRACT, create_app
+from __PACKAGE__.infrastructure import metrics as metrics_module
+from __PACKAGE__.infrastructure.settings import Settings
+
+ENV_PREFIX = "__ENV_PREFIX__"
+PRIMARY_EVENT_NAME = __PRIMARY_EVENT_NAME__
+FIRST_OPERATION_PATH = __FIRST_OPERATION_PATH__
+ALTERNATE_OPERATION_METHOD = __ALTERNATE_METHOD__
+SMOKE_METHOD = __SMOKE_METHOD__
+SMOKE_PATH = __SMOKE_PATH__
+SMOKE_EXPECTED_STATUS = __SMOKE_EXPECTED_STATUS__
+SMOKE_REQUEST_BODY = __SMOKE_REQUEST_BODY__
+WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
+
+
+class _DeliveryRecord:
+    def __init__(self, key: str, callback: Any) -> None:
+        self.key = key
+        self.callback = callback
+        self.delivered = False
+
+
+class _FakeProducer:
+    def __init__(self, config: dict[str, Any]) -> None:
+        self.config = config
+        self.records: list[_DeliveryRecord] = []
+        self.flush_never: set[str] = set()
+        self.queued: list[tuple[Any, Any]] = []
+        self.flush_calls = 0
+        self.lock = threading.Lock()
+
+    def produce(
+        self,
+        topic: str,
+        key: bytes | None = None,
+        value: bytes | None = None,
+        on_delivery: Any = None,
+        **_: Any,
+    ) -> None:
+        del topic, value
+        text = key.decode("utf-8") if isinstance(key, bytes) else ""
+        with self.lock:
+            self.records.append(_DeliveryRecord(text, on_delivery))
+
+    def deliver(self, key: str, error: Any = None) -> None:
+        with self.lock:
+            record = next(
+                (
+                    candidate
+                    for candidate in self.records
+                    if candidate.key == key and not candidate.delivered
+                ),
+                None,
+            )
+            if record is None:
+                raise AssertionError(f"no pending record for key {key}")
+            record.delivered = True
+            callback = record.callback
+        if callback is not None:
+            callback(error, None)
+
+    def schedule(self, key: str, error: Any = None) -> None:
+        with self.lock:
+            record = next(
+                (
+                    candidate
+                    for candidate in self.records
+                    if candidate.key == key and not candidate.delivered
+                ),
+                None,
+            )
+            if record is None:
+                raise AssertionError(f"no pending record for key {key}")
+            record.delivered = True
+            self.queued.append((record.callback, error))
+
+    def poll(self, timeout: float = 0.0) -> int:
+        del timeout
+        with self.lock:
+            queued = self.queued
+            self.queued = []
+        for callback, error in queued:
+            if callback is not None:
+                callback(error, None)
+        return 0
+
+    def flush(self, timeout: float = -1.0) -> int:
+        del timeout
+        self.flush_calls += 1
+        with self.lock:
+            ready = [
+                record
+                for record in self.records
+                if not record.delivered and record.key not in self.flush_never
+            ]
+            for record in ready:
+                record.delivered = True
+        for record in ready:
+            if record.callback is not None:
+                record.callback(None, None)
+        with self.lock:
+            return sum(1 for record in self.records if not record.delivered)
+
+
+class _FakeAdminClient:
+    def __init__(self, config: dict[str, Any], metadata: Any) -> None:
+        self.config = config
+        self.metadata = metadata
+
+    def list_topics(self, topic: str | None = None, timeout: float = -1.0) -> Any:
+        del topic, timeout
+        return self.metadata
+
+
+class _StubPublisher:
+    def close(self) -> None:
+        return None
+
+    def ping(self) -> None:
+        return None
+
+
+class _RecordingPublisher:
+    def __init__(self, *, block: bool = False) -> None:
+        self.calls: list[tuple[str, str]] = []
+        self.block = block
+        self.started = threading.Event()
+        self.release = threading.Event()
+
+    def close(self) -> None:
+        return None
+
+    def ping(self) -> None:
+        return None
+
+    def _record(self, method: str, key: str) -> None:
+        self.calls.append((method, key))
+        self.started.set()
+        if self.block and not self.release.wait(2.0):
+            raise RuntimeError("test publisher was not released")
+
+__PUBLISH_METHODS__
+
+
+def _make_adapter(
+    monkeypatch: pytest.MonkeyPatch, *, timeout: float = 1.0, metadata: Any = None
+) -> tuple[Any, _FakeProducer]:
+    holder: dict[str, _FakeProducer] = {}
+
+    def producer_factory(config: dict[str, Any]) -> _FakeProducer:
+        fake = _FakeProducer(config)
+        holder["fake"] = fake
+        return fake
+
+    monkeypatch.setattr(kafka_module, "Producer", producer_factory)
+    monkeypatch.setattr(kafka_module, "record_event_produced", lambda **_: None)
+    if metadata is not None:
+        monkeypatch.setattr(
+            kafka_module,
+            "AdminClient",
+            lambda config: _FakeAdminClient(config, metadata),
+        )
+    adapter = kafka_module.KafkaPublisherAdapter(
+        bootstrap_servers="unused", delivery_timeout_seconds=timeout
+    )
+    return adapter, holder["fake"]
+
+
+def _start_publish(adapter: Any, key: str) -> tuple[threading.Thread, dict[str, Any]]:
+    outcome: dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            adapter._publish(PRIMARY_EVENT_NAME, {}, key=key)
+        except Exception as exc:
+            outcome["error"] = exc
+        else:
+            outcome["ok"] = True
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    return thread, outcome
+
+
+def _wait_for_record(fake: _FakeProducer, key: str, timeout: float = 2.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        with fake.lock:
+            if any(record.key == key for record in fake.records):
+                return
+        time.sleep(0.01)
+    raise AssertionError(f"record {key!r} was not produced")
+
+
+def test_kafka_publish_waits_for_per_record_ack(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter, fake = _make_adapter(monkeypatch, timeout=2.0)
+    try:
+        thread, outcome = _start_publish(adapter, "record-a")
+        _wait_for_record(fake, "record-a")
+        thread.join(0.2)
+        assert thread.is_alive(), "publish returned before its own record was acknowledged"
+        fake.deliver("record-a")
+        thread.join(2.0)
+        assert not thread.is_alive()
+        assert outcome.get("ok") is True, outcome.get("error")
+    finally:
+        adapter.close()
+
+
+def test_kafka_publish_isolated_from_foreign_pending_record(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter, fake = _make_adapter(monkeypatch, timeout=2.0)
+    try:
+        fake.flush_never.add("foreign")
+        foreign_thread, foreign_outcome = _start_publish(adapter, "foreign")
+        _wait_for_record(fake, "foreign")
+        foreign_thread.join(0.2)
+        assert foreign_thread.is_alive(), "publish outcome depends on other pending records"
+        local_thread, local_outcome = _start_publish(adapter, "local")
+        _wait_for_record(fake, "local")
+        fake.deliver("local")
+        local_thread.join(2.0)
+        assert local_outcome.get("ok") is True, local_outcome.get("error")
+        time.sleep(0.1)
+        assert foreign_thread.is_alive(), "another record's acknowledgement released this record"
+        fake.deliver("foreign")
+        foreign_thread.join(2.0)
+        assert foreign_outcome.get("ok") is True, foreign_outcome.get("error")
+    finally:
+        adapter.close()
+
+
+def test_kafka_publish_reports_delivery_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter, fake = _make_adapter(monkeypatch, timeout=2.0)
+    try:
+        fake.flush_never.add("record-fail")
+        thread, outcome = _start_publish(adapter, "record-fail")
+        _wait_for_record(fake, "record-fail")
+        thread.join(0.2)
+        assert thread.is_alive(), "publish did not wait for its delivery result"
+        fake.deliver("record-fail", error=RuntimeError("broker rejected"))
+        thread.join(2.0)
+        assert not thread.is_alive()
+        assert isinstance(outcome.get("error"), EventPublishError)
+    finally:
+        adapter.close()
+
+
+def test_kafka_publish_times_out_with_bounded_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter, fake = _make_adapter(monkeypatch, timeout=0.2)
+    try:
+        fake.flush_never.add("record-timeout")
+        started = time.monotonic()
+        thread, outcome = _start_publish(adapter, "record-timeout")
+        thread.join(2.0)
+        elapsed = time.monotonic() - started
+        assert not thread.is_alive()
+        assert isinstance(outcome.get("error"), EventPublishError)
+        assert elapsed >= 0.1
+        assert elapsed < 1.5
+    finally:
+        adapter.close()
+
+
+def test_kafka_publish_creates_exactly_one_record(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter, fake = _make_adapter(monkeypatch, timeout=2.0)
+    try:
+        thread, outcome = _start_publish(adapter, "single")
+        _wait_for_record(fake, "single")
+        fake.deliver("single")
+        thread.join(2.0)
+        assert outcome.get("ok") is True, outcome.get("error")
+        with fake.lock:
+            records = [record for record in fake.records if record.key == "single"]
+        assert len(records) == 1
+    finally:
+        adapter.close()
+
+
+def test_kafka_publish_services_callbacks_through_poll_loop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter, fake = _make_adapter(monkeypatch, timeout=1.0)
+    try:
+        thread, outcome = _start_publish(adapter, "polled")
+        _wait_for_record(fake, "polled")
+        fake.schedule("polled")
+        thread.join(1.0)
+        assert not thread.is_alive()
+        assert outcome.get("ok") is True, outcome.get("error")
+    finally:
+        adapter.close()
+
+
+def test_kafka_publish_close_flushes_and_stops_poller(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter, fake = _make_adapter(monkeypatch, timeout=1.0)
+    poller = adapter._poller
+    adapter.close()
+    assert fake.flush_calls >= 1
+    assert not poller.is_alive()
+
+
+def _metadata_for_topics(
+    topics: list[str],
+    *,
+    missing: str | None = None,
+    broken: str | None = None,
+    errored: str | None = None,
+) -> Any:
+    return SimpleNamespace(
+        topics={
+            topic: SimpleNamespace(
+                error=object() if topic == errored else None,
+                partitions={
+                    0: SimpleNamespace(
+                        error=None, leader=-1 if topic == broken else 1
+                    )
+                },
+            )
+            for topic in topics
+            if topic != missing
+        }
+    )
+
+
+def test_ready_rejects_unusable_output_topic(monkeypatch: pytest.MonkeyPatch) -> None:
+    topics = list(kafka_module.OUTPUT_TOPICS)
+    if not topics:
+        return
+    for topic in topics:
+        missing_adapter, _ = _make_adapter(
+            monkeypatch, metadata=_metadata_for_topics(topics, missing=topic)
+        )
+        try:
+            with pytest.raises(RuntimeError):
+                missing_adapter.ping()
+        finally:
+            missing_adapter.close()
+        broken_adapter, _ = _make_adapter(
+            monkeypatch, metadata=_metadata_for_topics(topics, broken=topic)
+        )
+        try:
+            with pytest.raises(RuntimeError):
+                broken_adapter.ping()
+        finally:
+            broken_adapter.close()
+    for topic in topics:
+        errored_adapter, _ = _make_adapter(
+            monkeypatch, metadata=_metadata_for_topics(topics, errored=topic)
+        )
+        try:
+            with pytest.raises(RuntimeError):
+                errored_adapter.ping()
+        finally:
+            errored_adapter.close()
+    ready_adapter, _ = _make_adapter(
+        monkeypatch, metadata=_metadata_for_topics(topics)
+    )
+    try:
+        ready_adapter.ping()
+    finally:
+        ready_adapter.close()
+
+
+def test_http_metric_labels_are_bounded() -> None:
+    allowed_routes = set(metrics_module.HTTP_ROUTES) | {metrics_module.UNMATCHED_ROUTE}
+    allowed_methods = set(metrics_module.HTTP_METHODS) | {metrics_module.UNKNOWN_METHOD}
+    for index in range(25):
+        metrics_module.record_http_request(
+            route=f"/unmatched/{index}",
+            method=f"METHOD{index}",
+            status=404,
+            duration_seconds=0.001,
+        )
+    samples = [
+        sample
+        for family in list(metrics_module.http_requests_total.collect())
+        for sample in family.samples
+        if sample.name == "http_requests_total"
+    ]
+    observed = {
+        (sample.labels.get("route"), sample.labels.get("method")) for sample in samples
+    }
+    assert observed
+    assert {key for sample in samples for key in sample.labels} <= {
+        "service",
+        "route",
+        "method",
+        "status",
+    }
+    assert all(route in allowed_routes for route, _ in observed)
+    assert all(method in allowed_methods for _, method in observed)
+    assert len(observed) <= len(allowed_routes) * len(allowed_methods)
+
+
+def _run_asgi(app: Any, action: Any) -> Any:
+    async def run() -> Any:
+        transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://testserver"
+        ) as client:
+            return await action(client)
+
+    return asyncio.run(run())
+
+
+def _test_settings() -> Settings:
+    return Settings(
+        api_host="127.0.0.1",
+        api_port=8000,
+        log_level="WARNING",
+        kafka_bootstrap_servers="127.0.0.1:9092",
+    )
+
+
+def test_http_internal_errors_are_recorded() -> None:
+    app = create_app(_test_settings(), publisher=cast(Any, _StubPublisher()))
+
+    @app.get("/_factory_boom")
+    def boom() -> None:
+        raise RuntimeError("boom")
+
+    async def action(client: httpx.AsyncClient) -> int:
+        response = await client.get("/_factory_boom")
+        return response.status_code
+
+    assert _run_asgi(app, action) == 500
+    sample = metrics_module.REGISTRY.get_sample_value(
+        "http_requests_total",
+        {
+            "service": metrics_module.SERVICE_NAME,
+            "route": metrics_module.UNMATCHED_ROUTE,
+            "method": "GET",
+            "status": "500",
+        },
+    )
+    assert sample is not None and sample >= 1
+
+
+def test_http_response_waits_for_publish_and_publishes_once() -> None:
+    publisher = _RecordingPublisher(block=True)
+    app = create_app(_test_settings(), publisher=cast(Any, publisher))
+
+    async def action(client: httpx.AsyncClient) -> httpx.Response:
+        kwargs: dict[str, Any] = {}
+        if SMOKE_REQUEST_BODY is not None:
+            kwargs["json"] = SMOKE_REQUEST_BODY
+        task = asyncio.create_task(
+            client.request(SMOKE_METHOD, SMOKE_PATH, **kwargs)
+        )
+        started = await asyncio.to_thread(publisher.started.wait, 2.0)
+        assert started
+        await asyncio.sleep(0.1)
+        assert not task.done(), "HTTP response returned before publish completed"
+        publisher.release.set()
+        return await task
+
+    response = _run_asgi(app, action)
+    assert response.status_code == SMOKE_EXPECTED_STATUS
+    assert len(publisher.calls) == 1
+    assert len(set(publisher.calls)) == 1
+    sample = metrics_module.REGISTRY.get_sample_value(
+        "http_requests_total",
+        {
+            "service": metrics_module.SERVICE_NAME,
+            "route": SMOKE_PATH,
+            "method": SMOKE_METHOD,
+            "status": str(SMOKE_EXPECTED_STATUS),
+        },
+    )
+    assert sample is not None and sample >= 1
+
+
+def test_http_exception_headers_are_preserved() -> None:
+    app = create_app(_test_settings(), publisher=cast(Any, _StubPublisher()))
+
+    async def action(client: httpx.AsyncClient) -> httpx.Response:
+        return await client.request(ALTERNATE_OPERATION_METHOD, FIRST_OPERATION_PATH)
+
+    response = _run_asgi(app, action)
+    assert response.status_code == 405
+    assert "allow" in {name.lower() for name in response.headers}
+
+
+def test_served_openapi_matches_generated_contract() -> None:
+    app = create_app(_test_settings(), publisher=cast(Any, _StubPublisher()))
+    assert app.openapi() == OPENAPI_CONTRACT
+
+
+def test_env_example_loads_without_blank_validation_failure(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    for key in list(os.environ):
+        if key == "KAFKA_BOOTSTRAP_SERVERS" or key.startswith(ENV_PREFIX):
+            monkeypatch.delenv(key, raising=False)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(
+        (WORKSPACE_ROOT / ".env.example").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    settings = Settings()
+    assert settings.api_port == 8000
+    assert settings.kafka_bootstrap_servers
+    monkeypatch.setenv(f"{ENV_PREFIX}API_PORT", "")
+    monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", "")
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.chdir(empty)
+    blank = Settings()
+    assert blank.api_port == 8000
+    assert blank.kafka_bootstrap_servers == "127.0.0.1:9092"
+'''
+
+
+def runtime_tests_source(context: dict[str, Any]) -> str:
+    operations: list[OperationView] = context["operations"]
+    produced_events: list[EventView] = context["produced_events"]
+    publish_events = produced_events or list(context["events"])
+    first_operation = operations[0] if operations else None
+    publish_methods = "\n".join(
+        f"    def {event.publish_method}(self, data: Any, *, key: str) -> None:\n"
+        f"        del data\n"
+        f'        self._record("{event.publish_method}", key)'
+        for event in context["events"]
+    )
+
+    def resolve_template(value: Any) -> Any:
+        if isinstance(value, str):
+            resolved = value.replace("${run_marker}", "factory-runtime-marker")
+            while "${" in resolved and "}" in resolved:
+                start = resolved.index("${")
+                end = resolved.index("}", start) + 1
+                resolved = resolved[:start] + "factory-runtime-value" + resolved[end:]
+            return resolved
+        if isinstance(value, dict):
+            return {key: resolve_template(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [resolve_template(item) for item in value]
+        return value
+
+    smoke_body = resolve_template(context["smoke_request_body"])
+    return (
+        _RUNTIME_TEMPLATE.replace("__PACKAGE__", context["package"])
+        .replace("__ENV_PREFIX__", f"{context['service_env_prefix']}_")
+        .replace(
+            "__PRIMARY_EVENT_NAME__",
+            json.dumps(publish_events[0].name if publish_events else ""),
+        )
+        .replace(
+            "__FIRST_OPERATION_PATH__",
+            json.dumps(first_operation.path if first_operation is not None else "/"),
+        )
+        .replace("__ALTERNATE_METHOD__", json.dumps("PUT"))
+        .replace("__SMOKE_METHOD__", json.dumps(context["smoke_method"]))
+        .replace("__SMOKE_PATH__", json.dumps(context["smoke_path"]))
+        .replace("__SMOKE_EXPECTED_STATUS__", str(int(context["smoke_expect_status"])))
+        .replace(
+            "__SMOKE_REQUEST_BODY__",
+            repr(smoke_body) if smoke_body is not None else "None",
+        )
+        .replace("__PUBLISH_METHODS__", publish_methods)
+    )
+
+
 def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> str:
     from service_factory.render.spec_surfaces import success_response
 
@@ -880,7 +1694,7 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
     )
 
     contracts_imports: set[str] = set()
-    if request_event:
+    if request_event and produced_event is not None:
         contracts_imports.add(request_event.data_class)
     if publish_failure_declared:
         contracts_imports.add("EventPublishError")
@@ -895,35 +1709,62 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
         "import re",
         "import time",
         "from datetime import datetime",
+        "from pathlib import Path",
+        "from types import SimpleNamespace",
         "from typing import Any",
         "from uuid import uuid4",
         "",
         "import httpx",
-        "from confluent_kafka import Consumer, TopicPartition",
+        "from confluent_kafka import Consumer, KafkaError, TopicPartition",
         "from confluent_kafka.admin import AdminClient",
         "from jsonschema import Draft202012Validator, FormatChecker",
         "",
-        f"from {package}.adapters.outbound.kafka import (",
-        "    KafkaEventConsumer,",
-        *(["    KafkaPublisherAdapter,"] if request_event else []),
-        ")",
     ]
+    if request_event and produced_event is not None:
+        lines.extend(
+            [
+                f"from {package}.adapters.outbound.kafka import KafkaPublisherAdapter",
+            ]
+        )
     if contracts_imports:
         lines.append(
             f"from {package}.application.contracts import " + ", ".join(sorted(contracts_imports))
         )
-    if request_event:
+    if request_event and produced_event is not None:
         lines.append(
             f"from {package}.application.use_cases.{request_event.handler_module}.handler "
             f"import {request_event.handler_class}"
         )
-    lines.extend(
-        [
-            f"from {package}.bootstrap.app import create_app",
-            f"from {package}.infrastructure.settings import Settings",
-            "",
+    dod_fixture_lines = [
+        'DOD_FIXTURE_PATH = Path(__file__).resolve().parents[1] / "fixtures" / "dod_checks.json"',
+        "_DOD_CHECKS: list[dict[str, Any]] = json.loads("
+        'DOD_FIXTURE_PATH.read_text(encoding="utf-8"))["checks"]',
+    ]
+    if context["smoke_id"] is not None:
+        smoke_constant_lines = [
+            f"SMOKE_ID = {json.dumps(context['smoke_id'])}",
+            "_SMOKE_MATCHES = [",
+            "    check",
+            "    for check in _DOD_CHECKS",
+            '    if check.get("id") == SMOKE_ID and check.get("type") == "http_smoke"',
+            "]",
+            'assert len(_SMOKE_MATCHES) == 1, "smoke DoD check missing"',
+            "_SMOKE_CHECK = _SMOKE_MATCHES[0]",
+            'SMOKE_METHOD = str(_SMOKE_CHECK["method"])',
+            'SMOKE_PATH = str(_SMOKE_CHECK["path"])',
+            'SMOKE_EXPECT_STATUS = int(_SMOKE_CHECK["expect_status"])',
+            'SMOKE_MARKER = f"sf-integration-marker-{uuid4().hex}"',
+            'SMOKE_REQUEST_TEMPLATE: Any = _SMOKE_CHECK.get("request_body")',
+            'SMOKE_CAPTURES: dict[str, str] = dict(_SMOKE_CHECK.get("capture", {}))',
+            "SMOKE_EXPECT_JSON_FIELDS: dict[str, Any] = dict(",
+            '    _SMOKE_CHECK.get("expect_json_fields", {})',
+            ")",
+        ]
+    else:
+        smoke_constant_lines = [
             f"SMOKE_METHOD = {json.dumps(smoke_method)}",
             f"SMOKE_PATH = {json.dumps(smoke_path)}",
+            f"SMOKE_ID = {json.dumps(context['smoke_id'])}",
             f"SMOKE_EXPECT_STATUS = {success_status}",
             'SMOKE_MARKER = f"sf-integration-marker-{uuid4().hex}"',
             "SMOKE_REQUEST_TEMPLATE: Any = "
@@ -935,6 +1776,15 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "SMOKE_CAPTURES: dict[str, str] = " + _json_literal(context["smoke_captures"]),
             "SMOKE_EXPECT_JSON_FIELDS: dict[str, Any] = "
             + _json_literal(context["smoke_expect_json_fields"]),
+        ]
+    lines.extend(
+        [
+            f"from {package}.bootstrap.app import create_app",
+            f"from {package}.infrastructure.settings import Settings",
+            "",
+            *dod_fixture_lines,
+            "",
+            *smoke_constant_lines,
             "RESPONSE_SCHEMA: dict[str, Any] = "
             + (_json_literal(response_schema) if response_schema is not None else "{}"),
             'RESPONSE_CONTENT_TYPE = "application/json"',
@@ -975,8 +1825,82 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
                 if consumer_result_event_type is not None
                 else "None"
             ),
-            "DOD_KAFKA_CHECKS: list[dict[str, Any]] = "
-            + _json_literal([check.model_dump(mode="json") for check in dod_kafka_checks]),
+            "DOD_KAFKA_CHECKS: list[dict[str, Any]] = [",
+            "    check",
+            "    for check in _DOD_CHECKS",
+            '    if check.get("type") == "kafka_event" and check.get("after") == SMOKE_ID',
+            "]",
+            "",
+            "",
+            "class KafkaEventConsumer:",
+            "    def __init__(",
+            "        self,",
+            "        *,",
+            "        bootstrap_servers: str,",
+            "        group_id: str,",
+            "        topics: list[str],",
+            "        poll_timeout_seconds: float = 1.0,",
+            "    ) -> None:",
+            "        config: dict[str, Any] = {",
+            '            "bootstrap.servers": bootstrap_servers,',
+            '            "group.id": group_id,',
+            '            "enable.auto.commit": False,',
+            '            "enable.auto.offset.store": False,',
+            '            "auto.offset.reset": "earliest",',
+            '            "enable.partition.eof": False,',
+            "        }",
+            "        self._consumer = Consumer(config)",
+            "        self._topics = list(topics)",
+            "        self._poll_timeout_seconds = poll_timeout_seconds",
+            "",
+            "    def start(",
+            "        self, start_offsets: dict[str, dict[int, int] | None] | None = None",
+            "    ) -> None:",
+            "        if start_offsets is None or not all(",
+            "            start_offsets.get(topic) for topic in self._topics",
+            "        ):",
+            "            self._consumer.subscribe(self._topics)",
+            "            return",
+            "        self._consumer.assign([",
+            "            TopicPartition(topic, partition, offset)",
+            "            for topic in self._topics",
+            "            for partition, offset in (start_offsets[topic] or {}).items()",
+            "        ])",
+            "",
+            "    def poll(self, timeout: float | None = None) -> Any:",
+            "        poll_timeout = (",
+            "            self._poll_timeout_seconds if timeout is None else timeout",
+            "        )",
+            "        message = self._consumer.poll(poll_timeout)",
+            "        if message is None:",
+            "            return None",
+            "        error = message.error()",
+            "        if error is not None:",
+            "            if error.code() == KafkaError.UNKNOWN_TOPIC_OR_PART:",
+            "                return None",
+            '            raise RuntimeError("event consume failed")',
+            "        raw_key = message.key()",
+            "        raw_value = message.value()",
+            "        topic = message.topic()",
+            "        partition = message.partition()",
+            "        offset = message.offset()",
+            "        if topic is None or partition is None or offset is None:",
+            '            raise RuntimeError("event consume failed")',
+            "        key_text = (",
+            '            raw_key.decode("utf-8", errors="replace")',
+            "            if raw_key is not None",
+            "            else None",
+            "        )",
+            "        return SimpleNamespace(",
+            "            topic=topic,",
+            "            partition=partition,",
+            "            offset=offset,",
+            "            key=key_text,",
+            '            value=raw_value if raw_value is not None else b"",',
+            "        )",
+            "",
+            "    def close(self) -> None:",
+            "        self._consumer.close()",
             "",
             "",
             '_TEMPLATE_REFERENCE = re.compile(r"\\$\\{([^}]+)\\}")',
@@ -1441,9 +2365,14 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "            ):",
             "                continue",
             "            # A previously validated record cannot satisfy this full filter.",
+            "        timeout_s = max(",
+            '            (float(check.get("timeout_s", 20.0)) for check in checks),',
+            "            default=20.0,",
+            "        )",
             "        record = _consume_matching(",
             "            bootstrap, [topic], key, event_type=event_type,",
             "            min_offsets=min_offsets, marker_matches=matches,",
+            "            timeout_s=timeout_s,",
             "        )",
             "        envelope = _assert_event_record_contract(",
             "            record, event_type, captures, require_dod_match=bool(checks),",
@@ -1532,7 +2461,7 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "    )",
         ]
     )
-    if request_event:
+    if request_event and produced_event is not None:
         lines.extend(
             [
                 "",
@@ -1638,4 +2567,6 @@ __all__ = [
     "integration_tests_source",
     "kafka_source",
     "metrics_source",
+    "openapi_source",
+    "runtime_tests_source",
 ]

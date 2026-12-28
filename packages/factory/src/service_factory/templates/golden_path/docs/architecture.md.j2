@@ -9,7 +9,7 @@ The service is a single uv project with a hexagonal (ports and adapters) layout 
 - `domain/` — pure domain entities, value objects and invariants with no framework or I/O dependencies.
 - `application/` — generated contracts in `contracts.py` (command and result dataclasses, handler protocols and the event publisher port) plus use-case implementations under `use_cases/`.
 - `adapters/inbound/` — HTTP adapter: Pydantic request/response models and FastAPI routes generated from the OpenAPI contract.
-- `adapters/outbound/` — Kafka adapter: producer and consumer built on `confluent-kafka`.
+- `adapters/outbound/` — Kafka adapter: producer{% if consumed_events %} and consumer{% endif %} built on `confluent-kafka`.
 - `infrastructure/` — settings (`pydantic-settings`), structured JSON logging (`structlog`), Prometheus metrics (`prometheus-client`) and problem errors.
 - `bootstrap/` — FastAPI application factory, RFC 9457 `application/problem+json` handlers, `/health/live`, `/health/ready` and `/metrics`.
 - `entrypoints/` — process and CLI entrypoints: `python -m {{ package }}.entrypoints.api`{% if consumed_events %} and `python -m {{ package }}.entrypoints.consumer`{% endif %}.
@@ -24,10 +24,25 @@ Dependencies point inward: adapters and infrastructure depend on application con
 
 Kafka records use the JSON envelope `{event_id, event_type, schema_version, source, occurred_at, data}`. `event_id` is a UUID string, `occurred_at` is an RFC 3339 UTC timestamp, and `data` conforms to the declared event payload schema. Records are keyed by the contract's key field.
 
+The producer registers a delivery callback for each record and a shared poll loop services
+callbacks. Each request waits for the positive acknowledgement of its own record with a
+bounded deadline; producer-wide flushing is reserved for shutdown. A delivery timeout
+leaves the broker outcome ambiguous, and a client retry creates a new event identifier.
+The service therefore does not guarantee end-to-end exactly-once delivery or safe
+automatic retries; consumers cannot infer a stable idempotency key from the generated
+event identifiers.
+
 ## Observability
 
 - `GET /health/live` — liveness probe.
-- `GET /health/ready` — readiness probe with a Kafka connectivity check.
-- `GET /metrics` — Prometheus exposition including `http_requests_total`, `http_request_duration_seconds`, `events_produced_total` and `events_consumed_total`.
+- `GET /health/ready` — readiness probe that checks broker metadata plus the configured output topic's partitions and leaders. With broker auto-creation enabled, the topic-scoped metadata request may create a missing output topic; with auto-creation disabled, the topic must already exist.
+- `GET /metrics` — Prometheus exposition including `http_requests_total`, `http_request_duration_seconds` and `events_produced_total`{% if consumed_events %} and `events_consumed_total`{% endif %}.
+- `GET /openapi.json` — the generated OpenAPI contract for the served API.
+
+HTTP metric labels are bounded: matched routes use their route templates, unmatched
+requests use the fixed `unmatched` route, and methods outside the supported set use
+`OTHER`. Request bodies, user identifiers and raw unmatched paths are never used as
+labels. Unhandled internal errors are recorded with status `500` before the server error
+response is produced.
 
 Logs are JSON lines on stdout written with structlog. Settings, broker endpoints, SASL credentials and other secrets are never logged; configuration is loaded only from the environment or a local `.env` file.

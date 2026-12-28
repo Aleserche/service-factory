@@ -542,6 +542,47 @@ def test_resume_rejects_previous_render_contract_test_without_mutation(
     assert state_snapshot(run_dir) == snapshot
 
 
+def test_resume_rejects_previous_render_runtime_test_without_mutation(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_dir, run_id = _approved_run(monkeypatch, tmp_path, capsys)
+    _interrupt_at_verifier(monkeypatch, run_id, capsys)
+    workspace = run_dir / "workspace" / "pingpong"
+    relative_path = "tests/integration/test_runtime_surfaces.py"
+    runtime_path = workspace / relative_path
+    current = runtime_path.read_bytes()
+    previous = current.replace(
+        b"def test_http_metric_labels_are_bounded(",
+        b"def _previous_http_metric_labels_are_bounded(",
+    )
+    assert previous != current
+    runtime_path.write_bytes(previous)
+    for manifest_path, files_key in (
+        (workspace / PROTECTED_MANIFEST_REL, "protected_files"),
+        (workspace / ".factory/render_attribution.json", "files"),
+    ):
+        document = json.loads(manifest_path.read_bytes())
+        for entry in document[files_key]:
+            if entry["path"] == relative_path:
+                entry["sha256"] = sha256_bytes(previous)
+        manifest_path.write_text(json.dumps(document), encoding="utf-8")
+    assert not check_protected_files(workspace, load_workspace_policy(workspace))
+
+    def forbidden_stage(**_: Any) -> Any:
+        pytest.fail("resume ran a stage for a previous-render runtime test")
+
+    monkeypatch.setattr(resume_module, "run_builder_stage", forbidden_stage)
+    monkeypatch.setattr(resume_module, "run_verifier_repair_stage", forbidden_stage)
+    snapshot = state_snapshot(run_dir)
+    code, _, err = resume(run_id, capsys)
+    assert code == 1
+    assert "resume_state_invalid" in err and relative_path in err
+    assert runtime_path.read_bytes() == previous
+    assert state_snapshot(run_dir) == snapshot
+
+
 def test_resume_verifier_charges_builder_against_run_iteration_limit(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

@@ -41,6 +41,11 @@ Three successful attempts out of eleven in the 2026-12-28 Docker-VM series on th
 
 Token figures cover successful attempts only and are measured provider usage for 2026-12-28; these are preliminary observations, not a statistically significant benchmark or a complete cost comparison.
 
+An independent blind review of these three services scored them 6.5, 6.3 and 6.2 and
+rejected all three (0/3 Accepted). The original verdicts remain unchanged; the
+systemic generator findings and prepared live re-evaluation protocol are documented in
+the [M01 remediation record](docs/research/m01/remediation/README.md).
+
 [Full live-run evidence](docs/live-runs/README.md) · [Machine-readable summary](docs/live-runs/summary.json)
 
 ### Reproducible offline evidence

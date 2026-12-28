@@ -83,6 +83,7 @@ class OperationView:
     response_extra_forbid: bool
     request_schema: dict[str, Any] | None
     response_schema: dict[str, Any] | None
+    responses: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -510,6 +511,15 @@ def build_render_context(
                 ),
                 request_schema=request_schema,
                 response_schema=response_schema,
+                responses=[
+                    {
+                        "status_code": response.status_code,
+                        "description": response.description,
+                        "content_type": response.content_type,
+                        "body_schema": response.body_schema,
+                    }
+                    for response in operation.responses
+                ],
             )
         )
 
@@ -586,6 +596,8 @@ def build_render_context(
     context["metrics_source"] = sources.metrics_source(context)
     context["consumer_source"] = sources.consumer_source(context)
     context["integration_tests_source"] = sources.integration_tests_source(context, spec)
+    context["openapi_source"] = sources.openapi_source(context)
+    context["runtime_tests_source"] = sources.runtime_tests_source(context)
     return context
 
 

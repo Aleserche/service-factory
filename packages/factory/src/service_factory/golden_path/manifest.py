@@ -106,7 +106,7 @@ def compute_template_files(templates_dir: Path | None = None) -> list[TemplateFi
 
 def build_template_manifest(
     *,
-    template_version: str = "0.2.0",
+    template_version: str = "0.3.0",
     templates_dir: Path | None = None,
 ) -> GoldenPathManifest:
     """Builds the manifest from the template pack on disk."""

@@ -11,13 +11,15 @@ class Settings(BaseSettings):
         env_prefix="{{ service_env_prefix }}_",
         env_file=".env",
         env_file_encoding="utf-8",
+        env_ignore_empty=True,
         extra="ignore",
         populate_by_name=True,
     )
 
     api_host: str = "0.0.0.0"
     api_port: int = 8000
-    consumer_metrics_port: int = 8001
+{% if consumed_events %}    consumer_metrics_port: int = 8001
+{% endif %}
     log_level: str = "INFO"
     kafka_bootstrap_servers: str = Field(
         default="127.0.0.1:9092",

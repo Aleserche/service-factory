@@ -35,6 +35,24 @@ _OUTPUT_EXCERPT_CHARS = 4000
 _VERIFIER_DIAGNOSTICS_CHARS = 4000
 _FACTORY_CONTRACT_TEST_NODES: tuple[str, ...] = (
     "tests.integration.test_contract::test_http_kafka_event_contract_schema",
+    "tests.integration.test_runtime_surfaces::test_kafka_publish_waits_for_per_record_ack",
+    "tests.integration.test_runtime_surfaces::"
+    "test_kafka_publish_isolated_from_foreign_pending_record",
+    "tests.integration.test_runtime_surfaces::test_kafka_publish_reports_delivery_failure",
+    "tests.integration.test_runtime_surfaces::test_kafka_publish_times_out_with_bounded_deadline",
+    "tests.integration.test_runtime_surfaces::test_kafka_publish_creates_exactly_one_record",
+    "tests.integration.test_runtime_surfaces::"
+    "test_kafka_publish_services_callbacks_through_poll_loop",
+    "tests.integration.test_runtime_surfaces::test_kafka_publish_close_flushes_and_stops_poller",
+    "tests.integration.test_runtime_surfaces::test_ready_rejects_unusable_output_topic",
+    "tests.integration.test_runtime_surfaces::test_http_metric_labels_are_bounded",
+    "tests.integration.test_runtime_surfaces::test_http_internal_errors_are_recorded",
+    "tests.integration.test_runtime_surfaces::"
+    "test_http_response_waits_for_publish_and_publishes_once",
+    "tests.integration.test_runtime_surfaces::test_http_exception_headers_are_preserved",
+    "tests.integration.test_runtime_surfaces::test_served_openapi_matches_generated_contract",
+    "tests.integration.test_runtime_surfaces::"
+    "test_env_example_loads_without_blank_validation_failure",
 )
 
 _PYTEST_INFRA_MARKERS: tuple[str, ...] = (

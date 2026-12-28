@@ -500,6 +500,7 @@ def test_public_http_contract_test_fails_on_violating_record_and_passes_on_valid
         assert args[1] == [module.EVENT_CONTRACTS[module.HTTP_EVENT_TYPE]["topic"]]
         assert kwargs["event_type"] == module.HTTP_EVENT_TYPE
         assert kwargs["min_offsets"] == boundary
+        assert kwargs["timeout_s"] == 30.0
         assert "exclude_event_type" not in kwargs
 
         invalid_records = [
@@ -1092,7 +1093,6 @@ def test_contract_consumer_starts_at_captured_offsets(
     pingpong_workspace: Path, monkeypatch: pytest.MonkeyPatch, existing_topic: bool
 ) -> None:
     with _load_contract_module(pingpong_workspace, "pingpong") as module:
-        adapter = importlib.import_module("pingpong.adapters.outbound.kafka")
         topic = "pingpong.pongs.v1"
         calls = []
 
@@ -1113,7 +1113,7 @@ def test_contract_consumer_starts_at_captured_offsets(
             def close(self) -> None:
                 pass
 
-        monkeypatch.setattr(adapter, "Consumer", BrokerConsumer)
+        monkeypatch.setattr(module, "Consumer", BrokerConsumer)
         consumer = module.KafkaEventConsumer(
             bootstrap_servers="unused", group_id="test", topics=[topic]
         )

@@ -32,6 +32,44 @@ Variables are read from the environment or a local `.env` file (see `.env.exampl
 
 Kafka bootstrap servers are read from `KAFKA_BOOTSTRAP_SERVERS` first, falling back to `{{ service_env_prefix }}_KAFKA_BOOTSTRAP_SERVERS` (default `127.0.0.1:9092`). Docker Compose uses `kafka:19092` for the API{% if consumed_events %} and consumer{% endif %} services.
 
+The `.env.example` values are valid as copied for local Compose use. Empty values are
+ignored by the settings loader, so optional entries can stay blank. Never commit a
+populated `.env`; it is excluded from Git and from the Docker build context.
+
+## Delivery semantics
+
+The HTTP success response is returned only after a positive delivery acknowledgement
+for the request's own Kafka record. Records are acknowledged independently, so an
+unrelated in-flight publish cannot turn an acknowledged request into a failure.
+
+The producer has a bounded per-record delivery deadline. If the deadline expires the
+service returns a problem response, but the broker may still accept the record; the
+delivery outcome is then ambiguous. A client retry creates a new event and correlation
+identifier, so the service does not promise end-to-end exactly-once delivery and cannot
+provide safe automatic retries. Clients must not blindly retry ambiguous failures unless
+they add an idempotency mechanism outside this contract; consumers cannot infer a stable
+idempotency key from the generated event identifiers.
+
+## Kubernetes deployment
+
+`deploy/k8s/deployment.yaml` expects an image built from this workspace and a Secret
+named `kafka-connection`. Replace the placeholder
+`factory/{{ service_name }}:placeholder` image with the image you build and push, then
+create the Secret in the target namespace:
+
+```bash
+kubectl create secret generic kafka-connection \
+  --from-literal=KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+```
+
+Add the optional SASL/TLS keys from the settings list to the same Secret when the
+broker requires them. If the broker disables topic auto-creation, create the output
+topic(s) before rollout and grant the service produce permission. The readiness probe
+checks the configured output topic metadata and partition leaders; it does not prove
+publish authorization. When broker auto-creation is enabled, the readiness metadata
+request may provision a missing output topic; when it is disabled, create the topic
+before rollout.
+
 ## Commands
 
 ```bash
