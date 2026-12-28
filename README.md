@@ -61,6 +61,22 @@ M01 verdicts stay Rejected.
 [Re-evaluation report](docs/research/m01-reevaluation/SUMMARY.md) ·
 [run evidence](docs/live-runs/m01-reevaluation/README.md)
 
+### M02 — Acceptance reliability & verification (research)
+
+Post-M01 research and factory remediation on branch `m02-acceptance-reliability`:
+three independent blinded reviewers adjudicated the shared worker-pool/probe starvation
+finding as **High** under the documented operational assumptions, so the separate
+adjudicated acceptance cohort is **0/3 Accepted** while historical M01 verdicts remain
+unchanged (original 2/3 Accepted; historical records untouched). M02 adds rubric
+v2.0.1 with calibration fixtures, independent agreement evidence, deterministic
+reproduction, fixes and mutation-tested constraints for NEW-01…08 and residual M01-F05,
+real-broker exactly-one verification, review-reuse ADR/threat-model/PoC (research only)
+and acceptance-economics methodology. No new live generation attempts were run and no
+review reuse was integrated into production acceptance.
+[Research index](docs/research/m02/README.md) ·
+[Adjudication](docs/research/m02/ADJUDICATION_REPORT.md) ·
+[Findings/RCA](docs/research/m02/FINDINGS_AND_RCA.md)
+
 [Full live-run evidence](docs/live-runs/README.md) · [Machine-readable summary](docs/live-runs/summary.json)
 
 ### Reproducible offline evidence

@@ -663,8 +663,9 @@ def _validate_openapi(
     rel: str,
     allowed_methods: Set[str],
     texts: dict[str, str],
-) -> tuple[list[ValidationFinding], list[ApiOperation]]:
+) -> tuple[list[ValidationFinding], list[ApiOperation], dict[str, str] | None]:
     findings: list[ValidationFinding] = []
+    openapi_info: dict[str, str] | None = None
     text = _read_text(path)
     if text is None:
         findings.append(
@@ -675,7 +676,7 @@ def _validate_openapi(
                 "API contract file not found or unreadable",
             )
         )
-        return findings, []
+        return findings, [], None
     texts[rel] = text
     try:
         data = yaml.safe_load(text)
@@ -688,7 +689,7 @@ def _validate_openapi(
                 _yaml_error_message(exc),
             )
         )
-        return findings, []
+        return findings, [], None
     if not isinstance(data, dict):
         findings.append(
             _finding(
@@ -698,7 +699,7 @@ def _validate_openapi(
                 "OpenAPI document must be a mapping",
             )
         )
-        return findings, []
+        return findings, [], None
 
     version = data.get("openapi")
     if not isinstance(version, str) or not _OPENAPI_VERSION_RE.fullmatch(version):
@@ -721,9 +722,11 @@ def _validate_openapi(
             )
         )
     else:
+        valid_info = True
         for field in ("title", "version"):
             value = info.get(field)
             if not isinstance(value, str) or not value.strip():
+                valid_info = False
                 findings.append(
                     _finding(
                         "contract_parse_error",
@@ -732,6 +735,11 @@ def _validate_openapi(
                         f"info.{field} must be a non-empty string",
                     )
                 )
+        if valid_info:
+            openapi_info = {
+                "title": str(info["title"]),
+                "version": str(info["version"]),
+            }
 
     for forbidden_key, feature in (
         ("security", "security"),
@@ -816,7 +824,7 @@ def _validate_openapi(
                 "paths object is required",
             )
         )
-        return findings, []
+        return findings, [], None
 
     operations: list[ApiOperation] = []
     for raw_path, path_item in paths.items():
@@ -912,7 +920,7 @@ def _validate_openapi(
                         feature=key,
                     )
                 )
-    return findings, operations
+    return findings, operations, openapi_info
 
 
 def _validate_json_schema(
@@ -1678,8 +1686,11 @@ def run_deterministic_validation(
     allowed_methods = {method.lower() for method in golden.golden_path_profile.api_methods}
     api_findings: list[ValidationFinding] = []
     operations: list[ApiOperation] = []
+    openapi_info: dict[str, str] | None = None
     if api_rel is not None and api_path is not None:
-        api_findings, operations = _validate_openapi(api_path, api_rel, allowed_methods, texts)
+        api_findings, operations, openapi_info = _validate_openapi(
+            api_path, api_rel, allowed_methods, texts
+        )
         findings.extend(api_findings)
 
     events_findings: list[ValidationFinding] = []
@@ -1742,6 +1753,7 @@ def run_deterministic_validation(
         api=sorted(operations, key=lambda op: (op.path, op.method)),
         events=sorted(events, key=lambda event: event.name),
         dod=normalized_dod,
+        openapi_info=openapi_info,
     )
     digest = compute_spec_digest(normalized)
     normalized = normalized.model_copy(update={"spec_digest": digest})

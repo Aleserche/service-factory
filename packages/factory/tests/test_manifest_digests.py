@@ -22,7 +22,7 @@ MANIFEST_PATH = (
 )
 SCHEMA_PATH = REPO_ROOT / "contracts/golden-path-manifest.schema.json"
 
-MANIFEST_DIGEST = "sha256:11188390eba026eebc31ee6e70d2accd522f0cae484a293e4d5913469408dd78"
+MANIFEST_DIGEST = "sha256:a5c470a5d9f83b07cf8ab15ced0d559e04716a7453e5f614cdce78670804d47a"
 SPEC_LIKE_DIGEST = "sha256:d5d0341546fc21a0ae35fbf6f5625c192051a71704cda0b9c7b4c9465f5b7aa0"
 PLAN_LIKE_DIGEST = "sha256:1a89beb26f6283bcbf14d3cf2d2f2f7426430a3c71d9216ac35b6cd5f9494a06"
 DOD_LIKE_DIGEST = "sha256:98c4cd621b29e60629cfb5f1db985a213fdb9bb901da4ffa026fc1bab3348ea1"
@@ -98,7 +98,7 @@ def test_template_manifest_matches_contract_schema() -> None:
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     _validate_schema(manifest_data, schema)
     assert manifest_data["schema_version"] == "1"
-    assert manifest_data["template_version"] == "0.3.0"
+    assert manifest_data["template_version"] == "0.4.0"
     assert manifest_data["golden_path_profile"] == {
         "api_version": "service-factory/v1",
         "capabilities": [
@@ -144,7 +144,7 @@ def test_template_manifest_detects_template_pack_drift(tmp_path: Path) -> None:
     templates.mkdir()
     (templates / "one.txt").write_text("one\n", encoding="utf-8")
     manifest = build_template_manifest(templates_dir=templates)
-    assert manifest.template_version == "0.3.0"
+    assert manifest.template_version == "0.4.0"
     assert check_template_manifest_matches_pack(manifest=manifest, templates_dir=templates) == []
     (templates / "one.txt").write_text("changed\n", encoding="utf-8")
     problems = check_template_manifest_matches_pack(manifest=manifest, templates_dir=templates)

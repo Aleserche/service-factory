@@ -483,14 +483,14 @@ def test_public_http_contract_test_fails_on_violating_record_and_passes_on_valid
             call_order.append("post")
             return valid_response, {"ping_id": VALID_UUID}
 
-        def fake_consume(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        def fake_consume(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
             call_order.append("consume")
             calls.append((args, kwargs))
-            return holder["record"]
+            return [holder["record"]]
 
         monkeypatch.setattr(module, "_capture_end_offsets", fake_capture_end_offsets)
         monkeypatch.setattr(module, "_post_smoke", fake_post_smoke)
-        monkeypatch.setattr(module, "_consume_matching", fake_consume)
+        monkeypatch.setattr(module, "_consume_all_matching", fake_consume)
 
         module.test_http_kafka_event_contract_schema("unused")
         assert call_order == ["capture", "post", "consume"]
@@ -704,9 +704,9 @@ def test_kafka_correlation_uses_dod_key_or_contract_key_capture(
 
         def consume(bootstrap: str, topics: list[str], key: str | None, **_: Any) -> Any:
             seen.append(key)
-            return _pingpong_record(_pingpong_envelope(module.SMOKE_MARKER))
+            return [_pingpong_record(_pingpong_envelope(module.SMOKE_MARKER))]
 
-        monkeypatch.setattr(module, "_consume_matching", consume)
+        monkeypatch.setattr(module, "_consume_all_matching", consume)
         if expected == VALID_UUID:
             module.test_http_kafka_event_contract_schema("unused")
         else:
@@ -762,7 +762,10 @@ def test_captureless_public_oracle_needs_propagated_marker(
                 pass
 
             def poll(self, timeout: float) -> Any:
-                record = next(self.queue)
+                try:
+                    record = next(self.queue)
+                except StopIteration:
+                    return None
                 polled.append(record)
                 return record
 
@@ -770,6 +773,7 @@ def test_captureless_public_oracle_needs_propagated_marker(
                 pass
 
         monkeypatch.setattr(module, "KafkaEventConsumer", FakeConsumer)
+        monkeypatch.setattr(module, "OBSERVATION_WINDOW_SECONDS", 0.02)
         if correlated:
             module.test_http_kafka_event_contract_schema("unused")
             assert polled == [other, own]
@@ -797,7 +801,7 @@ def test_captureless_fixed_dod_key_without_marker_fails_before_consuming(
         monkeypatch.setattr(module, "_capture_end_offsets", lambda *_: {})
         monkeypatch.setattr(module, "_post_smoke", lambda _: ({}, {}))
         monkeypatch.setattr(
-            module, "_consume_matching", lambda *_, **__: pytest.fail("unexpected consumption")
+            module, "_consume_all_matching", lambda *_, **__: pytest.fail("unexpected consumption")
         )
         with pytest.raises(AssertionError, match="isolated broker/topic state"):
             module.test_http_kafka_event_contract_schema("unused")
@@ -911,13 +915,19 @@ def test_oracle_decodes_wire_event_type_independently_of_declaration_name(
                 pass
 
             def poll(self, timeout: float) -> Any:
+                if getattr(self, "_sent", False):
+                    return None
+                self._sent = True
                 return _fake_kafka_message(envelope, offset=1)
 
             def close(self) -> None:
                 pass
 
         monkeypatch.setattr(module, "KafkaEventConsumer", FakeConsumer)
-        record = module._consume_matching("unused", ["pingpong.pongs.v1"], event_type="pong")
+        monkeypatch.setattr(module, "OBSERVATION_WINDOW_SECONDS", 0.02)
+        records = module._consume_all_matching("unused", ["pingpong.pongs.v1"], event_type="pong")
+        assert len(records) == 1
+        record = records[0]
         module._assert_event_record_contract(
             record, "pong", {"ping_id": VALID_UUID}, require_dod_match=True
         )
@@ -1209,7 +1219,7 @@ def test_rendered_capture_end_offsets_handles_missing_topic_and_partitions(
             module._capture_end_offsets("unused", ["watermark-errored.topic"])
 
 
-def test_consume_matching_ignores_retained_records_before_offset_boundary(
+def test_consume_all_matching_ignores_retained_records_before_offset_boundary(
     pingpong_workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with _load_contract_module(pingpong_workspace, "pingpong") as module:
@@ -1243,7 +1253,7 @@ def test_consume_matching_ignores_retained_records_before_offset_boundary(
         boundary = {"pingpong.pongs.v1": {0: 5}}
         queue[:] = [old_message]
         with pytest.raises(AssertionError):
-            module._consume_matching(
+            module._consume_all_matching(
                 "unused",
                 ["pingpong.pongs.v1"],
                 VALID_UUID,
@@ -1253,7 +1263,7 @@ def test_consume_matching_ignores_retained_records_before_offset_boundary(
             )
         assert observed_offsets == [3]
         queue[:] = [old_message, new_message]
-        record = module._consume_matching(
+        records = module._consume_all_matching(
             "unused",
             ["pingpong.pongs.v1"],
             VALID_UUID,
@@ -1261,6 +1271,8 @@ def test_consume_matching_ignores_retained_records_before_offset_boundary(
             min_offsets=boundary,
             timeout_s=0.5,
         )
+        assert len(records) == 1
+        record = records[0]
         assert record["topic"] == "pingpong.pongs.v1"
         assert record["key"] == VALID_UUID
         assert record["envelope"] == envelope
@@ -1268,7 +1280,7 @@ def test_consume_matching_ignores_retained_records_before_offset_boundary(
         observed_offsets.clear()
         queue[:] = [other_partition_message]
         with pytest.raises(AssertionError):
-            module._consume_matching(
+            module._consume_all_matching(
                 "unused",
                 ["pingpong.pongs.v1"],
                 VALID_UUID,
@@ -1279,7 +1291,7 @@ def test_consume_matching_ignores_retained_records_before_offset_boundary(
         assert observed_offsets == [10]
 
         queue[:] = [other_partition_message, new_message]
-        record = module._consume_matching(
+        records = module._consume_all_matching(
             "unused",
             ["pingpong.pongs.v1"],
             VALID_UUID,
@@ -1287,10 +1299,11 @@ def test_consume_matching_ignores_retained_records_before_offset_boundary(
             min_offsets=boundary,
             timeout_s=0.5,
         )
-        assert record["envelope"] == envelope
+        assert len(records) == 1
+        assert records[0]["envelope"] == envelope
 
         queue[:] = [absent_topic_message]
-        record = module._consume_matching(
+        records = module._consume_all_matching(
             "unused",
             ["pingpong.pongs.v1"],
             VALID_UUID,
@@ -1298,11 +1311,12 @@ def test_consume_matching_ignores_retained_records_before_offset_boundary(
             min_offsets={"pingpong.pongs.v1": None},
             timeout_s=0.5,
         )
-        assert record["envelope"] == envelope
+        assert len(records) == 1
+        assert records[0]["envelope"] == envelope
 
         queue[:] = [new_message]
         with pytest.raises(AssertionError, match="missing offset boundary"):
-            module._consume_matching(
+            module._consume_all_matching(
                 "unused",
                 ["pingpong.pongs.v1"],
                 VALID_UUID,

@@ -1,0 +1,139 @@
+{
+  "classification": {
+    "items": 7,
+    "exact_agreement": 7,
+    "exact_rate": 1.0,
+    "cohen_kappa": 1.0,
+    "disagreements": []
+  },
+  "confidence": {
+    "items": 7,
+    "exact_agreement": 6,
+    "exact_rate": 0.857143,
+    "cohen_kappa": 0.611111,
+    "disagreements": [
+      "CF-05"
+    ]
+  },
+  "blocks_acceptance": {
+    "items": 7,
+    "exact_agreement": 7,
+    "exact_rate": 1.0,
+    "cohen_kappa": 1.0,
+    "disagreements": []
+  },
+  "pairs": {
+    "CF-01": {
+      "C1": {
+        "fixture_id": "CF-01",
+        "classification": "High",
+        "confidence": "High",
+        "blocks_acceptance": true,
+        "rationale": "Forty blocked publishes reproduced liveness, readiness, and metrics timeouts beyond 3 s on the single replica, within the stated broker-slowdown load. Responses recovered when the block cleared."
+      },
+      "C2": {
+        "fixture_id": "CF-01",
+        "classification": "High",
+        "confidence": "High",
+        "blocks_acceptance": true,
+        "rationale": "With one replica, no ingress bound, 3 s probes, and 80 normal concurrent submits during a broker slowdown, 40 synchronous blocked publishes deterministically saturate the default worker pool and block liveness, readiness, and metrics past 3 s; sustained saturation causes liveness restarts. This is the rubric's worker-pool starvation availability degradation with no in-service workaround, not merely a risky pattern."
+      }
+    },
+    "CF-02": {
+      "C1": {
+        "fixture_id": "CF-02",
+        "classification": "Medium",
+        "confidence": "High",
+        "blocks_acceptance": false,
+        "rationale": "On the missing-topic path, two sequential 2 s waits can exceed both probe budgets. The impact is confined to provisioning or recovery; a retry recovers, and no ordinary-path request impact is shown."
+      },
+      "C2": {
+        "fixture_id": "CF-02",
+        "classification": "Medium",
+        "confidence": "High",
+        "blocks_acceptance": false,
+        "rationale": "The readiness path can exceed the 3 s probe and 2 s health timeout by making a second 2 s metadata call, but only during initial provisioning/recovery, with retry recovery and no demonstrated ordinary-path request, data, security, or sustained availability impact. This is a bounded, recoverable defect with narrow preconditions; Medium does not block acceptance."
+      }
+    },
+    "CF-03": {
+      "C1": {
+        "fixture_id": "CF-03",
+        "classification": "Medium",
+        "confidence": "Medium",
+        "blocks_acceptance": false,
+        "rationale": "Source evidence shows no pre-parse size cap, and a 200 KB request reached JSON parsing before validation rejected it. This establishes a resource-control weakness, but material memory or probe impact at reachable concurrency is unverified in the trusted-client deployment."
+      },
+      "C2": {
+        "fixture_id": "CF-03",
+        "classification": "Medium",
+        "confidence": "Medium",
+        "blocks_acceptance": false,
+        "rationale": "The missing pre-parse body limit is source-proven and a single 200 KB body was accepted then rejected with 422, but material resource exhaustion or probe impact was not reproduced. The service is authenticated/rate-limited at an external layer and serves trusted internal clients per the supplied assumptions, so the unverified concurrent exhaustion assumption cannot support High; the established mechanism supports a bounded Medium defect."
+      }
+    },
+    "CF-04A": {
+      "C1": {
+        "fixture_id": "CF-04A",
+        "classification": "High",
+        "confidence": "High",
+        "blocks_acceptance": true,
+        "rationale": "With one replica, no admission cap, and up to 80 concurrent publishes during a broker slowdown, shared-pool saturation is reachable. The reproduction shows all probes exceeding their 3 s budgets."
+      },
+      "C2": {
+        "fixture_id": "CF-04A",
+        "classification": "High",
+        "confidence": "High",
+        "blocks_acceptance": true,
+        "rationale": "Same code and same operational context as CF-01: one replica, no ingress limit, 3 s probes, and up to 80 concurrent publishes during broker slowdown, with reproduced starvation of all probes and liveness-restart impact. Under the supplied topology this is proven High availability degradation and blocks acceptance."
+      }
+    },
+    "CF-04B": {
+      "C1": {
+        "fixture_id": "CF-04B",
+        "classification": "Medium",
+        "confidence": "High",
+        "blocks_acceptance": false,
+        "rationale": "The verified per-process cap leaves at least 36 of 40 workers free of blocked publishes. Four-second publish delays persist during broker slowdown, but the deployment prevents the cited probe-starvation mechanism."
+      },
+      "C2": {
+        "fixture_id": "CF-04B",
+        "classification": "Medium",
+        "confidence": "High",
+        "blocks_acceptance": false,
+        "rationale": "The same blocking publish code is bounded by a verified upstream cap of 4 concurrent requests, 4 replicas, and normally at most 4 concurrent publishes; at most 4 of 40 worker threads block during a slowdown, probes retain capacity, and other replicas remain available with no probe timeout observed. Per the rubric's context-sensitivity rule, the residual limited impact is Medium, not High."
+      }
+    },
+    "CF-05": {
+      "C1": {
+        "fixture_id": "CF-05",
+        "classification": "insufficient-evidence",
+        "confidence": "Low",
+        "blocks_acceptance": false,
+        "rationale": "The produce call alone shows neither an unhandled delivery failure nor event loss at a bounded load. The callback and bounded wait were not traced, so the alleged loss mechanism remains unproven."
+      },
+      "C2": {
+        "fixture_id": "CF-05",
+        "classification": "insufficient-evidence",
+        "confidence": "High",
+        "blocks_acceptance": false,
+        "rationale": "The claim provides only a call to producer.produce() and a blanket assertion of heavy-load loss, with no line evidence of an unhandled error path, concrete failure precondition, observed loss or ambiguity impact, blast radius, recoverability, or reproduction; the supplied per-record delivery callback and bounded wait were not analyzed. Required evidence is missing, so this cannot be promoted to High or counted as a blocker."
+      }
+    },
+    "CF-06": {
+      "C1": {
+        "fixture_id": "CF-06",
+        "classification": "not-a-finding",
+        "confidence": "High",
+        "blocks_acceptance": false,
+        "rationale": "The contract promises 202 only after broker acknowledgement, documents a 503 timeout as ambiguous, and does not promise exactly-once delivery. Reproduction confirmed one produce call per request and no automatic service retry."
+      },
+      "C2": {
+        "fixture_id": "CF-06",
+        "classification": "not-a-finding",
+        "confidence": "High",
+        "blocks_acceptance": false,
+        "rationale": "Behavioral reproduction and the supplied contract refute the claimed defect: 202 is returned only after broker acknowledgement, timeout returns 503 with the outcome explicitly documented as ambiguous, the service does not promise exactly-once or safe automatic retries, one HTTP request yields one produce call, and a client retry is a new logical request with a new correlation id. The refuted duplicate-effect claim is not a finding."
+      }
+    }
+  }
+}

@@ -64,6 +64,32 @@ REQUIRED_LESSONS: dict[str, tuple[str, str]] = {
     "dod-fixture-single-source": ("embedded-dod-definition-drift", "loop"),
     "generated-operability-docs": ("kubernetes-prerequisites-undocumented", "loop"),
     "unhandled-http-500-recorded": ("unhandled-500-bypasses-metrics", "loop"),
+    "bounded-publish-and-async-probes": (
+        "worker-pool-probe-starvation",
+        "loop",
+    ),
+    "supervised-kafka-poller": ("poller-failure-unsupervised", "loop"),
+    "pre-parse-request-byte-limit": ("unbounded-request-body-before-parse", "loop"),
+    "bounded-readiness-without-topic-creation": (
+        "readiness-timeout-budget-and-side-effect",
+        "loop",
+    ),
+    "callback-ack-metrics-and-correlated-failures": (
+        "late-ack-metric-and-undifferentiated-503-logging",
+        "loop",
+    ),
+    "compose-kafka-internal-healthcheck": (
+        "compose-kafka-healthcheck-host-listener",
+        "loop",
+    ),
+    "kafka-client-log-endpoint-redaction": (
+        "native-kafka-client-endpoint-logging",
+        "loop",
+    ),
+    "contract-exactly-one-observation-window": (
+        "delivery-and-contract-tests-too-weak",
+        "loop",
+    ),
     "parallel-gate-isolation-and-fallback": ("gate-mutates-shared-workspace", "graph"),
     "parallel-evidence-order-durable": ("verifier-evidence-reordered-or-lost", "graph"),
     "approval-digest-and-scope-bound": ("stale-or-unscoped-approval-released", "graph"),

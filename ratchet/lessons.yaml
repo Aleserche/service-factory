@@ -577,3 +577,146 @@ lessons:
       - echo-chain
     boundary: verifier
     origin: "M01 Low finding remediation"
+  - id: bounded-publish-and-async-probes
+    failure_class: worker-pool-probe-starvation
+    symptom: "Blocking Kafka acknowledgement waits on synchronous routes exhaust the shared worker pool and starve liveness, readiness and metrics."
+    layer: loop
+    rule: "Publish handlers run through a bounded concurrency gate in a dedicated executor, admission failures return bounded 503, and health/metrics routes are async and isolated from publish waits."
+    enforced_by:
+      - service_factory.render.sources:http_source
+      - service_factory.render.sources:runtime_tests_source
+      - service_factory.gates.runner:_FACTORY_CONTRACT_TEST_NODES
+    regression:
+      - packages/factory/tests/test_m02_remediation.py::test_generated_m02_runtime_contract_tests_pass
+      - packages/factory/tests/test_m02_remediation.py::test_generated_m02_targeted_mutations_are_detected
+      - packages/factory/tests/test_m01_remediation.py::test_required_factory_nodes_exist_in_generated_contract_tests
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: verifier
+    origin: "M02 NEW-01 severity adjudication High"
+  - id: supervised-kafka-poller
+    failure_class: poller-failure-unsupervised
+    symptom: "A poll-loop exception silently exits the delivery callback loop while the service stays ready and publishes wait or enqueue indefinitely."
+    layer: loop
+    rule: "Poll-loop failure marks the publisher unhealthy, fails pending waiters promptly, rejects new publishes with a bounded reason, and is reflected in liveness and readiness."
+    enforced_by:
+      - service_factory.render.sources:kafka_source
+      - service_factory.render.sources:runtime_tests_source
+      - service_factory.gates.runner:_FACTORY_CONTRACT_TEST_NODES
+    regression:
+      - packages/factory/tests/test_m02_remediation.py::test_generated_m02_runtime_contract_tests_pass
+      - packages/factory/tests/test_m02_remediation.py::test_generated_m02_targeted_mutations_are_detected
+      - packages/factory/tests/test_m01_remediation.py::test_required_factory_nodes_exist_in_generated_contract_tests
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: verifier
+    origin: "M02 NEW-02 shared generator Medium"
+  - id: pre-parse-request-byte-limit
+    failure_class: unbounded-request-body-before-parse
+    symptom: "Oversized or chunked request bodies are read and JSON-parsed before field-length validation."
+    layer: loop
+    rule: "An ASGI boundary middleware buffers at most a spec-derived byte ceiling before JSON parsing, ignores untrusted Content-Length for streamed bodies, and returns a 413 problem response."
+    enforced_by:
+      - service_factory.render.renderer:render_workspace
+      - service_factory.render.spec_surfaces:_request_body_limit_bytes
+      - service_factory.render.sources:runtime_tests_source
+      - service_factory.gates.runner:_FACTORY_CONTRACT_TEST_NODES
+    regression:
+      - packages/factory/tests/test_m02_remediation.py::test_generated_m02_runtime_contract_tests_pass
+      - packages/factory/tests/test_m02_remediation.py::test_generated_m02_targeted_mutations_are_detected
+      - packages/factory/tests/test_m02_remediation.py::test_generated_request_body_limit_has_escaped_field_headroom
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: verifier
+    origin: "M02 NEW-03 shared generator Medium"
+  - id: bounded-readiness-without-topic-creation
+    failure_class: readiness-timeout-budget-and-side-effect
+    symptom: "Readiness performs multiple sequential full-timeout metadata calls, may exceed probe budgets and requests a missing topic by name, potentially creating it."
+    layer: loop
+    rule: "Readiness makes one read-only metadata lookup under a single bounded deadline shorter than probe timeouts, validates every output topic and partition leader, and is executed off the event loop in a bounded executor."
+    enforced_by:
+      - service_factory.render.sources:kafka_source
+      - service_factory.render.sources:runtime_tests_source
+      - service_factory.render.renderer:render_workspace
+      - service_factory.gates.runner:_FACTORY_CONTRACT_TEST_NODES
+    regression:
+      - packages/factory/tests/test_m02_remediation.py::test_generated_m02_runtime_contract_tests_pass
+      - packages/factory/tests/test_m02_remediation.py::test_generated_m02_targeted_mutations_are_detected
+      - packages/factory/tests/test_m02_remediation.py::test_generated_readiness_and_request_limit_surfaces_cover_multi_topic
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: verifier
+    origin: "M02 NEW-04 shared generator Medium"
+  - id: callback-ack-metrics-and-correlated-failures
+    failure_class: late-ack-metric-and-undifferentiated-503-logging
+    symptom: "Late broker acknowledgements are not counted, publish 503 responses share one log event, and logs lack the response trace id or bounded failure reason."
+    layer: loop
+    rule: "Positive delivery callbacks increment events_produced_total independently of HTTP waits, publish failures use a bounded reason allowlist and trace_id-correlated log, and failures are counted with bounded labels."
+    enforced_by:
+      - service_factory.render.sources:kafka_source
+      - service_factory.render.sources:metrics_source
+      - service_factory.render.sources:runtime_tests_source
+      - service_factory.gates.runner:_FACTORY_CONTRACT_TEST_NODES
+    regression:
+      - packages/factory/tests/test_m02_remediation.py::test_generated_m02_runtime_contract_tests_pass
+      - packages/factory/tests/test_m02_remediation.py::test_generated_m02_targeted_mutations_are_detected
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: verifier
+    origin: "M02 NEW-05 shared generator Medium/Low"
+  - id: compose-kafka-internal-healthcheck
+    failure_class: compose-kafka-healthcheck-host-listener
+    symptom: "The Compose Kafka healthcheck targets localhost:9092, a listener that advertises a random host-mapped endpoint rather than the internal Docker listener."
+    layer: loop
+    rule: "Compose Kafka healthcheck uses the internal DOCKER listener kafka:19092, disables implicit broker topic creation, and provisions output topics with an explicit kafka-init service before API/consumer startup."
+    enforced_by:
+      - service_factory.render.renderer:render_workspace
+      - service_factory.render.spec_surfaces:build_render_context
+    regression:
+      - packages/factory/tests/test_m02_remediation.py::test_compose_healthcheck_and_topic_provisioning
+      - packages/factory/tests/test_m02_remediation.py::test_compose_healthcheck_mutation_is_detected
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: null
+    origin: "M02 NEW-07 source hardening (retained G7 contradicted original failure claim)"
+  - id: kafka-client-log-endpoint-redaction
+    failure_class: native-kafka-client-endpoint-logging
+    symptom: "Native Kafka client diagnostics can emit broker host:port endpoints despite application logging promises."
+    layer: loop
+    rule: "Generated logging installs a handler-level endpoint redaction filter for native Kafka diagnostics and tests host:port and bootstrap.servers redaction."
+    enforced_by:
+      - service_factory.render.renderer:render_workspace
+      - service_factory.render.sources:runtime_tests_source
+      - service_factory.gates.runner:_FACTORY_CONTRACT_TEST_NODES
+    regression:
+      - packages/factory/tests/test_m02_remediation.py::test_generated_m02_runtime_contract_tests_pass
+      - packages/factory/tests/test_m02_remediation.py::test_generated_m02_targeted_mutations_are_detected
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: verifier
+    origin: "M02 NEW-08 shared generator Low"
+  - id: contract-exactly-one-observation-window
+    failure_class: delivery-and-contract-tests-too-weak
+    symptom: "The real-broker contract test stops at the first matching Kafka record and never verifies the correlated record count over a bounded window."
+    layer: loop
+    rule: "Kafka contract verification starts at controlled offsets, matches a unique correlation identity, collects correlated records across partitions through a bounded window, validates contracts, and asserts exactly one."
+    enforced_by:
+      - service_factory.render.sources:integration_tests_source
+      - service_factory.gates.runner:_FACTORY_CONTRACT_TEST_NODES
+    regression:
+      - packages/factory/tests/test_m02_remediation.py::test_contract_verifier_rejects_duplicates_wrong_key_wrong_topic_and_delayed_duplicate
+      - packages/factory/tests/test_m02_remediation.py::test_contract_verifier_count_check_mutation_is_detected
+      - packages/factory/tests/test_m02_remediation.py::test_m02_contract_test_verifier_source_has_observation_window_and_count_assertion
+      - packages/factory/tests/test_m01_remediation.py::test_targeted_mutations_are_detected
+    fixtures:
+      - pingpong
+      - echo-chain
+    boundary: verifier
+    origin: "M02 residual M01-F05 verification gap"

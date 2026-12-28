@@ -101,6 +101,10 @@ def contracts_source(context: dict[str, Any]) -> str:
         "",
         "class EventPublishError(RuntimeError):",
         '    """Raised when an event cannot be published to the broker."""',
+        "",
+        '    def __init__(self, message: str, *, reason: str = "publish_failed") -> None:',
+        "        super().__init__(message)",
+        "        self.reason = reason",
     ]
     for chunk in chunks:
         lines.extend(["", ""])
@@ -127,10 +131,10 @@ def _pydantic_model_block(name: str, fields: list[FieldView], *, extra_forbid: b
 def http_source(context: dict[str, Any]) -> str:
     package: str = context["package"]
     operations: list[OperationView] = context["operations"]
-    type_names: set[str] = set()
+    type_names: set[str] = {"Any"}
     uses_config = False
     uses_field = False
-    contracts_imports: set[str] = {"EventPublisher"}
+    contracts_imports: set[str] = {"EventPublishError", "EventPublisher"}
     use_case_imports: set[tuple[str, str]] = set()
     chunks: list[list[str]] = []
 
@@ -163,8 +167,61 @@ def http_source(context: dict[str, Any]) -> str:
         contracts_imports.add(operation.command_class)
         use_case_imports.add((operation.handler_module, operation.handler_class))
 
+    gate_lines = [
+        "class PublishGate:",
+        '    """Bounded admission and dedicated executor for blocking handlers."""',
+        "",
+        "    def __init__(",
+        "        self, *, max_concurrency: int, admission_timeout_seconds: float",
+        "    ) -> None:",
+        "        self._admission_timeout_seconds = admission_timeout_seconds",
+        "        self._semaphore = asyncio.Semaphore(max_concurrency)",
+        "        self._executor = ThreadPoolExecutor(",
+        '            max_workers=max_concurrency, thread_name_prefix="publish"',
+        "        )",
+        "        self._closed = False",
+        "",
+        "    async def run(self, function: Callable[..., Any], *args: Any) -> Any:",
+        "        if self._closed:",
+        '            raise EventPublishError("event publish failed", reason="publisher_failed")',
+        "        try:",
+        "            await asyncio.wait_for(",
+        "                self._semaphore.acquire(),",
+        "                timeout=self._admission_timeout_seconds,",
+        "            )",
+        "        except TimeoutError:",
+        '            raise EventPublishError("event publish overloaded", '
+        'reason="overload") from None',
+        "        loop = asyncio.get_running_loop()",
+        "        try:",
+        "            future = loop.run_in_executor(self._executor, function, *args)",
+        "        except Exception:",
+        "            self._semaphore.release()",
+        "            raise",
+        "",
+        "        def _release(_future: Any) -> None:",
+        "            try:",
+        "                loop.call_soon_threadsafe(self._semaphore.release)",
+        "            except RuntimeError:",
+        "                pass",
+        "",
+        "        future.add_done_callback(_release)",
+        "        return await asyncio.shield(future)",
+        "",
+        "    def close(self) -> None:",
+        "        self._closed = True",
+        "        self._executor.shutdown(wait=True, cancel_futures=True)",
+        "",
+        "    async def aclose(self) -> None:",
+        "        self._closed = True",
+        "        await asyncio.to_thread(",
+        "            self._executor.shutdown, wait=True, cancel_futures=True",
+        "        )",
+    ]
+    chunks.append(gate_lines)
+
     router_lines = [
-        "def create_router(publisher: EventPublisher) -> APIRouter:",
+        "def create_router(publisher: EventPublisher, gate: PublishGate) -> APIRouter:",
         "    router = APIRouter()",
     ]
     for operation in operations:
@@ -183,7 +240,7 @@ def http_source(context: dict[str, Any]) -> str:
         router_lines.append(f"    @router.{operation.method.lower()}({decorator_args})")
         if operation.request_model is not None:
             router_lines.append(
-                f"    def {operation.use_case}(body: {operation.request_model}) -> "
+                f"    async def {operation.use_case}(body: {operation.request_model}) -> "
                 f"{operation.response_model}:"
             )
             if operation.request_fields:
@@ -194,9 +251,11 @@ def http_source(context: dict[str, Any]) -> str:
             else:
                 router_lines.append(f"        command = {operation.command_class}()")
         else:
-            router_lines.append(f"    def {operation.use_case}() -> {operation.response_model}:")
+            router_lines.append(
+                f"    async def {operation.use_case}() -> {operation.response_model}:"
+            )
             router_lines.append(f"        command = {operation.command_class}()")
-        router_lines.append(f"        result = {handler_var}.handle(command)")
+        router_lines.append(f"        result = await gate.run({handler_var}.handle, command)")
         if operation.result_fields:
             result_args = ", ".join(
                 f"{field.name}=result.{field.name}" for field in operation.result_fields
@@ -214,28 +273,32 @@ def http_source(context: dict[str, Any]) -> str:
         "",
         "from __future__ import annotations",
         "",
+        "import asyncio",
+        "from collections.abc import Callable",
+        "from concurrent.futures import ThreadPoolExecutor",
+        "from typing import " + ", ".join(sorted(type_names)),
+        "",
+        "from fastapi import APIRouter",
+        "from pydantic import "
+        + ", ".join(
+            sorted(
+                [
+                    "BaseModel",
+                    *(["ConfigDict"] if uses_config else []),
+                    *(["Field"] if uses_field else []),
+                ]
+            )
+        ),
+        "",
+        f"from {package}.application.contracts import "
+        + ", ".join(sorted(contracts_imports, key=str.lower)),
     ]
-    if type_names:
-        lines.append("from typing import " + ", ".join(sorted(type_names)))
-        lines.append("")
-    lines.append("from fastapi import APIRouter")
-    pydantic_imports = ["BaseModel"]
-    if uses_config:
-        pydantic_imports.append("ConfigDict")
-    if uses_field:
-        pydantic_imports.append("Field")
-    lines.append("from pydantic import " + ", ".join(sorted(pydantic_imports)))
-    lines.append("")
-    lines.append(
-        f"from {package}.application.contracts import " + ", ".join(sorted(contracts_imports))
-    )
     for module, handler_class in sorted(use_case_imports):
         lines.append(
             f"from {package}.application.use_cases.{module}.handler import {handler_class}"
         )
     for chunk in chunks:
-        lines.extend(["", ""])
-        lines.extend(chunk)
+        lines.extend(["", "", *chunk])
     lines.append("")
     return "\n".join(lines)
 
@@ -272,7 +335,9 @@ def kafka_source(context: dict[str, Any]) -> str:
     schema_map = {event.name: event.payload_schema for event in events}
     import_lines = [
         "import json",
+        "import logging",
         "import threading",
+        "import time",
         "from dataclasses import asdict, dataclass"
         if has_consumer
         else "from dataclasses import asdict",
@@ -280,6 +345,7 @@ def kafka_source(context: dict[str, Any]) -> str:
         "from typing import Any",
         "from uuid import uuid4",
         "",
+        "import structlog",
         (
             "from confluent_kafka import Consumer, KafkaError, Producer, TopicPartition"
             if has_consumer
@@ -302,6 +368,9 @@ def kafka_source(context: dict[str, Any]) -> str:
         *output_topic_lines,
         "",
         *const_lines,
+        "",
+        "logger = structlog.get_logger(__name__)",
+        '_KAFKA_LOGGER = logging.getLogger("confluent_kafka")',
     ]
     if has_consumer:
         source_lines.extend(
@@ -452,9 +521,12 @@ def kafka_source(context: dict[str, Any]) -> str:
             "        self._config = config",
             "        self._admin_config = admin_config",
             "        self._delivery_timeout_seconds = delivery_timeout_seconds",
-            "        self._producer = Producer(config)",
+            "        self._producer = Producer(config, logger=_KAFKA_LOGGER)",
             "        self._admin_client: Any = None",
             "        self._admin_lock = threading.Lock()",
+            "        self._pending_lock = threading.Lock()",
+            "        self._pending: set[_Delivery] = set()",
+            "        self._poller_failed = threading.Event()",
             "        self._stop_event = threading.Event()",
             "        self._poller = threading.Thread(",
             '            target=self._poll_loop, name="kafka-delivery-poller", daemon=True',
@@ -466,21 +538,48 @@ def kafka_source(context: dict[str, Any]) -> str:
             "            try:",
             "                self._producer.poll(0.05)",
             "            except Exception:",
+            '                logger.error("kafka_poller_failed")',
+            "                self._poller_failed.set()",
+            "                self._fail_pending()",
             "                return",
+            "",
+            "    def _fail_pending(self) -> None:",
+            "        with self._pending_lock:",
+            "            pending = list(self._pending)",
+            "            self._pending.clear()",
+            "        for delivery in pending:",
+            '            delivery.complete(RuntimeError("publisher unavailable"))',
+            "",
+            "    def is_healthy(self) -> bool:",
+            "        return not self._poller_failed.is_set()",
             "",
             "    def _metadata_client(self) -> Any:",
             "        with self._admin_lock:",
             "            if self._admin_client is None:",
-            "                self._admin_client = AdminClient(self._admin_config)",
+            "                self._admin_client = AdminClient(\n"
+            "                    self._admin_config, logger=_KAFKA_LOGGER\n"
+            "                )",
             "            return self._admin_client",
             "",
-            "    def _publish(self, event_type: str, data: dict[str, Any], *, key: str) -> None:",
+            "    def _publish(\n"
+            "        self, event_type: str, data: dict[str, Any], *, key: str\n"
+            "    ) -> None:",
             "        topic = EVENT_TOPICS[event_type]",
             "        payload = encode_envelope(build_envelope(event_type, data))",
             "        delivery = _Delivery()",
+            "        with self._pending_lock:",
+            "            if self._poller_failed.is_set():",
+            "                raise EventPublishError(",
+            '                    "event publish failed", reason="publisher_failed"',
+            "                )",
+            "            self._pending.add(delivery)",
             "",
             "        def on_delivery(err: Any, _msg: Any) -> None:",
+            "            if err is None:",
+            "                record_event_produced(topic=topic, event=event_type)",
             "            delivery.complete(err)",
+            "            with self._pending_lock:",
+            "                self._pending.discard(delivery)",
             "",
             "        try:",
             "            self._producer.produce(",
@@ -490,32 +589,46 @@ def kafka_source(context: dict[str, Any]) -> str:
             "                on_delivery=on_delivery,",
             "            )",
             "        except Exception as exc:",
-            '            raise EventPublishError("event publish failed") from exc',
+            "            with self._pending_lock:",
+            "                self._pending.discard(delivery)",
+            '            raise EventPublishError("event publish failed", '
+            'reason="produce_error") from exc',
+            "        if self._poller_failed.is_set():",
+            "            with self._pending_lock:",
+            "                self._pending.discard(delivery)",
+            "            raise EventPublishError(",
+            '                "event publish failed", reason="publisher_failed"',
+            "            )",
             "        if not delivery.done.wait(self._delivery_timeout_seconds):",
-            '            raise EventPublishError("event publish timed out")',
+            "            with self._pending_lock:",
+            "                self._pending.discard(delivery)",
+            "            raise EventPublishError("
+            '"event publish timed out", reason="delivery_timeout")',
             "        if delivery.error is not None:",
-            '            raise EventPublishError("event publish failed")',
-            "        record_event_produced(topic=topic, event=event_type)",
+            "            reason = (",
+            '                "publisher_failed" if self._poller_failed.is_set() '
+            'else "delivery_error"',
+            "            )",
+            '            raise EventPublishError("event publish failed", reason=reason)',
             "",
-            "    def ping(self, timeout: float = 2.0) -> None:",
+            "    def ping(self, timeout: float = 1.0) -> None:",
+            "        if self._poller_failed.is_set():",
+            '            raise RuntimeError("event broker unavailable")',
+            "        deadline = time.monotonic() + max(0.0, float(timeout))",
+            "        remaining = deadline - time.monotonic()",
+            "        if remaining <= 0:",
+            '            raise RuntimeError("event broker unavailable")',
             "        try:",
-            "            metadata = self._metadata_client().list_topics(timeout=timeout)",
+            "            metadata = self._metadata_client().list_topics(timeout=remaining)",
             "            topics = metadata.topics",
             "        except Exception as exc:",
             '            raise RuntimeError("event broker unavailable") from exc',
             "        for topic in OUTPUT_TOPICS:",
             "            topic_metadata = topics.get(topic)",
-            "            if topic_metadata is None:",
-            "                try:",
-            "                    scoped = self._metadata_client().list_topics(",
-            "                        topic=topic, timeout=timeout",
-            "                    )",
-            "                    topics.update(scoped.topics)",
-            "                    topic_metadata = topics.get(topic)",
-            "                except Exception as exc:",
-            '                    raise RuntimeError("event broker unavailable") from exc',
-            '            if topic_metadata is None or getattr(topic_metadata, "error", None) '
-            "is not None:",
+            "            if (",
+            "                topic_metadata is None",
+            '                or getattr(topic_metadata, "error", None) is not None',
+            "            ):",
             '                raise RuntimeError("event broker unavailable")',
             '            partitions = getattr(topic_metadata, "partitions", None)',
             "            if not isinstance(partitions, dict) or not partitions:",
@@ -526,12 +639,15 @@ def kafka_source(context: dict[str, Any]) -> str:
             '                leader = getattr(partition_metadata, "leader", None)',
             "                if not isinstance(leader, int) or leader < 0:",
             '                    raise RuntimeError("event broker unavailable")',
+            "        if self._poller_failed.is_set():",
+            '            raise RuntimeError("event broker unavailable")',
             "",
             "    def close(self) -> None:",
             "        self._stop_event.set()",
             "        if self._poller.is_alive():",
             "            self._poller.join(timeout=2.0)",
             "        self._producer.flush(5.0)",
+            "        self._fail_pending()",
         ]
     )
     for event in events:
@@ -577,7 +693,7 @@ def kafka_source(context: dict[str, Any]) -> str:
                 '            config["sasl.username"] = sasl_username',
                 "        if sasl_password:",
                 '            config["sasl.password"] = sasl_password',
-                "        self._consumer = Consumer(config)",
+                "        self._consumer = Consumer(config, logger=_KAFKA_LOGGER)",
                 "        self._topics = list(topics)",
                 "        self._poll_timeout_seconds = poll_timeout_seconds",
                 "",
@@ -687,6 +803,14 @@ def metrics_source(context: dict[str, Any]) -> str:
         'UNMATCHED_ROUTE = "unmatched"',
         'UNKNOWN_METHOD = "OTHER"',
         'UNKNOWN_STATUS = "unknown"',
+        "PUBLISH_FAILURE_REASONS = (",
+        '    "delivery_timeout",',
+        '    "delivery_error",',
+        '    "produce_error",',
+        '    "publisher_failed",',
+        '    "overload",',
+        '    "publish_failed",',
+        ")",
         f"EVENT_NAMES = {event_names}",
         f"HTTP_SERIES = [{http_series}]",
         f"EVENT_SERIES = [{event_series}]",
@@ -707,6 +831,12 @@ def metrics_source(context: dict[str, Any]) -> str:
         '    "events_produced_total",',
         '    "Events produced total.",',
         '    ("service", "topic", "event"),',
+        "    registry=REGISTRY,",
+        ")",
+        "event_publish_failures_total = Counter(",
+        '    "event_publish_failures_total",',
+        '    "Event publish failures total.",',
+        '    ("service", "reason"),',
         "    registry=REGISTRY,",
         ")",
     ]
@@ -762,6 +892,16 @@ def metrics_source(context: dict[str, Any]) -> str:
             "def record_event_produced(*, topic: str, event: str) -> None:",
             "    events_produced_total.labels(",
             "        service=SERVICE_NAME, topic=topic, event=event",
+            "    ).inc()",
+            "",
+            "",
+            "def normalize_publish_failure_reason(reason: str) -> str:",
+            '    return reason if reason in PUBLISH_FAILURE_REASONS else "publish_failed"',
+            "",
+            "",
+            "def record_publish_failure(*, reason: str) -> None:",
+            "    event_publish_failures_total.labels(",
+            "        service=SERVICE_NAME, reason=normalize_publish_failure_reason(reason)",
             "    ).inc()",
             "",
             "",
@@ -1018,7 +1158,10 @@ def openapi_source(context: dict[str, Any]) -> str:
         paths.setdefault(operation.path, {})[operation.method.lower()] = operation_document
     document = {
         "openapi": "3.1.0",
-        "info": {"title": f"{service_name} API", "version": "0.1.0"},
+        "info": {
+            "title": context.get("openapi_title") or f"{service_name} API",
+            "version": context.get("openapi_version") or "0.1.0",
+        },
         "paths": paths,
     }
     return "\n".join(
@@ -1041,6 +1184,7 @@ _RUNTIME_TEMPLATE = r'''"""Factory-owned runtime contract tests for generated se
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import threading
 import time
@@ -1082,6 +1226,7 @@ class _FakeProducer:
         self.flush_never: set[str] = set()
         self.queued: list[tuple[Any, Any]] = []
         self.flush_calls = 0
+        self.poll_error: Exception | None = None
         self.lock = threading.Lock()
 
     def produce(
@@ -1131,6 +1276,8 @@ class _FakeProducer:
 
     def poll(self, timeout: float = 0.0) -> int:
         del timeout
+        if self.poll_error is not None:
+            raise self.poll_error
         with self.lock:
             queued = self.queued
             self.queued = []
@@ -1176,9 +1323,10 @@ class _StubPublisher:
 
 
 class _RecordingPublisher:
-    def __init__(self, *, block: bool = False) -> None:
+    def __init__(self, *, block: bool = False, fail_reason: str | None = None) -> None:
         self.calls: list[tuple[str, str]] = []
         self.block = block
+        self.fail_reason = fail_reason
         self.started = threading.Event()
         self.release = threading.Event()
 
@@ -1191,6 +1339,8 @@ class _RecordingPublisher:
     def _record(self, method: str, key: str) -> None:
         self.calls.append((method, key))
         self.started.set()
+        if self.fail_reason is not None:
+            raise EventPublishError("event publish failed", reason=self.fail_reason)
         if self.block and not self.release.wait(2.0):
             raise RuntimeError("test publisher was not released")
 
@@ -1198,22 +1348,33 @@ __PUBLISH_METHODS__
 
 
 def _make_adapter(
-    monkeypatch: pytest.MonkeyPatch, *, timeout: float = 1.0, metadata: Any = None
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    timeout: float = 1.0,
+    metadata: Any = None,
+    metrics: list[dict[str, Any]] | None = None,
 ) -> tuple[Any, _FakeProducer]:
     holder: dict[str, _FakeProducer] = {}
 
-    def producer_factory(config: dict[str, Any]) -> _FakeProducer:
+    def producer_factory(config: dict[str, Any], **_: Any) -> _FakeProducer:
         fake = _FakeProducer(config)
         holder["fake"] = fake
         return fake
 
     monkeypatch.setattr(kafka_module, "Producer", producer_factory)
-    monkeypatch.setattr(kafka_module, "record_event_produced", lambda **_: None)
+    if metrics is not None:
+        monkeypatch.setattr(
+            kafka_module,
+            "record_event_produced",
+            lambda **kwargs: metrics.append(kwargs),
+        )
+    else:
+        monkeypatch.setattr(kafka_module, "record_event_produced", lambda **_: None)
     if metadata is not None:
         monkeypatch.setattr(
             kafka_module,
             "AdminClient",
-            lambda config: _FakeAdminClient(config, metadata),
+            lambda config, **_: _FakeAdminClient(config, metadata),
         )
     adapter = kafka_module.KafkaPublisherAdapter(
         bootstrap_servers="unused", delivery_timeout_seconds=timeout
@@ -1245,6 +1406,15 @@ def _wait_for_record(fake: _FakeProducer, key: str, timeout: float = 2.0) -> Non
                 return
         time.sleep(0.01)
     raise AssertionError(f"record {key!r} was not produced")
+
+
+def _wait_until(predicate: Any, timeout: float = 2.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return
+        time.sleep(0.01)
+    raise AssertionError("condition was not satisfied before deadline")
 
 
 def test_kafka_publish_waits_for_per_record_ack(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1481,10 +1651,11 @@ def test_http_metric_labels_are_bounded() -> None:
 def _run_asgi(app: Any, action: Any) -> Any:
     async def run() -> Any:
         transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
-        async with httpx.AsyncClient(
-            transport=transport, base_url="http://testserver"
-        ) as client:
-            return await action(client)
+        async with app.router.lifespan_context(app):
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://testserver"
+            ) as client:
+                return await action(client)
 
     return asyncio.run(run())
 
@@ -1569,7 +1740,366 @@ def test_http_exception_headers_are_preserved() -> None:
 
 def test_served_openapi_matches_generated_contract() -> None:
     app = create_app(_test_settings(), publisher=cast(Any, _StubPublisher()))
-    assert app.openapi() == OPENAPI_CONTRACT
+
+    async def action(client: httpx.AsyncClient) -> httpx.Response:
+        return await client.get("/openapi.json")
+
+    response = _run_asgi(app, action)
+    assert response.status_code == 200
+    assert response.json() == OPENAPI_CONTRACT
+
+
+def test_kafka_poller_failure_fails_pending_readiness_and_new_publishes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter, fake = _make_adapter(monkeypatch, timeout=5.0)
+    try:
+        thread, outcome = _start_publish(adapter, "pending-failure")
+        _wait_for_record(fake, "pending-failure")
+        fake.poll_error = RuntimeError("injected poll failure")
+        _wait_until(lambda: not adapter.is_healthy())
+        started = time.monotonic()
+        with pytest.raises(RuntimeError):
+            adapter.ping()
+        thread.join(1.0)
+        assert not thread.is_alive()
+        assert isinstance(outcome.get("error"), EventPublishError)
+        assert outcome["error"].reason == "publisher_failed"
+        assert time.monotonic() - started < 2.0
+        with pytest.raises(EventPublishError) as raised:
+            adapter._publish(PRIMARY_EVENT_NAME, {}, key="after-failure")
+        assert raised.value.reason == "publisher_failed"
+        assert not any(record.key == "after-failure" for record in fake.records)
+    finally:
+        adapter.close()
+
+
+def test_ready_uses_one_bounded_metadata_call_without_topic_lookup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[str | None, float]] = []
+
+    class SlowMissingAdmin:
+        def __init__(self, config: dict[str, Any], **_: Any) -> None:
+            del config
+
+        def list_topics(self, topic: str | None = None, timeout: float = -1.0) -> Any:
+            calls.append((topic, timeout))
+            return SimpleNamespace(topics={})
+
+    monkeypatch.setattr(
+        kafka_module, "Producer", lambda config, **_: _FakeProducer(config)
+    )
+    monkeypatch.setattr(kafka_module, "record_event_produced", lambda **_: None)
+    monkeypatch.setattr(kafka_module, "AdminClient", SlowMissingAdmin)
+    adapter = kafka_module.KafkaPublisherAdapter(
+        bootstrap_servers="unused", delivery_timeout_seconds=0.5
+    )
+    try:
+        with pytest.raises(RuntimeError):
+            adapter.ping(timeout=0.2)
+        assert len(calls) == 1
+        assert calls[0][0] is None
+        assert 0.0 < calls[0][1] <= 0.2
+    finally:
+        adapter.close()
+
+
+def test_kafka_publish_counts_late_acknowledgement_in_callback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    metrics: list[dict[str, Any]] = []
+    adapter, fake = _make_adapter(monkeypatch, timeout=0.1, metrics=metrics)
+    try:
+        thread, outcome = _start_publish(adapter, "late-ack")
+        thread.join(1.0)
+        assert isinstance(outcome.get("error"), EventPublishError)
+        assert outcome["error"].reason == "delivery_timeout"
+        assert metrics == []
+        fake.deliver("late-ack")
+        assert len(metrics) == 1
+        assert metrics[0]["event"] == PRIMARY_EVENT_NAME
+    finally:
+        adapter.close()
+
+
+def test_http_liveness_metrics_and_overload_are_bounded_under_publish_load() -> None:
+    publisher = _RecordingPublisher(block=True)
+    settings = Settings(
+        api_host="127.0.0.1",
+        api_port=8000,
+        log_level="WARNING",
+        kafka_bootstrap_servers="127.0.0.1:9092",
+        publish_max_concurrency=1,
+        publish_admission_timeout_seconds=0.05,
+        readiness_timeout_seconds=0.2,
+    )
+    app = create_app(settings, publisher=cast(Any, publisher))
+
+    async def action(
+        client: httpx.AsyncClient,
+    ) -> tuple[httpx.Response, httpx.Response, httpx.Response]:
+        kwargs: dict[str, Any] = {}
+        if SMOKE_REQUEST_BODY is not None:
+            kwargs["json"] = SMOKE_REQUEST_BODY
+        first = asyncio.create_task(
+            client.request(SMOKE_METHOD, SMOKE_PATH, **kwargs)
+        )
+        assert await asyncio.to_thread(publisher.started.wait, 2.0)
+        started = time.monotonic()
+        overloaded = await client.request(SMOKE_METHOD, SMOKE_PATH, **kwargs)
+        assert time.monotonic() - started < 1.0
+        live_started = time.monotonic()
+        live = await asyncio.wait_for(client.get("/health/live"), timeout=0.5)
+        metrics_response = await asyncio.wait_for(client.get("/metrics"), timeout=0.5)
+        assert time.monotonic() - live_started < 1.0
+        publisher.release.set()
+        accepted = await asyncio.wait_for(first, timeout=2.0)
+        assert accepted.status_code == SMOKE_EXPECTED_STATUS
+        return live, metrics_response, overloaded
+
+    live, metrics_response, overloaded = _run_asgi(app, action)
+    assert live.status_code == 200
+    assert metrics_response.status_code == 200
+    assert overloaded.status_code == 503
+    assert overloaded.headers.get("content-type", "").startswith("application/problem+json")
+
+
+def test_http_request_size_enforced_before_parsing_including_chunked_and_bad_length() -> None:
+    publisher = _RecordingPublisher(block=False)
+    settings = Settings(
+        api_host="127.0.0.1",
+        api_port=8000,
+        log_level="WARNING",
+        kafka_bootstrap_servers="127.0.0.1:9092",
+        max_request_body_bytes=256,
+    )
+    app = create_app(settings, publisher=cast(Any, publisher))
+
+    async def action(client: httpx.AsyncClient) -> None:
+        payload = dict(SMOKE_REQUEST_BODY or {})
+        if payload:
+            first_key = next(iter(payload))
+            payload[first_key] = "a" * 1000
+        else:
+            payload = {"value": "a" * 1000}
+        oversized_body = json.dumps(payload).encode("utf-8")
+        oversized = await client.request(
+            SMOKE_METHOD,
+            SMOKE_PATH,
+            content=oversized_body,
+            headers={"content-type": "application/json"},
+        )
+        assert oversized.status_code == 413
+        assert oversized.headers.get("content-type", "").startswith("application/problem+json")
+        assert oversized.headers.get("connection") == "close"
+        assert oversized.json().get("code") == "request_too_large"
+
+        async def chunks():
+            yield oversized_body[:12]
+            yield oversized_body[12:]
+
+        chunked = await client.request(
+            SMOKE_METHOD,
+            SMOKE_PATH,
+            content=chunks(),
+            headers={"content-type": "application/json"},
+        )
+        assert chunked.status_code == 413
+
+        valid_body = json.dumps(SMOKE_REQUEST_BODY).encode("utf-8")
+        invalid_length_oversized = await client.request(
+            SMOKE_METHOD,
+            SMOKE_PATH,
+            content=oversized_body,
+            headers={"content-type": "application/json", "content-length": "not-a-number"},
+        )
+        assert invalid_length_oversized.status_code == 413
+        invalid_length_valid = await client.request(
+            SMOKE_METHOD,
+            SMOKE_PATH,
+            content=valid_body,
+            headers={"content-type": "application/json", "content-length": "not-a-number"},
+        )
+        assert invalid_length_valid.status_code == SMOKE_EXPECTED_STATUS
+
+        boundary = valid_body + b" " * (256 - len(valid_body))
+        accepted = await client.request(
+            SMOKE_METHOD,
+            SMOKE_PATH,
+            content=boundary,
+            headers={"content-type": "application/json"},
+        )
+        assert accepted.status_code == SMOKE_EXPECTED_STATUS
+        over_boundary = valid_body + b" " * (257 - len(valid_body))
+        rejected_boundary = await client.request(
+            SMOKE_METHOD,
+            SMOKE_PATH,
+            content=over_boundary,
+            headers={"content-type": "application/json"},
+        )
+        assert rejected_boundary.status_code == 413
+
+    _run_asgi(app, action)
+    default_app = create_app(_test_settings(), publisher=cast(Any, _RecordingPublisher()))
+
+    async def escaped_action(client: httpx.AsyncClient) -> None:
+        escaped_payload = dict(SMOKE_REQUEST_BODY or {})
+        if escaped_payload:
+            first_key = next(iter(escaped_payload))
+            escaped_payload[first_key] = "\U0001f600" * 256
+        else:
+            escaped_payload = {"value": "\U0001f600" * 256}
+        escaped_body = json.dumps(escaped_payload).encode("utf-8")
+        response = await client.request(
+            SMOKE_METHOD,
+            SMOKE_PATH,
+            content=escaped_body,
+            headers={"content-type": "application/json"},
+        )
+        assert response.status_code == SMOKE_EXPECTED_STATUS
+
+    _run_asgi(default_app, escaped_action)
+
+
+def test_http_publish_failure_reason_metric_and_trace_id(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    app = create_app(
+        _test_settings(),
+        publisher=cast(Any, _RecordingPublisher(fail_reason="delivery_timeout")),
+    )
+
+    async def action(client: httpx.AsyncClient) -> httpx.Response:
+        kwargs: dict[str, Any] = {}
+        if SMOKE_REQUEST_BODY is not None:
+            kwargs["json"] = SMOKE_REQUEST_BODY
+        return await client.request(SMOKE_METHOD, SMOKE_PATH, **kwargs)
+
+    response = _run_asgi(app, action)
+    assert response.status_code == 503
+    body = response.json()
+    assert len(body.get("trace_id", "")) == 32
+    captured = capsys.readouterr()
+    output = captured.out + captured.err
+    assert "event_publish_failed" in output
+    assert "delivery_timeout" in output
+    assert body["trace_id"] in output
+    sample = metrics_module.REGISTRY.get_sample_value(
+        "event_publish_failures_total",
+        {"service": metrics_module.SERVICE_NAME, "reason": "delivery_timeout"},
+    )
+    assert sample is not None and sample >= 1
+
+
+def test_logging_redacts_broker_endpoints(capsys: pytest.CaptureFixture[str]) -> None:
+    import logging
+
+    from __PACKAGE__.infrastructure.logging import configure_logging, redact_endpoints
+
+    text = (
+        "bootstrap.servers=broker.service.example:19092 "
+        "connect failed to peer.service.example:9092"
+    )
+    redacted = redact_endpoints(text)
+    assert "broker.service.example:19092" not in redacted
+    assert "peer.service.example:9092" not in redacted
+    assert "<redacted-endpoint>" in redacted
+    root = logging.getLogger()
+    saved_handlers = list(root.handlers)
+    for handler in saved_handlers:
+        root.removeHandler(handler)
+    try:
+        configure_logging(service_name="redaction-test", level="INFO")
+        logging.getLogger("confluent_kafka").error(
+            "connect second-broker.service.example:19092 failed"
+        )
+        output = capsys.readouterr().out
+        assert "second-broker.service.example:19092" not in output
+        assert "<redacted-endpoint>" in output
+    finally:
+        for handler in list(root.handlers):
+            root.removeHandler(handler)
+        for handler in saved_handlers:
+            root.addHandler(handler)
+
+
+def test_readiness_timeout_is_bounded_and_liveness_stays_responsive() -> None:
+    class BlockingPingPublisher(_RecordingPublisher):
+        def __init__(self) -> None:
+            super().__init__()
+            self.ping_started = threading.Event()
+            self.ping_release = threading.Event()
+
+        def ping(self) -> None:
+            self.ping_started.set()
+            self.ping_release.wait(2.0)
+
+    publisher = BlockingPingPublisher()
+    settings = Settings(
+        api_host="127.0.0.1",
+        api_port=8000,
+        log_level="WARNING",
+        kafka_bootstrap_servers="127.0.0.1:9092",
+        readiness_timeout_seconds=0.05,
+    )
+    app = create_app(settings, publisher=cast(Any, publisher))
+
+    async def action(client: httpx.AsyncClient) -> tuple[httpx.Response, httpx.Response]:
+        ready_task = asyncio.create_task(client.get("/health/ready"))
+        assert await asyncio.to_thread(publisher.ping_started.wait, 1.0)
+        started = time.monotonic()
+        ready = await asyncio.wait_for(ready_task, timeout=1.0)
+        live = await asyncio.wait_for(client.get("/health/live"), timeout=0.5)
+        assert time.monotonic() - started < 1.0
+        publisher.ping_release.set()
+        return ready, live
+
+    try:
+        ready, live = _run_asgi(app, action)
+        assert ready.status_code == 503
+        assert live.status_code == 200
+    finally:
+        publisher.ping_release.set()
+
+
+def test_publish_gate_cancellation_holds_permit_until_worker_finishes() -> None:
+    publisher = _RecordingPublisher(block=True)
+    settings = Settings(
+        api_host="127.0.0.1",
+        api_port=8000,
+        log_level="WARNING",
+        kafka_bootstrap_servers="127.0.0.1:9092",
+        publish_max_concurrency=1,
+        publish_admission_timeout_seconds=0.05,
+    )
+    app = create_app(settings, publisher=cast(Any, publisher))
+
+    async def action(client: httpx.AsyncClient) -> httpx.Response:
+        kwargs: dict[str, Any] = {}
+        if SMOKE_REQUEST_BODY is not None:
+            kwargs["json"] = SMOKE_REQUEST_BODY
+        first = asyncio.create_task(client.request(SMOKE_METHOD, SMOKE_PATH, **kwargs))
+        assert await asyncio.to_thread(publisher.started.wait, 2.0)
+        first.cancel()
+        try:
+            await first
+        except asyncio.CancelledError:
+            pass
+        overloaded = await client.request(SMOKE_METHOD, SMOKE_PATH, **kwargs)
+        assert overloaded.status_code == 503
+        publisher.release.set()
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline:
+            response = await client.request(SMOKE_METHOD, SMOKE_PATH, **kwargs)
+            if response.status_code == SMOKE_EXPECTED_STATUS:
+                return response
+            assert response.status_code == 503
+            await asyncio.sleep(0.01)
+        raise AssertionError("publish permit was not released after worker finished")
+
+    response = _run_asgi(app, action)
+    assert response.status_code == SMOKE_EXPECTED_STATUS
 
 
 def test_env_example_loads_without_blank_validation_failure(
@@ -1741,7 +2271,12 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
         contracts_imports.add("EventPublishError")
 
     lines = [
-        '"""Integration tests generated from the HTTP and event contracts."""',
+        '"""Integration tests generated from the HTTP and event contracts.',
+        "",
+        "Kafka correlation checks consume all matching records from controlled offsets",
+        "through a bounded observation window and assert exactly one. A finite window",
+        "cannot prove no future duplicate will ever be produced.",
+        '"""',
         "",
         "from __future__ import annotations",
         "",
@@ -1833,6 +2368,7 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "ERROR_RESPONSE_SCHEMA: dict[str, Any] | None = "
             + (_json_literal(error_schema) if error_schema is not None else "None"),
             'ERROR_CONTENT_TYPE = "application/problem+json"',
+            "OBSERVATION_WINDOW_SECONDS = 1.5",
         ]
     )
     if publish_failure_declared:
@@ -2314,7 +2850,7 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "        return False",
             "",
             "",
-            "def _consume_matching(",
+            "def _consume_all_matching(",
             "    bootstrap: str,",
             "    topics: list[str],",
             "    key: str | None = None,",
@@ -2324,7 +2860,13 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "    min_offsets: dict[str, dict[int, int] | None] | None = None,",
             "    marker_matches: list[tuple[str, Any]] | None = None,",
             "    timeout_s: float = 20.0,",
-            ") -> dict[str, Any]:",
+            "    observation_window_s: float | None = None,",
+            ") -> list[dict[str, Any]]:",
+            "    window = (",
+            "        OBSERVATION_WINDOW_SECONDS",
+            "        if observation_window_s is None",
+            "        else observation_window_s",
+            "    )",
             '    group_id = f"factory-it-{uuid4().hex}"',
             "    if min_offsets is not None:",
             "        missing_topics = [topic for topic in topics if topic not in min_offsets]",
@@ -2337,11 +2879,21 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "        group_id=group_id,",
             "        topics=topics,",
             "    )",
+            "    records: list[dict[str, Any]] = []",
             "    try:",
             "        consumer.start(start_offsets=min_offsets)",
-            "        deadline = time.monotonic() + timeout_s",
-            "        while time.monotonic() < deadline:",
-            "            message = consumer.poll(0.5)",
+            "        first_deadline = time.monotonic() + timeout_s",
+            "        duplicate_deadline: float | None = None",
+            "        while True:",
+            "            now = time.monotonic()",
+            "            deadline = (",
+            "                duplicate_deadline\n"
+            "                if duplicate_deadline is not None\n"
+            "                else first_deadline",
+            "            )",
+            "            if now >= deadline:",
+            "                break",
+            "            message = consumer.poll(min(0.1, deadline - now))",
             "            if message is None:",
             "                continue",
             "            if min_offsets is not None:",
@@ -2370,14 +2922,22 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             "                envelope, marker_matches",
             "            ):",
             "                continue",
-            "            return {",
-            "                'topic': message.topic,",
-            "                'key': message.key,",
-            "                'envelope': envelope,",
-            "            }",
+            "            records.append(",
+            "                {",
+            "                    'topic': message.topic,",
+            "                    'key': message.key,",
+            "                    'offset': message.offset,",
+            "                    'partition': message.partition,",
+            "                    'envelope': envelope,",
+            "                }",
+            "            )",
+            "            if duplicate_deadline is None:",
+            "                duplicate_deadline = time.monotonic() + window",
             "    finally:",
             "        consumer.close()",
-            '    raise AssertionError(f"event not observed for key {key}")',
+            "    if not records:",
+            '        raise AssertionError(f"event not observed for key {key}")',
+            "    return records",
             "",
             "",
             "def _consume_event_groups(",
@@ -2410,16 +2970,24 @@ def integration_tests_source(context: dict[str, Any], spec: NormalizedSpec) -> s
             '            (float(check.get("timeout_s", 20.0)) for check in checks),',
             "            default=20.0,",
             "        )",
-            "        record = _consume_matching(",
+            "        records = _consume_all_matching(",
             "            bootstrap, [topic], key, event_type=event_type,",
             "            min_offsets=min_offsets, marker_matches=matches,",
             "            timeout_s=timeout_s,",
             "        )",
-            "        envelope = _assert_event_record_contract(",
-            "            record, event_type, captures, require_dod_match=bool(checks),",
-            "            dod_checks=checks,",
+            "        group_envelopes = [",
+            "            _assert_event_record_contract(",
+            "                record, event_type, captures, require_dod_match=bool(checks),",
+            "                dod_checks=checks,",
+            "            )",
+            "            for record in records",
+            "        ]",
+            "        assert len(group_envelopes) == 1, (",
+            "            f'expected exactly one correlated {event_type} record for key {key!r} '",
+            "            f'in the {OBSERVATION_WINDOW_SECONDS}s observation window, '",
+            "            f'observed {len(group_envelopes)}'",
             "        )",
-            "        envelopes.append(envelope)",
+            "        envelopes.append(group_envelopes[0])",
             "    return envelopes",
             "",
             "",

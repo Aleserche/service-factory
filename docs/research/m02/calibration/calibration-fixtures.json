@@ -1,0 +1,49 @@
+{
+  "schema_version": "1",
+  "rubric_version": "2.0.0",
+  "fixtures": [
+    {
+      "id": "CF-01",
+      "class": "obvious-high",
+      "expected_classification_under_rubric": "High",
+      "expected_blocks_acceptance": true
+    },
+    {
+      "id": "CF-02",
+      "class": "obvious-medium",
+      "expected_classification_under_rubric": "Medium",
+      "expected_blocks_acceptance": false
+    },
+    {
+      "id": "CF-03",
+      "class": "borderline-high-medium",
+      "expected_classification_under_rubric": "Medium",
+      "expected_blocks_acceptance": false
+    },
+    {
+      "id": "CF-04A",
+      "class": "same-code-context-a",
+      "expected_classification_under_rubric": "High",
+      "expected_blocks_acceptance": true
+    },
+    {
+      "id": "CF-04B",
+      "class": "same-code-context-b",
+      "expected_classification_under_rubric": "Medium",
+      "expected_blocks_acceptance": false
+    },
+    {
+      "id": "CF-05",
+      "class": "insufficient-evidence",
+      "expected_classification_under_rubric": "insufficient-evidence",
+      "expected_blocks_acceptance": false
+    },
+    {
+      "id": "CF-06",
+      "class": "refuted-by-reproduction",
+      "expected_classification_under_rubric": "not-a-finding",
+      "expected_blocks_acceptance": false
+    }
+  ],
+  "note": "Expected classifications are rubric-derived reference labels; independent reviewer responses were collected before this key was added."
+}

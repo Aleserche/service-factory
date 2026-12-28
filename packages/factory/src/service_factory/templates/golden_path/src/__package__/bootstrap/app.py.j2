@@ -1,8 +1,11 @@
 """FastAPI application factory with health endpoints, metrics and problem handlers."""
 
+import asyncio
 import inspect
+import json
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from typing import Any
 from uuid import uuid4
@@ -14,14 +17,17 @@ from fastapi.responses import JSONResponse
 from prometheus_client import CONTENT_TYPE_LATEST
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from {{ package }}.adapters.inbound.http import create_router
+from {{ package }}.adapters.inbound.http import PublishGate, create_router
 from {{ package }}.adapters.outbound.kafka import KafkaPublisherAdapter
 from {{ package }}.application.contracts import EventPublisher, EventPublishError
 from {{ package }}.infrastructure.logging import configure_logging
 from {{ package }}.infrastructure.metrics import (
     HTTP_ROUTES,
+    PUBLISH_FAILURE_REASONS,
     UNMATCHED_ROUTE,
+    normalize_publish_failure_reason,
     record_http_request,
+    record_publish_failure,
     render_metrics,
 )
 from {{ package }}.infrastructure.openapi import OPENAPI_CONTRACT
@@ -29,6 +35,13 @@ from {{ package }}.infrastructure.problems import ProblemError
 from {{ package }}.infrastructure.settings import Settings
 
 logger = structlog.get_logger(__name__)
+
+
+class _ServiceApp(FastAPI):
+    """FastAPI app serving the canonical contract through the public openapi hook."""
+
+    def openapi(self) -> dict[str, Any]:
+        return OPENAPI_CONTRACT
 
 
 def _problem(
@@ -39,6 +52,7 @@ def _problem(
     instance: str,
     errors: list[dict[str, Any]] | None = None,
     headers: dict[str, str] | None = None,
+    trace_id: str | None = None,
 ) -> JSONResponse:
     body: dict[str, Any] = {
         "type": f"urn:problem:{code}",
@@ -47,7 +61,7 @@ def _problem(
         "detail": detail,
         "instance": instance,
         "code": code,
-        "trace_id": uuid4().hex,
+        "trace_id": trace_id or uuid4().hex,
     }
     if errors is not None:
         body["errors"] = errors
@@ -57,6 +71,139 @@ def _problem(
         media_type="application/problem+json",
         headers=headers,
     )
+
+
+def _metric_route_for_scope(scope: dict[str, Any]) -> str:
+    route = scope.get("route")
+    route_path = getattr(route, "path", None)
+    if route_path == "/metrics":
+        return route_path
+    if isinstance(route_path, str) and route_path in HTTP_ROUTES:
+        return route_path
+    path = scope.get("path")
+    if isinstance(path, str) and path in HTTP_ROUTES:
+        return path
+    return UNMATCHED_ROUTE
+
+
+class _HttpBoundaryMiddleware:
+    """Enforces a pre-parse body byte ceiling and records bounded HTTP metrics."""
+
+    def __init__(self, app: Any, *, max_bytes: int) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def _reject(
+        self, send: Callable[[dict[str, Any]], Awaitable[None]], path: str
+    ) -> None:
+        payload = json.dumps(
+            {
+                "type": "urn:problem:request_too_large",
+                "title": "Request body too large",
+                "status": 413,
+                "detail": "The request body exceeds the configured size limit.",
+                "instance": path,
+                "code": "request_too_large",
+                "trace_id": uuid4().hex,
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 413,
+                "headers": [
+                    (b"content-type", b"application/problem+json"),
+                    (b"content-length", str(len(payload)).encode("ascii")),
+                    (b"connection", b"close"),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": payload})
+
+    def _record(
+        self, scope: dict[str, Any], status: int, started: float, method: str
+    ) -> None:
+        route_path = _metric_route_for_scope(scope)
+        if route_path == "/metrics":
+            return
+        record_http_request(
+            route=route_path,
+            method=method,
+            status=status,
+            duration_seconds=time.perf_counter() - started,
+        )
+
+    async def __call__(
+        self,
+        scope: dict[str, Any],
+        receive: Callable[[], Awaitable[dict[str, Any]]],
+        send: Callable[[dict[str, Any]], Awaitable[None]],
+    ) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        started = time.perf_counter()
+        path = str(scope.get("path", "/"))
+        method = str(scope.get("method", ""))
+        headers = {
+            bytes(key).lower(): value for key, value in scope.get("headers", [])
+        }
+        declared_raw = headers.get(b"content-length")
+        declared: int | None = None
+        if declared_raw is not None:
+            try:
+                parsed = int(declared_raw.decode("ascii"))
+                if parsed >= 0:
+                    declared = parsed
+            except (UnicodeDecodeError, ValueError):
+                declared = None
+        if declared is not None and declared > self.max_bytes:
+            await self._reject(send, path)
+            self._record(scope, 413, started, method)
+            return
+        messages: list[dict[str, Any]] = []
+        total = 0
+        more_body = True
+        while more_body:
+            message = await receive()
+            if message.get("type") == "http.disconnect":
+                return
+            if message.get("type") != "http.request":
+                continue
+            body = message.get("body", b"")
+            total += len(body)
+            if total > self.max_bytes:
+                await self._reject(send, path)
+                self._record(scope, 413, started, method)
+                return
+            messages.append(message)
+            more_body = bool(message.get("more_body", False))
+        replay_index = 0
+
+        async def replay_receive() -> dict[str, Any]:
+            nonlocal replay_index
+            if replay_index < len(messages):
+                message = messages[replay_index]
+                replay_index += 1
+                return message
+            return await receive()
+
+        status_holder: dict[str, int] = {}
+
+        async def wrapped_send(message: dict[str, Any]) -> None:
+            if message.get("type") == "http.response.start":
+                status_holder["status"] = int(message["status"])
+            await send(message)
+
+        try:
+            await self.app(scope, replay_receive, wrapped_send)
+        except Exception:
+            if "status" not in status_holder:
+                self._record(scope, 500, started, method)
+            raise
+        if "status" in status_holder:
+            self._record(scope, status_holder["status"], started, method)
 
 
 def _register_exception_handlers(app: FastAPI) -> None:
@@ -91,13 +238,27 @@ def _register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(EventPublishError)
     async def handle_publish_error(request: Request, exc: EventPublishError) -> JSONResponse:
-        logger.warning("event_publish_failed", path=request.url.path)
+        raw_reason = getattr(exc, "reason", "publish_failed")
+        reason = (
+            raw_reason
+            if isinstance(raw_reason, str) and raw_reason in PUBLISH_FAILURE_REASONS
+            else normalize_publish_failure_reason("publish_failed")
+        )
+        trace_id = uuid4().hex
+        logger.warning(
+            "event_publish_failed",
+            path=request.url.path,
+            reason=reason,
+            trace_id=trace_id,
+        )
+        record_publish_failure(reason=reason)
         return _problem(
             503,
             "event_publish_failed",
             "Event publish failed",
             "The event could not be published.",
             str(request.url.path),
+            trace_id=trace_id,
         )
 
     @app.exception_handler(StarletteHTTPException)
@@ -142,30 +303,84 @@ def create_app(
             sasl_password=resolved_settings.kafka_sasl_password,
         )
     )
+    publish_gate = PublishGate(
+        max_concurrency=resolved_settings.publish_max_concurrency,
+        admission_timeout_seconds=resolved_settings.publish_admission_timeout_seconds,
+    )
+    readiness_executor = ThreadPoolExecutor(
+        max_workers=1, thread_name_prefix="readiness"
+    )
+    readiness_slot = asyncio.Semaphore(1)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
-        yield
-        close = getattr(resolved_publisher, "close", None)
-        if callable(close):
-            result = close()
-            if inspect.isawaitable(result):
-                await result
+        try:
+            yield
+        finally:
+            await publish_gate.aclose()
+            readiness_executor.shutdown(wait=False, cancel_futures=True)
+            close = getattr(resolved_publisher, "close", None)
+            if callable(close):
+                result = close()
+                if inspect.isawaitable(result):
+                    await result
 
-    app = FastAPI(title="{{ service_name }} API", version="0.1.0", lifespan=lifespan)
+    app = _ServiceApp(
+        title={{ openapi_title | tojson }},
+        version={{ openapi_version | tojson }},
+        lifespan=lifespan,
+    )
     _register_exception_handlers(app)
-    app.include_router(create_router(resolved_publisher))
+    app.include_router(create_router(resolved_publisher, publish_gate))
 
     @app.get("/health/live", include_in_schema=False)
-    def liveness() -> dict[str, str]:
-        return {"status": "ok"}
+    async def liveness() -> JSONResponse:
+        is_healthy = getattr(resolved_publisher, "is_healthy", None)
+        if callable(is_healthy) and not is_healthy():
+            return JSONResponse(
+                status_code=503, content={"status": "unavailable"}
+            )
+        return JSONResponse(content={"status": "ok"})
 
     @app.get("/health/ready", include_in_schema=False)
-    def readiness() -> JSONResponse:
+    async def readiness() -> JSONResponse:
+        ping = getattr(resolved_publisher, "ping", None)
+        if not callable(ping):
+            return JSONResponse(content={"status": "ok", "checks": {"kafka": True}})
+        if readiness_slot.locked():
+            return JSONResponse(
+                status_code=503,
+                content={"status": "unavailable", "checks": {"kafka": False}},
+            )
+        await readiness_slot.acquire()
+        loop = asyncio.get_running_loop()
         try:
-            ping = getattr(resolved_publisher, "ping", None)
-            if callable(ping):
-                ping()
+            supports_timeout = "timeout" in inspect.signature(ping).parameters
+        except (TypeError, ValueError):
+            supports_timeout = False
+
+        def _run_ping() -> None:
+            try:
+                if supports_timeout:
+                    ping(timeout=resolved_settings.readiness_timeout_seconds)
+                else:
+                    ping()
+            finally:
+                loop.call_soon_threadsafe(readiness_slot.release)
+
+        def _consume_future_exception(done: Any) -> None:
+            try:
+                done.exception()
+            except BaseException:
+                pass
+
+        try:
+            future = loop.run_in_executor(readiness_executor, _run_ping)
+            future.add_done_callback(_consume_future_exception)
+            await asyncio.wait_for(
+                asyncio.shield(future),
+                timeout=resolved_settings.readiness_timeout_seconds,
+            )
         except Exception:
             return JSONResponse(
                 status_code=503,
@@ -174,49 +389,12 @@ def create_app(
         return JSONResponse(content={"status": "ok", "checks": {"kafka": True}})
 
     @app.get("/metrics", include_in_schema=False)
-    def metrics() -> Response:
+    async def metrics() -> Response:
         return Response(content=render_metrics(), media_type=CONTENT_TYPE_LATEST)
 
-    def _metric_route(request: Request) -> str:
-        route = request.scope.get("route")
-        route_path = getattr(route, "path", None)
-        if route_path == "/metrics":
-            return route_path
-        if isinstance(route_path, str) and route_path in HTTP_ROUTES:
-            return route_path
-        if request.url.path in HTTP_ROUTES:
-            return request.url.path
-        return UNMATCHED_ROUTE
-
-    @app.middleware("http")
-    async def metrics_middleware(
-        request: Request,
-        call_next: Callable[[Request], Awaitable[Response]],
-    ) -> Response:
-        started = time.perf_counter()
-        try:
-            response = await call_next(request)
-        except Exception:
-            route_path = _metric_route(request)
-            if route_path != "/metrics":
-                record_http_request(
-                    route=route_path,
-                    method=request.method,
-                    status=500,
-                    duration_seconds=time.perf_counter() - started,
-                )
-            raise
-        route_path = _metric_route(request)
-        if route_path != "/metrics":
-            record_http_request(
-                route=route_path,
-                method=request.method,
-                status=response.status_code,
-                duration_seconds=time.perf_counter() - started,
-            )
-        return response
-
-    app.openapi_schema = OPENAPI_CONTRACT
-    app._openapi_routes_version = app.router._get_routes_version()
+    app.add_middleware(
+        _HttpBoundaryMiddleware,
+        max_bytes=resolved_settings.max_request_body_bytes,
+    )
     app.state.publisher = resolved_publisher
     return app

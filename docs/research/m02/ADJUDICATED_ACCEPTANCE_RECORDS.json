@@ -1,0 +1,124 @@
+{
+  "schema_version": "1",
+  "adjudication_id": "m02-severity-adjudication-20261228",
+  "historical_records_unchanged": true,
+  "experiment_id": "m01-reeval-20261228T184345Z",
+  "factory_git_sha": "a0bbe78db08181f44c2cc524843445c4880f2411",
+  "rubric": {
+    "version": "1",
+    "path": "docs/research/m01/RUBRIC.md",
+    "sha256": "sha256:623647773652576e66f64c504339ca888c7a71c4794a8d60ddccbaa6de5c0c6f"
+  },
+  "anonymized_artifact": {
+    "workspace_snapshot_digest_excluding_factory": "sha256:5de2379e26ccd13993258ed7e8257adfed2b1b06bbe2c374ec0d98db0dba9a89",
+    "assumptions_sha256": "sha256:5f103c0130970dd9a0eddd1e5625f81f638bc73861bc8e8b60919947d349a7c7"
+  },
+  "contested_finding": "NEW-01",
+  "failure_class": "worker-pool-probe-starvation",
+  "independent_reviews": [
+    {
+      "reviewer": "A1",
+      "model_family": "openai",
+      "agent": "final-reviewer",
+      "severity": "High",
+      "confidence": "High",
+      "blocks_acceptance": true,
+      "report": "docs/research/m02/adjudication/A1.md",
+      "report_sha256": "sha256:6c386e3b0dd204c971ded2e6d2fe09e88d23904f4b9ebb83f6274a73830061ec"
+    },
+    {
+      "reviewer": "A2",
+      "model_family": "opencode-go/deepseek",
+      "agent": "scoped-reviewer",
+      "severity": "High",
+      "confidence": "High",
+      "blocks_acceptance": true,
+      "report": "docs/research/m02/adjudication/A2.md",
+      "report_sha256": "sha256:0b5bd3ab1552fe314311267c10889cb60292590a1813e93d1034586b42424056"
+    },
+    {
+      "reviewer": "A3",
+      "model_family": "opencode-go/deepseek",
+      "agent": "scoped-reviewer",
+      "severity": "High",
+      "confidence": "High",
+      "blocks_acceptance": true,
+      "report": "docs/research/m02/adjudication/A3.md",
+      "report_sha256": "sha256:bd22b11d64bbd02c18c077b56eeca92c902d8c16d2fb71e874d9157968b97fb6"
+    }
+  ],
+  "adjudication": {
+    "severity": "High",
+    "confidence": "High",
+    "status": "resolved",
+    "basis": "evidence synthesis, source proof and local deterministic reproduction under stated operational assumptions; not majority voting",
+    "blocks_acceptance": true
+  },
+  "records": [
+    {
+      "review_label": "R1",
+      "model": "DeepSeek V4.1 Flash 1214",
+      "run_id": "20261228T184403Z-pingpong-9ceec0",
+      "snapshot_digest": "sha256:c63dfc8beb53adfc474c94a51e0201fae95c362ca1a42b15b7fa75471b585182",
+      "original_score": 7.0,
+      "original_finding_counts": {"Low": 2, "Medium": 6},
+      "original_verdict": "Accepted",
+      "adjudicated_new_01_severity": "High",
+      "adjudicated_finding_counts": {"High": 1, "Low": 2, "Medium": 6},
+      "adjudicated_rule_checks": {
+        "overall_score_ge_7_0": true,
+        "zero_critical_findings": true,
+        "zero_high_findings": false,
+        "no_unresolved_core_contract_violation": true
+      },
+      "adjudicated_verdict": "Rejected"
+    },
+    {
+      "review_label": "R2",
+      "model": "Muse Ember 1.1",
+      "run_id": "20261228T184403Z-pingpong-210c82",
+      "snapshot_digest": "sha256:5d44aebb6cae4be6fe6625fc6e89b21de9e2efe59cafa12405b5328014f21358",
+      "original_score": 6.8,
+      "original_finding_counts": {"High": 1, "Low": 2, "Medium": 5},
+      "original_verdict": "Rejected",
+      "adjudicated_new_01_severity": "High",
+      "adjudicated_finding_counts": {"High": 1, "Low": 2, "Medium": 5},
+      "adjudicated_rule_checks": {
+        "overall_score_ge_7_0": false,
+        "zero_critical_findings": true,
+        "zero_high_findings": false,
+        "no_unresolved_core_contract_violation": true
+      },
+      "adjudicated_verdict": "Rejected"
+    },
+    {
+      "review_label": "R3",
+      "model": "Hy4.1 Flash",
+      "run_id": "20261228T184403Z-pingpong-60924b",
+      "snapshot_digest": "sha256:3fe19ce79672b44fa1a582db9ef38839c9640277aa5a9b8a21ea851e272e86fd",
+      "original_score": 7.2,
+      "original_finding_counts": {"Low": 3, "Medium": 6},
+      "original_verdict": "Accepted",
+      "adjudicated_new_01_severity": "High",
+      "adjudicated_finding_counts": {"High": 1, "Low": 3, "Medium": 6},
+      "adjudicated_rule_checks": {
+        "overall_score_ge_7_0": true,
+        "zero_critical_findings": true,
+        "zero_high_findings": false,
+        "no_unresolved_core_contract_violation": true
+      },
+      "adjudicated_verdict": "Rejected"
+    }
+  ],
+  "adjudicated_cohort": {
+    "reviewed": 3,
+    "accepted": 0,
+    "rejected": 3,
+    "acceptance_rate": 0.0,
+    "generation_only_estimated_total_usd": 0.078778409,
+    "generation_only_cost_per_adjudicated_accepted_service": null,
+    "generation_only_cost_per_adjudicated_accepted_service_status": "unavailable_zero_denominator",
+    "historical_provisional_cost_per_accepted_service_usd": 0.039389204,
+    "total_pipeline_monetary_cost_status": "unavailable"
+  }
+}

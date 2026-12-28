@@ -1,9 +1,41 @@
-"""Structured JSON logging configuration."""
+"""Structured JSON logging configuration with endpoint redaction."""
 
 import logging
+import re
 import sys
 
 import structlog
+
+_ENDPOINT_ASSIGNMENT_RE = re.compile(
+    r"(?i)(bootstrap\.servers[\"']?\s*[=:]\s*[\"']?)[^\"'\s,]+"
+)
+_HOST_PORT_RE = re.compile(r"\b(?:[A-Za-z0-9-]+\.)*[A-Za-z0-9-]+:\d{1,5}\b")
+
+
+def redact_endpoints(text: str) -> str:
+    """Redacts broker host:port endpoints and bootstrap server assignments."""
+    redacted = _ENDPOINT_ASSIGNMENT_RE.sub(r"\1<redacted-endpoint>", text)
+    return _HOST_PORT_RE.sub("<redacted-endpoint>", redacted)
+
+
+class _EndpointRedactionFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            message = record.getMessage()
+        except Exception:
+            return True
+        redacted = redact_endpoints(message)
+        if redacted != message:
+            record.msg = redacted
+            record.args = ()
+        if record.exc_text:
+            record.exc_text = redact_endpoints(record.exc_text)
+        return True
+
+
+class _RedactingFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        return redact_endpoints(super().format(record))
 
 
 def configure_logging(*, service_name: str, level: str) -> None:
@@ -14,6 +46,12 @@ def configure_logging(*, service_name: str, level: str) -> None:
         stream=sys.stdout,
         level=log_level,
     )
+    redaction_filter = _EndpointRedactionFilter()
+    formatter = _RedactingFormatter("%(message)s")
+    for handler in logging.getLogger().handlers:
+        handler.setFormatter(formatter)
+        handler.addFilter(redaction_filter)
+    logging.getLogger("confluent_kafka").setLevel(log_level)
     structlog.configure(
         processors=[
             structlog.contextvars.merge_contextvars,

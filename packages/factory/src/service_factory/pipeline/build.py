@@ -118,18 +118,20 @@ def _is_volatile_gate_line(line: str) -> bool:
 def _normalize_prompt_gate_line(line: str) -> str:
     normalized = re.sub(r"\b\d+(?:\.\d+)?\s*(?:ms|s)\b", "<duration>", line)
     normalized = re.sub(r"\b\d{10}(?:\.\d+)?\|", "<epoch>|", normalized)
+    normalized = re.sub(r"\b0x[0-9a-fA-F]+\b", "<address>", normalized)
     normalized = re.sub(r"127\.0\.0\.1:\d+(?:/\d+)?", "127.0.0.1:<port>", normalized)
     normalized = re.sub(
         r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z",
         "<timestamp>",
         normalized,
     )
-    return re.sub(
+    normalized = re.sub(
         r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
         "<uuid>",
         normalized,
         flags=re.IGNORECASE,
     )
+    return re.sub(r"\b[0-9a-f]{32}\b", "<id>", normalized, flags=re.IGNORECASE)
 
 
 def repair_messages(

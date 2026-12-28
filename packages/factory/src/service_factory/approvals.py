@@ -214,7 +214,11 @@ def compute_run_digests(
     spec_digest = spec_payload.get("spec_digest")
     if not isinstance(spec_digest, str) or not spec_digest:
         raise ApprovalDigestMismatchError("normalized spec artifact has no spec_digest")
-    without_digest = {key: value for key, value in spec_payload.items() if key != "spec_digest"}
+    without_digest = {
+        key: value
+        for key, value in spec_payload.items()
+        if key not in {"spec_digest", "openapi_info"}
+    }
     if canonical_sha256(without_digest) != spec_digest:
         raise ApprovalDigestMismatchError("normalized spec payload does not match spec_digest")
 

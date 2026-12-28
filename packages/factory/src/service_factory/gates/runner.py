@@ -45,6 +45,22 @@ _FACTORY_CONTRACT_TEST_NODES: tuple[str, ...] = (
     "test_kafka_publish_services_callbacks_through_poll_loop",
     "tests.integration.test_runtime_surfaces::test_kafka_publish_close_flushes_and_stops_poller",
     "tests.integration.test_runtime_surfaces::test_ready_rejects_unusable_output_topic",
+    "tests.integration.test_runtime_surfaces::"
+    "test_kafka_poller_failure_fails_pending_readiness_and_new_publishes",
+    "tests.integration.test_runtime_surfaces::"
+    "test_ready_uses_one_bounded_metadata_call_without_topic_lookup",
+    "tests.integration.test_runtime_surfaces::"
+    "test_kafka_publish_counts_late_acknowledgement_in_callback",
+    "tests.integration.test_runtime_surfaces::"
+    "test_http_liveness_metrics_and_overload_are_bounded_under_publish_load",
+    "tests.integration.test_runtime_surfaces::"
+    "test_http_request_size_enforced_before_parsing_including_chunked_and_bad_length",
+    "tests.integration.test_runtime_surfaces::"
+    "test_readiness_timeout_is_bounded_and_liveness_stays_responsive",
+    "tests.integration.test_runtime_surfaces::"
+    "test_publish_gate_cancellation_holds_permit_until_worker_finishes",
+    "tests.integration.test_runtime_surfaces::test_http_publish_failure_reason_metric_and_trace_id",
+    "tests.integration.test_runtime_surfaces::test_logging_redacts_broker_endpoints",
     "tests.integration.test_runtime_surfaces::test_http_metric_labels_are_bounded",
     "tests.integration.test_runtime_surfaces::test_http_internal_errors_are_recorded",
     "tests.integration.test_runtime_surfaces::"

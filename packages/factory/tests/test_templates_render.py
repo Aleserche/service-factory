@@ -103,7 +103,7 @@ def _file_map(root: Path) -> dict[str, bytes]:
 
 def test_template_manifest_matches_pack_and_vectors() -> None:
     manifest = load_template_manifest()
-    assert manifest.template_version == "0.3.0"
+    assert manifest.template_version == "0.4.0"
     assert manifest.template_files
     assert check_template_manifest_matches_pack(manifest=manifest) == []
     vectors = verify_golden_digest_vectors()
