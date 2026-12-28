@@ -1,0 +1,37 @@
+{
+  "schema_version": "1",
+  "pricing_version": "2026-12-28-peak",
+  "source": "vendor-list-2026-12-28-peak",
+  "entries": [
+    {
+      "provider": "opencode",
+      "model_id": "deepseek-v4.1-flash",
+      "billing_mode": "payg",
+      "currency": "USD",
+      "input_per_million": 0.3,
+      "cached_input_per_million": 0.006,
+      "output_per_million": 1.2,
+      "source": "deepseek-pricing-peak"
+    },
+    {
+      "provider": "opencode",
+      "model_id": "hy4-flash",
+      "billing_mode": "payg",
+      "currency": "USD",
+      "input_per_million": 0.07,
+      "cached_input_per_million": 0.003,
+      "output_per_million": 0.281,
+      "source": "tencent-tokenhub"
+    },
+    {
+      "provider": "opencode",
+      "model_id": "muse-ember-1.1",
+      "billing_mode": "payg",
+      "currency": "USD",
+      "input_per_million": 0.07,
+      "cached_input_per_million": 0.002,
+      "output_per_million": 0.35,
+      "source": "meta-model-api"
+    }
+  ]
+}

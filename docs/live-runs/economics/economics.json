@@ -9,9 +9,9 @@
         "value": null
       },
       "cost": {
-        "reason": "cost_unavailable",
-        "status": "unavailable",
-        "value": null
+        "reason": "cost_incomplete",
+        "status": "partial",
+        "value": 0.40196174399999995
       },
       "cost_complete": false,
       "cost_per_successful_service": {
@@ -46,7 +46,7 @@
       "repair_cost": {
         "reason": "repair_cost_incomplete",
         "status": "partial",
-        "value": 0.0
+        "value": 0.06652499999999999
       },
       "repair_cost_ratio": {
         "reason": "repair_cost_incomplete",
@@ -56,7 +56,7 @@
       "retry_cost": {
         "reason": "retry_cost_incomplete",
         "status": "partial",
-        "value": 0.0
+        "value": 0.00070908
       },
       "retry_overhead_ratio": {
         "reason": "retry_cost_incomplete",
@@ -68,8 +68,8 @@
           "api_requests": 177,
           "cost": {
             "reason": "metric_incomplete",
-            "status": "unavailable",
-            "value": null
+            "status": "partial",
+            "value": 0.30994514399999995
           },
           "input_tokens": {
             "reason": null,
@@ -155,8 +155,8 @@
           "api_requests": 7,
           "cost": {
             "reason": "metric_incomplete",
-            "status": "unavailable",
-            "value": null
+            "status": "partial",
+            "value": 0.0034581
           },
           "input_tokens": {
             "reason": null,
@@ -213,8 +213,8 @@
           "api_requests": 17,
           "cost": {
             "reason": "metric_incomplete",
-            "status": "unavailable",
-            "value": null
+            "status": "partial",
+            "value": 0.022033499999999998
           },
           "input_tokens": {
             "reason": "metric_incomplete",
@@ -242,8 +242,8 @@
           "api_requests": 26,
           "cost": {
             "reason": "metric_incomplete",
-            "status": "unavailable",
-            "value": null
+            "status": "partial",
+            "value": 0.06652499999999999
           },
           "input_tokens": {
             "reason": null,
@@ -310,9 +310,9 @@
         "value": null
       },
       "cost": {
-        "reason": "cost_unavailable",
-        "status": "unavailable",
-        "value": null
+        "reason": "cost_incomplete",
+        "status": "partial",
+        "value": 0.043374469000000006
       },
       "cost_complete": false,
       "cost_per_successful_service": {
@@ -347,7 +347,7 @@
       "repair_cost": {
         "reason": "repair_cost_incomplete",
         "status": "partial",
-        "value": 0.0
+        "value": 0.0074211550000000005
       },
       "repair_cost_ratio": {
         "reason": "repair_cost_incomplete",
@@ -369,8 +369,8 @@
           "api_requests": 116,
           "cost": {
             "reason": "metric_incomplete",
-            "status": "unavailable",
-            "value": null
+            "status": "partial",
+            "value": 0.024846298000000003
           },
           "input_tokens": {
             "reason": null,
@@ -456,8 +456,8 @@
           "api_requests": 6,
           "cost": {
             "reason": "metric_incomplete",
-            "status": "unavailable",
-            "value": null
+            "status": "partial",
+            "value": 0.0025873700000000003
           },
           "input_tokens": {
             "reason": null,
@@ -514,8 +514,8 @@
           "api_requests": 7,
           "cost": {
             "reason": "metric_incomplete",
-            "status": "unavailable",
-            "value": null
+            "status": "partial",
+            "value": 0.008519646
           },
           "input_tokens": {
             "reason": null,
@@ -544,7 +544,7 @@
           "cost": {
             "reason": "metric_incomplete",
             "status": "partial",
-            "value": 0.0
+            "value": 0.0074211550000000005
           },
           "input_tokens": {
             "reason": null,
@@ -611,9 +611,9 @@
         "value": null
       },
       "cost": {
-        "reason": "cost_unavailable",
-        "status": "unavailable",
-        "value": null
+        "reason": "cost_incomplete",
+        "status": "partial",
+        "value": 0.013768872
       },
       "cost_complete": false,
       "cost_per_successful_service": {
@@ -648,7 +648,7 @@
       "repair_cost": {
         "reason": "repair_cost_incomplete",
         "status": "partial",
-        "value": 0.0
+        "value": 0.0013888099999999999
       },
       "repair_cost_ratio": {
         "reason": "repair_cost_incomplete",
@@ -670,8 +670,8 @@
           "api_requests": 56,
           "cost": {
             "reason": "metric_incomplete",
-            "status": "unavailable",
-            "value": null
+            "status": "partial",
+            "value": 0.010851262
           },
           "input_tokens": {
             "reason": null,
@@ -757,8 +757,8 @@
           "api_requests": 3,
           "cost": {
             "reason": "metric_incomplete",
-            "status": "unavailable",
-            "value": null
+            "status": "partial",
+            "value": 0.00082117
           },
           "input_tokens": {
             "reason": null,
@@ -815,8 +815,8 @@
           "api_requests": 9,
           "cost": {
             "reason": "metric_incomplete",
-            "status": "unavailable",
-            "value": null
+            "status": "partial",
+            "value": 0.00070763
           },
           "input_tokens": {
             "reason": "metric_incomplete",
@@ -844,8 +844,8 @@
           "api_requests": 18,
           "cost": {
             "reason": "metric_incomplete",
-            "status": "unavailable",
-            "value": null
+            "status": "partial",
+            "value": 0.0013888099999999999
           },
           "input_tokens": {
             "reason": null,
@@ -1155,8 +1155,15 @@
     },
     "first_attempts": 7,
     "physical_request_count_status": "unverified",
-    "pricing_sources": [],
-    "pricing_versions": [],
+    "pricing_sources": [
+      "deepseek-pricing-peak",
+      "meta-model-api",
+      "tencent-tokenhub",
+      "vendor-list-2026-12-28-peak"
+    ],
+    "pricing_versions": [
+      "2026-12-28-peak"
+    ],
     "quality_services": null,
     "quality_threshold": null,
     "rejected_services": 0,
@@ -1172,72 +1179,82 @@
     "total_cost": {
       "complete": false,
       "coverage": {
-        "complete": 0,
+        "complete": 8,
         "total": 27
       },
-      "reason": "cost_unavailable",
-      "status": "unavailable",
-      "value": null
+      "reason": "cost_incomplete",
+      "status": "partial",
+      "value": 0.45910508499999997
     }
   },
   "kpis": {
     "cost_per_accepted_service": {
       "coverage": {
-        "complete": 0,
+        "complete": 8,
         "total": 27
       },
       "denominator": 0,
-      "numerator": null,
-      "pricing_versions": [],
+      "numerator": 0.45910508499999997,
+      "pricing_versions": [
+        "2026-12-28-peak"
+      ],
       "reason": "independent_acceptance_unavailable",
       "status": "unavailable",
       "value": null
     },
     "cost_per_attempt": {
       "coverage": {
-        "complete": 0,
+        "complete": 8,
         "total": 27
       },
       "denominator": 27,
-      "numerator": null,
-      "pricing_versions": [],
+      "numerator": 0.45910508499999997,
+      "pricing_versions": [
+        "2026-12-28-peak"
+      ],
       "reason": "cost_incomplete",
       "status": "unavailable",
       "value": null
     },
     "cost_per_quality_level": {
       "coverage": {
-        "complete": 0,
+        "complete": 8,
         "total": 27
       },
       "denominator": null,
-      "numerator": null,
-      "pricing_versions": [],
+      "numerator": 0.45910508499999997,
+      "pricing_versions": [
+        "2026-12-28-peak"
+      ],
       "reason": "quality_threshold_unavailable",
       "status": "unavailable",
       "value": null
     },
     "cost_per_successful_service": {
       "coverage": {
-        "complete": 0,
+        "complete": 8,
         "total": 27
       },
       "denominator": 9,
-      "numerator": null,
-      "pricing_versions": [],
+      "numerator": 0.45910508499999997,
+      "pricing_versions": [
+        "2026-12-28-peak"
+      ],
       "reason": "cost_incomplete",
       "status": "unavailable",
       "value": null
     },
     "failure_waste_ratio": {
       "coverage": {
-        "complete": 0,
+        "complete": 8,
         "total": 27
       },
-      "denominator": null,
-      "numerator": null,
-      "pricing_versions": [],
-      "reason": "failure_cost_unavailable",
+      "denominator": 0.45910508499999997,
+      "numerator": 0.285891434,
+      "pricing_versions": [
+        "2026-12-28-peak"
+      ],
+      "reason": "failure_cost_incomplete",
       "status": "unavailable",
       "value": null
     },
@@ -1257,24 +1274,28 @@
     },
     "repair_cost_ratio": {
       "coverage": {
-        "complete": 0,
+        "complete": 8,
         "total": 27
       },
-      "denominator": null,
-      "numerator": 0.0,
-      "pricing_versions": [],
+      "denominator": 0.45910508499999997,
+      "numerator": 0.07533496499999999,
+      "pricing_versions": [
+        "2026-12-28-peak"
+      ],
       "reason": "repair_cost_incomplete",
       "status": "unavailable",
       "value": null
     },
     "retry_overhead_ratio": {
       "coverage": {
-        "complete": 0,
+        "complete": 8,
         "total": 27
       },
-      "denominator": null,
-      "numerator": 0.0,
-      "pricing_versions": [],
+      "denominator": 0.45910508499999997,
+      "numerator": 0.00070908,
+      "pricing_versions": [
+        "2026-12-28-peak"
+      ],
       "reason": "retry_cost_incomplete",
       "status": "unavailable",
       "value": null
@@ -1282,7 +1303,9 @@
     "time_per_successful_service": {
       "denominator": 9,
       "numerator": 7736.667,
-      "pricing_versions": [],
+      "pricing_versions": [
+        "2026-12-28-peak"
+      ],
       "reason": null,
       "status": "estimated",
       "value": 859.6296666666667
@@ -1290,7 +1313,9 @@
     "tokens_per_successful_service": {
       "denominator": 9,
       "numerator": 5035415.0,
-      "pricing_versions": [],
+      "pricing_versions": [
+        "2026-12-28-peak"
+      ],
       "reason": "physical_coverage_unverified",
       "status": "unavailable",
       "value": null
@@ -1973,8 +1998,8 @@
       "acceptance_status": "unavailable",
       "api_requests": 1,
       "caf": 0.9040829552819183,
-      "cost": null,
-      "cost_status": "unavailable",
+      "cost": 0.0040016999999999995,
+      "cost_status": "estimated",
       "created_at": "2026-12-28T06:02:21Z",
       "factory_version": "0.1.0",
       "failure_classification": "rejected_spec",
@@ -2057,8 +2082,8 @@
       "acceptance_status": "unavailable",
       "api_requests": 9,
       "caf": 4.126116166340675,
-      "cost": null,
-      "cost_status": "unavailable",
+      "cost": 0.005384084000000001,
+      "cost_status": "estimated",
       "created_at": "2026-12-28T06:02:21Z",
       "factory_version": "0.1.0",
       "failure_classification": "limit_exceeded",
@@ -2100,7 +2125,7 @@
       "api_requests": 3,
       "caf": null,
       "cost": null,
-      "cost_status": "unavailable",
+      "cost_status": "partial",
       "created_at": "2026-12-28T06:06:58Z",
       "factory_version": "0.1.0",
       "failure_classification": "model_unavailable",
@@ -2126,7 +2151,7 @@
         "unavailable": 1
       },
       "retry_cost": null,
-      "retry_cost_status": "unavailable",
+      "retry_cost_status": "partial",
       "run_id": "20261228T060658Z-pingpong-b17c82",
       "schema_retries": 2,
       "service_name": "pingpong",
@@ -2184,8 +2209,8 @@
       "acceptance_status": "unavailable",
       "api_requests": 1,
       "caf": 0.9060272197018795,
-      "cost": null,
-      "cost_status": "unavailable",
+      "cost": 0.0033307650000000003,
+      "cost_status": "estimated",
       "created_at": "2026-12-28T06:23:47Z",
       "factory_version": "0.1.0",
       "failure_classification": "rejected_spec",
@@ -2226,8 +2251,8 @@
       "acceptance_status": "unavailable",
       "api_requests": 40,
       "caf": 17.505843845496546,
-      "cost": null,
-      "cost_status": "unavailable",
+      "cost": 0.254308536,
+      "cost_status": "estimated",
       "created_at": "2026-12-28T06:23:47Z",
       "factory_version": "0.1.0",
       "failure_classification": "protected_file_violation",
@@ -2246,13 +2271,13 @@
       "output_tokens": 182637.0,
       "physical_request_count_status": "verified",
       "repair_attempts": 1,
-      "repair_cost": null,
-      "repair_cost_status": "unavailable",
+      "repair_cost": 0.06291854399999999,
+      "repair_cost_status": "estimated",
       "requests_by_outcome": {
         "success": 40
       },
-      "retry_cost": null,
-      "retry_cost_status": "unavailable",
+      "retry_cost": 0.00070908,
+      "retry_cost_status": "estimated",
       "run_id": "20261228T062346Z-pingpong-600506",
       "schema_retries": 1,
       "service_name": "pingpong",
@@ -2268,8 +2293,8 @@
       "acceptance_status": "unavailable",
       "api_requests": 31,
       "caf": 13.484152881423261,
-      "cost": null,
-      "cost_status": "unavailable",
+      "cost": 0.013768872,
+      "cost_status": "estimated",
       "created_at": "2026-12-28T07:03:57Z",
       "factory_version": "0.1.0",
       "failure_classification": null,
@@ -2288,8 +2313,8 @@
       "output_tokens": 28358.0,
       "physical_request_count_status": "verified",
       "repair_attempts": 1,
-      "repair_cost": null,
-      "repair_cost_status": "unavailable",
+      "repair_cost": 0.0013888099999999999,
+      "repair_cost_status": "estimated",
       "requests_by_outcome": {
         "success": 31
       },
@@ -2310,8 +2335,8 @@
       "acceptance_status": "unavailable",
       "api_requests": 36,
       "caf": 15.277703948214516,
-      "cost": null,
-      "cost_status": "unavailable",
+      "cost": 0.018866349,
+      "cost_status": "estimated",
       "created_at": "2026-12-28T07:18:08Z",
       "factory_version": "0.1.0",
       "failure_classification": "protected_file_violation",
@@ -2330,8 +2355,8 @@
       "output_tokens": 42913.0,
       "physical_request_count_status": "verified",
       "repair_attempts": 1,
-      "repair_cost": null,
-      "repair_cost_status": "unavailable",
+      "repair_cost": 0.0035370850000000006,
+      "repair_cost_status": "estimated",
       "requests_by_outcome": {
         "success": 36
       },
@@ -2352,8 +2377,8 @@
       "acceptance_status": "unavailable",
       "api_requests": 52,
       "caf": 25.979620579651122,
-      "cost": null,
-      "cost_status": "unavailable",
+      "cost": 0.14365150799999998,
+      "cost_status": "estimated",
       "created_at": "2026-12-28T07:29:31Z",
       "factory_version": "0.1.0",
       "failure_classification": null,
@@ -2372,8 +2397,8 @@
       "output_tokens": 94644.0,
       "physical_request_count_status": "verified",
       "repair_attempts": 1,
-      "repair_cost": null,
-      "repair_cost_status": "unavailable",
+      "repair_cost": 0.0036064559999999996,
+      "repair_cost_status": "estimated",
       "requests_by_outcome": {
         "success": 52
       },
@@ -2394,8 +2419,8 @@
       "acceptance_status": "unavailable",
       "api_requests": 34,
       "caf": 14.894705369378348,
-      "cost": null,
-      "cost_status": "unavailable",
+      "cost": 0.015793271,
+      "cost_status": "estimated",
       "created_at": "2026-12-28T07:31:15Z",
       "factory_version": "0.1.0",
       "failure_classification": null,
@@ -2414,8 +2439,8 @@
       "output_tokens": 35285.0,
       "physical_request_count_status": "verified",
       "repair_attempts": 1,
-      "repair_cost": null,
-      "repair_cost_status": "unavailable",
+      "repair_cost": 0.0038840700000000003,
+      "repair_cost_status": "estimated",
       "requests_by_outcome": {
         "success": 34
       },

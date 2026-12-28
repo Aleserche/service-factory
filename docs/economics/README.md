@@ -33,5 +33,6 @@ uv run python scripts/economics_report.py --runs-dir runs --mode live \
 or via `factory economics [RUN_ID ...]` with optional `--pricing`, `--acceptance`,
 `--attribution`, `--quality-threshold`, `--json` and `--md`.
 
-Pricing catalog and independent acceptance are external inputs; no prices or acceptance
-claims are embedded in the repository.
+Pricing catalogs are versioned external inputs (vendor-list examples live under
+`config/pricing*.json` and can be overridden with `--pricing`); independent acceptance
+remains external, and no acceptance claims are embedded in the repository.

@@ -18,14 +18,26 @@ even though both report `factory_version: 0.1.0`.
   legacy runs. Five failed 2026-12-26 runs have no direct model evidence and stay
   `unknown`; they are not guessed from sequence. The 2026-12-28 runs carry ledger model
   provenance directly, so no override is needed for them.
+- `config/pricing.json` / `config/pricing.peak.json` — versioned vendor-list pricing
+  catalogs for the three OpenCode Go models (`2026-12-28` base/off-peak rates and
+  `2026-12-28-peak` with DeepSeek peak rates). All 2026-12-28 DeepSeek calls occurred
+  Monday 06:02–07:43 UTC, inside DeepSeek's 06:00–10:00 UTC peak window, so the
+  2026-12-28 and combined reports use `config/pricing.peak.json`; Hy4.1 Flash and Muse
+  Ember 1.1 have flat rates. The legacy dates were off-peak and their cost remains
+  unaccounted (legacy proxies are excluded from accounted cost).
 
-Regenerate the combined report with:
+Regenerate the combined and 2026-12-28 reports with:
 
 ```bash
 uv run python scripts/economics_report.py --runs-dir runs --mode live \
+  --pricing config/pricing.peak.json \
   --attribution docs/live-runs/economics/model-attribution.json \
   --output-json docs/live-runs/economics/economics.json \
   --output-md docs/live-runs/economics/report.md
+uv run python scripts/economics_report.py --runs-dir runs --mode live \
+  --run <2026-12-28-run-id> [--run ...] --pricing config/pricing.peak.json \
+  --output-json docs/live-runs/economics/2026-12-28.json \
+  --output-md docs/live-runs/economics/2026-12-28.md
 ```
 
 Generate a date cohort by pointing `--runs-dir` at a directory containing only that
@@ -54,10 +66,17 @@ context/stage spans:
 
 - successful runs have measured input/output/cached/reasoning tokens, measured wall
   clock, measured gate/call durations and available CAF/proxy context ratios;
+- estimated costs are available for the 8 of 11 attempts with complete measured usage
+  (`$0.459105` partial total; `$0.173214` for the three successful runs and `$0.285891`
+  recorded cost on failed attempts). Two Muse 403 attempts have no usage and the
+  DeepSeek ReadTimeout attempt has a partially missing usage field, so cost coverage is
+  8/11 (`cost_incomplete`); cost, repair-cost, failure-waste and retry-overhead KPIs
+  remain `unavailable`, while per-model partial/estimated totals and per-run costs are
+  reported. Cost is `estimated` from vendor list rates, not provider-reported;
 - failed runs with provider HTTP 403 carry no usage (explicitly `unavailable`, never
   zero), so the 2026-12-28 `Tokens per Successful Service` aggregate is
   `unavailable` (`tokens_incomplete`) even though per-model/per-run token totals are
-  reported; cost remains unavailable because no pricing catalog is configured;
+  reported;
 - independent acceptance and quality-level evidence are still absent.
 
 ## Cohort overview
@@ -73,8 +92,10 @@ Time per Successful Service includes all attempts (including failed attempts) di
 G1–G9 passing attempts, as specified. Combined token coverage stays unavailable because
 the legacy runs are logical-row proxies with unverified physical coverage; the
 2026-12-28-only token KPI is unavailable because some failed attempts have no provider
-usage. Cost KPIs are unavailable because historical runs have no measured usage for every
-failed request and no approved pricing catalog exists.
+usage. Cost KPIs remain unavailable because cost coverage is incomplete: 8/11 requests
+complete for 2026-12-28 (8/27 combined including legacy unverified runs), with recorded
+partial totals of `$0.459105` (2026-12-28) and successful-run estimated costs of
+`$0.173214`.
 
 ## Model comparison by date (all documented attempts)
 
@@ -103,9 +124,9 @@ Markdown reports and machine-readable JSON (`by_model.<model>.stages`).
 
 | Model | Attempts | Passed | Failed | First attempts | Input tokens | Output tokens | Total tokens | Tokens/successful | Wall-clock | CAF | Estimated cost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| deepseek-v4.1-flash | 4 | 1 | 3 | 2 | 2,741,150 partial | 280,267 partial | 3,021,417 partial | unavailable | 1909.65 s | unavailable | unavailable |
-| hy4-flash | 4 | 1 | 3 | 1 | 1,409,000 | 101,415 | 1,510,415 | 1,510,420 | 1055.46 s | 12.60 | unavailable |
-| muse-ember-1.1 | 3 | 1 | 2 | 2 | 475,222 partial | 28,358 partial | 503,580 partial | unavailable | 169.52 s | unavailable | unavailable |
+| deepseek-v4.1-flash | 4 | 1 | 3 | 2 | 2,741,150 partial | 280,267 partial | 3,021,417 partial | unavailable | 1909.65 s | unavailable | 0.401962 partial |
+| hy4-flash | 4 | 1 | 3 | 1 | 1,409,000 | 101,415 | 1,510,415 | 1,510,420 | 1055.46 s | 12.60 | 0.0433745 estimated |
+| muse-ember-1.1 | 3 | 1 | 2 | 2 | 475,222 partial | 28,358 partial | 503,580 partial | unavailable | 169.52 s | unavailable | 0.0137689 partial |
 
 ## Successful-run observations across dates
 
@@ -116,13 +137,16 @@ dates use legacy estimated tokens while 2026-12-28 uses measured provider usage)
 - DeepSeek V4.1 Flash 1214: successful 2026-12-28 run used 1,531,031 input / 94,644
   output tokens (1,625,675 total), 800.8 s active wall clock, one repair cycle and zero
   schema retries; CAF 25.98 (proxy 22.82, estimated), cache-hit ratio 95.4%, unique
-  context 58,932 estimated.
+  context 58,932 estimated; estimated cost `$0.143652` at DeepSeek peak rates
+  (`$0.071826` at off-peak).
 - Hy4.1 Flash: successful 2026-12-28 run used 597,799 input / 35,285 output tokens
   (633,084 total), 392.8 s, one repair cycle and zero schema retries; CAF 14.89 (proxy
-  13.57, estimated), cache-hit ratio 89.8%, unique context 40,135 estimated.
+  13.57, estimated), cache-hit ratio 89.8%, unique context 40,135 estimated; estimated
+  cost `$0.015793`.
 - Muse Ember 1.1: successful 2026-12-28 run used 475,222 input / 28,358 output tokens
   (503,580 total), 166.0 s, one repair cycle and zero schema retries; CAF 13.48 (proxy
-  12.13, estimated), cache-hit ratio 91.0%, unique context 35,243 estimated.
+  12.13, estimated), cache-hit ratio 91.0%, unique context 35,243 estimated; estimated
+  cost `$0.013769`.
 
 The 2026-12-28 series also includes the failures documented in
 [`../summary.json`](../summary.json) (semantic rejection/false positive, model access
