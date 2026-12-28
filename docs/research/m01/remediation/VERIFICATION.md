@@ -5,6 +5,7 @@
 - Date: 2026-12-28 (UTC)
 - Repository working directory: `/home/al/projects/my/service-factory`
 - Base commit: `f176dec656f1fe2a0ea2886da3ba52e302a48a0c`
+- Remediation implementation commit: `62aca183ac8740f9b087252f006a947c9ca39677`
 - Branch: `remediation/m01-quality-ratchet`
 - Python: 3.14.10 (`.venv`)
 - uv: 0.14.0
